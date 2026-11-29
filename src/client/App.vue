@@ -259,10 +259,11 @@ import { useMessageSelection } from "./features/messages/useMessageSelection";
 import { useHandwritingPreferences } from "./features/handwriting/handwritingPreferences";
 import { HANDWRITING_DEFAULT_GLOBAL_SETTINGS, HANDWRITING_DEFAULT_PREFERENCES } from "@shared/handwriting";
 import type { AccountDTO } from "@shared/types";
-import { builtInThemes, resolveTheme, selectedTheme } from "@shared/themes";
+import { builtInThemes, CHRISTMAS_THEME, resolveTheme, selectedTheme } from "@shared/themes";
 import { useDocumentTheme, winterWallpaper } from "./features/themes/presentation";
 import BubbleSnowCap from "./features/themes/BubbleSnowCap.vue";
 import ThemeSnowfall from "./features/themes/ThemeSnowfall.vue";
+import ChristmasChannelBanner from "./features/themes/ChristmasChannelBanner.vue";
 import type { WallpaperFit } from "./features/admin/useAppearanceSettings";
 import HandwritingComposer from "./features/handwriting/HandwritingComposer.vue";
 import { handwritingPlaybackRegistry } from "./features/handwriting/handwritingPlaybackRegistry";
@@ -5689,7 +5690,7 @@ const messageRowBindings = {
     </section>
   </main>
 
-  <main v-else class="app-shell" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
+  <main v-else class="app-shell" :data-skin="activeThemeConfig.id" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
     <section v-if="staleVersionVisible" class="version-refresh-banner">
       <span>{{ staleVersionMessage }}</span>
       <button class="mini-btn secondary" @click="reloadToLatestVersion">立即刷新</button>
@@ -5776,6 +5777,7 @@ const messageRowBindings = {
         <button class="icon-btn desktop-only" @click="channelsCollapsed = true" aria-label="收起频道"><PanelLeftClose :size="20" /></button>
         <button class="icon-btn mobile-only" @click="showChannels = false" aria-label="关闭频道"><X :size="20" /></button>
       </header>
+      <ChristmasChannelBanner v-if="activeThemeConfig.id === CHRISTMAS_THEME" />
       <div class="channel-list">
       <template v-for="channel in store.channels" :key="channel.id">
         <div
@@ -5868,7 +5870,7 @@ const messageRowBindings = {
       </footer>
     </aside>
 
-    <section v-if="!chatWorkspaceHidden || readingLayoutActive" v-show="!chatWorkspaceHidden" ref="chatPane" class="chat-pane" :class="{ 'snow-caps': activeThemeConfig.snowCaps }" :style="readingPanelStyle('chat')" @pointerdown="handleBibleAudioPromptDismiss" @touchstart.passive="handleBibleSwipeStart" @touchend.passive="handleBibleSwipeEnd" @touchcancel.passive="cancelBibleSwipe" @dragenter="handleChatDragEnter" @dragover="handleChatDragOver" @dragleave="handleChatDragLeave" @drop="handleChatDrop">
+    <section v-if="!chatWorkspaceHidden || readingLayoutActive" v-show="!chatWorkspaceHidden" ref="chatPane" class="chat-pane" :class="{ 'snow-caps': activeThemeConfig.snowCaps, 'winter-wallpaper': winterWallpaperActive }" :style="readingPanelStyle('chat')" @pointerdown="handleBibleAudioPromptDismiss" @touchstart.passive="handleBibleSwipeStart" @touchend.passive="handleBibleSwipeEnd" @touchcancel.passive="cancelBibleSwipe" @dragenter="handleChatDragEnter" @dragover="handleChatDragOver" @dragleave="handleChatDragLeave" @drop="handleChatDrop">
       <img
         v-if="wallpaperPanActive"
         ref="wallpaperPanImage"

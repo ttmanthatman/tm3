@@ -1,6 +1,6 @@
 .composer {
   grid-row: 7;
-  padding: 4px 3px var(--composer-bottom-gap);
+  padding: 8px 3px max(8px, var(--composer-bottom-gap));
   position: relative;
   display: grid;
   gap: 6px;
@@ -130,7 +130,7 @@
   min-width: 0;
   width: 100%;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0;
   position: relative;
 }

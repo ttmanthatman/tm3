@@ -1230,7 +1230,7 @@ test("composer autosizes through twelve rows while controls keep their dimension
   const autosize = fs.readFileSync(new URL("./features/composer/useComposerAutosize.ts", import.meta.url), "utf8");
   assert.match(autosize, /composerHeightForContent\(contentHeight\)/);
   assert.match(css, /\.composer textarea \{[\s\S]*?max-height: 280px;/);
-  assert.match(css, /\.composer-main \{[\s\S]*?align-items: flex-end;/);
+  assert.match(css, /\.composer-main \{[\s\S]*?align-items: center;/);
 });
 
 test("the profile settings entry opens complete self-service account controls", () => {

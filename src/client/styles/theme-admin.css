@@ -220,7 +220,7 @@
   padding: 16px;
   border-color: #476456;
   color: #fff6dd;
-  background: linear-gradient(115deg, #183a30d9, transparent 70%), url("/images/winter-park.webp") center 74% / cover;
+  background: linear-gradient(115deg, #183a30d9, transparent 70%), url("/images/winter-zhengzhou.webp") center 74% / cover;
 }
 .theme-tile.winter-tile b { font: 700 20px/1.4 "Songti SC", "STSong", serif; letter-spacing: .06em; }
 .theme-tile.winter-tile > span { display: none; }

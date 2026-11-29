@@ -1,0 +1,10 @@
+Built-in imagegen edit of public/images/winter-park.webp. Original wallpaper retained.
+
+Use case: compositing / lighting-weather.
+Asset: Christmas-in-Zhengzhou chat wallpaper, landscape 3:2.
+Preserve the original winter park composition, snow-covered bench at lower right, curving stone path, large bare tree at left, lamp posts, snowy evergreens, deep forest-green textured sky and hand-painted storybook / gouache look.
+Add Zhengzhou's Erqi Memorial Tower in the distant lower-middle right background above the snowy horizon: connected twin pagoda clock towers, stacked upturned eaves, red star finials, softly warmly lit and modest in scale.
+Add warm amber fairy lights along a few existing branches and the existing lower-right evergreen, small dark red Christmas ribbons and ornaments, a gentle warm halo over the horizon and lamp light reflected on the path.
+Mood: welcoming, cozy, snowy Christmas evening, retaining the teal-green palette and snow.
+Keep quiet negative space across the top and center for chat messages.
+No text, logos, UI, watermark, people or large new foreground objects. Preserve framing and painterly texture.

@@ -31,9 +31,10 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await page.getByRole("button", { name: /主题皮肤/ }).click();
     await page.getByLabel("全站默认主题").selectOption(CHRISTMAS_THEME);
     await page.getByRole("button", { name: "保存外观" }).click();
+    const originalChannelName = await member.getByTestId("active-channel-name").innerText();
     const chat = member.locator(".chat-pane");
     await expect(chat).toHaveClass(/snow-caps/);
-    await expect(chat).toHaveCSS("background-image", /winter-park.webp/);
+    await expect(chat).toHaveCSS("background-image", /winter-zhengzhou.webp/);
     await expect(chat.locator(".chat-head")).toHaveCSS("background-color", "rgb(25, 63, 52)");
     await expect(chat.locator(".skin-snowfall")).toBeVisible();
     await member.getByRole("button", { name: "打开圣经", exact: true }).click();
@@ -72,12 +73,25 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await expect(bubble).toHaveCSS("background-color", "rgb(164, 55, 67)");
     const firstCap = bubble.locator(".bubble-snow-cap");
     await expect(firstCap).toBeVisible();
-    const capStyle = await firstCap.getAttribute("style");
+    const capShape = await firstCap.locator("path").getAttribute("d");
     await chat.locator(".composer textarea").fill("好呀！");
     await member.getByRole("button", { name: "发送", exact: true }).click();
     const shortCap = chat.locator(".bubble").filter({ hasText: "好呀！" }).last().locator(".bubble-snow-cap");
     await expect(shortCap).toBeVisible();
-    expect(await shortCap.getAttribute("style")).not.toBe(capStyle);
+    for (const cap of [firstCap, shortCap]) {
+      const geometry = await cap.evaluate(el => {
+        const snow = el.getBoundingClientRect();
+        const bubble = el.parentElement!.getBoundingClientRect();
+        return { top: snow.top - bubble.top, bottom: snow.bottom - bubble.top, width: snow.width / bubble.width };
+      });
+      expect(geometry.top).toBeLessThan(0);
+      expect(geometry.bottom).toBeGreaterThan(2);
+      expect(geometry.width).toBeGreaterThan(.85);
+    }
+    await member.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await expect(chat.locator(".snow-sheet, .winter-lamplight")).toHaveCount(0);
+    await member.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+    await expect(chat.locator(".winter-lamplight")).toHaveCount(1);
     for (const width of [360, 390, 1280]) {
       await member.setViewportSize({ width, height: 800 });
       const composer = chat.locator(".composer textarea");
@@ -87,16 +101,45 @@ test("global skin broadcasts, personal overrides persist and returning to follow
       const near = chat.locator(".snow-near");
       const before = await near.evaluate(el => getComputedStyle(el).transform);
       await expect.poll(() => near.evaluate(el => getComputedStyle(el).transform)).not.toBe(before);
-      if (width === 390) await member.screenshot({ path: test.info().outputPath("winter-mobile.png") });
+      const alignment = await chat.locator(".composer-main").evaluate(el => {
+        const field = el.querySelector("textarea")!.getBoundingClientRect();
+        return [...el.querySelectorAll(".composer-edge-btn")].map(button => {
+          const icon = button.querySelector("svg")!.getBoundingClientRect();
+          return Math.abs(icon.top + icon.height / 2 - field.top - field.height / 2);
+        });
+      });
+      expect(Math.max(...alignment)).toBeLessThan(1);
+      const padding = await chat.locator(".composer").evaluate(el => {
+        const style = getComputedStyle(el);
+        return Math.abs(parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+      });
+      expect(padding).toBeLessThanOrEqual(1);
+      if (width === 390) {
+        await composer.blur();
+        await member.screenshot({ path: test.info().outputPath("winter-mobile.png") });
+        await member.getByRole("button", { name: "频道", exact: true }).click();
+        await expect(member.locator(".christmas-channel-banner")).toBeInViewport({ ratio: 1 });
+        await member.screenshot({ path: test.info().outputPath("christmas-channels-mobile.png") });
+        await member.getByRole("button", { name: "关闭频道", exact: true }).click();
+      }
       expect(await member.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     }
+    await expect(member.locator(".christmas-channel-banner")).toBeVisible();
     await member.screenshot({ path: test.info().outputPath("winter-chat.png") });
+    // A channel change keeps the seasonal selection treatment and working input.
+    const otherChannel = member.locator(".channel-row-wrap").filter({ hasNot: member.locator(".active") }).first();
+    const channelName = await otherChannel.locator(".channel-row-label").innerText();
+    await otherChannel.locator(".channel-row").click();
+    await expect(member.getByTestId("active-channel-name")).toHaveText(channelName);
+    await expect(member.locator(".channel-row-wrap").filter({ has: member.getByText(channelName, { exact: true }) })).toHaveClass(/active/);
+
+    await member.locator(".channel-row-wrap").filter({ hasText: originalChannelName }).locator(".channel-row").click();
     await member.getByRole("button", { name: "打开图书室" }).click();
     await member.getByRole("menuitem", { name: "书架" }).click();
     await expect(member.locator(".book-workspace").first()).toHaveCSS("background-color", "rgb(225, 232, 218)");
     await member.reload();
     await expect(member.locator(".chat-pane")).toHaveClass(/snow-caps/);
-    await expect(firstCap).toHaveAttribute("style", capStyle!);
+    await expect(firstCap.locator("path")).toHaveAttribute("d", capShape!);
   } finally {
     await page.request.post("/api/admin/appearance", { headers: adminHeaders, data: { defaultTheme: "wechat" } });
     await page.request.delete(`/api/admin/accounts/${account.id}`, { headers: adminHeaders });
