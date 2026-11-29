@@ -1386,11 +1386,22 @@ const RELEASE_2_16_5_NOTES = [
   "书摘与读书笔记卡片改用重新生成的单层纸质背景，仅保留右上角一条丝带；纸边随消息长短延展，移除黄色底层和重复装饰。"
 ] as const
 
+const RELEASE_2_17_0_NOTES = [
+  "讲道台可导入 XMind，逐点投出分支、概要与关系线，从要点展开经文上下文；结束后可按现场节奏回放或逐步翻看。",
+  "思维导图铺满横竖屏展示区。讲员可直接投下一点、只看当前与上一级、查看已讲全图或倒退一步；听众可拖动和捏合浏览，讲员投点或调整镜头时自动跟随。",
+  "书摘与读书笔记的分享感言收进纸张卡片，调整右上角丝带和正文留白。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.17.1",
+    date: "2026-11-29",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.17.0",
     date: "2026-11-28",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_17_0_NOTES
   },
   {
     version: "2.16.5",
