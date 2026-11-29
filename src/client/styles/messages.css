@@ -353,8 +353,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: rgba(15, 23, 42, 0.52);
+  color: var(--skin-ticker-text, #fff);
+  background: var(--skin-ticker, rgba(15, 23, 42, 0.52));
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
   backdrop-filter: blur(8px);
   transform: translateX(-50%);

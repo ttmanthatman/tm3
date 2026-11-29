@@ -4,7 +4,7 @@
   position: relative;
   display: grid;
   gap: 6px;
-  background: #f7f7f7;
+  background: var(--skin-composer, var(--panel));
   border-top: 1px solid var(--line);
   z-index: 3;
 }
@@ -286,7 +286,8 @@ img.wechat-emoji {
   border: 2px solid transparent;
   border-radius: 6px;
   resize: none;
-  background: #fff padding-box;
+  color: var(--bubble-other-text);
+  background: var(--skin-input, var(--bubble-other)) padding-box;
   line-height: 22px;
 }
 
@@ -334,7 +335,7 @@ img.wechat-emoji {
   border-radius: 8px;
   display: grid;
   gap: 4px;
-  background: #fff;
+  background: var(--skin-menu, var(--panel));
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
   overflow-y: auto;
   z-index: 7;
@@ -349,13 +350,13 @@ img.wechat-emoji {
   grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto);
   gap: 8px;
   align-items: center;
-  color: #333;
+  color: var(--text);
   text-align: left;
 }
 
 .composer-suggestion:hover,
 .composer-suggestion.active {
-  background: #f0f7ee;
+  background: color-mix(in srgb, var(--accent) 12%, var(--skin-menu, var(--panel)));
 }
 
 .composer-suggestion svg {

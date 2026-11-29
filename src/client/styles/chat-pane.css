@@ -136,7 +136,7 @@
 }
 
 .chat-notice-stack.has-pinned:hover .pinned-ticker-row {
-  background: color-mix(in srgb, #f59e0b 9%, transparent);
+  background: var(--skin-pinned, color-mix(in srgb, #f59e0b 9%, transparent));
 }
 
 /* The notice stack overlays the rows below it, so the message notice bar
@@ -266,7 +266,8 @@
   min-height: 30px;
   gap: 7px;
   padding: 4px 10px;
-  color: #7a4b00;
+  background: var(--skin-pinned, transparent);
+  color: var(--skin-pinned-text, #7a4b00);
 }
 
 .pinned-ticker-icon {
@@ -298,18 +299,18 @@
 }
 
 .pinned-ticker-track strong {
-  color: #6b3f00;
+  color: var(--skin-pinned-text, #6b3f00);
   font-size: 12px;
 }
 
 .pinned-ticker-track span {
-  color: #8a6a2d;
+  color: var(--skin-pinned-text, #8a6a2d);
   font-size: 12px;
 }
 
 .pinned-ticker-action {
   flex: 0 0 auto;
-  color: #8a5a08;
+  color: var(--skin-pinned-text, #8a5a08);
   font-size: 11px;
   font-weight: 750;
 }
@@ -323,6 +324,7 @@ button.pinned-ticker-action {
 }
 
 .chat-activity-ticker {
+  background: var(--skin-ticker, transparent);
   min-height: 27px;
   padding: 4px 12px;
   border-top: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
@@ -368,7 +370,7 @@ button.pinned-ticker-action {
 }
 
 .chat-activity-item {
-  color: transparent;
+  color: var(--skin-ticker-text, transparent);
   background: linear-gradient(90deg, #e11d48, #ea580c, #16a34a, #0284c7, #7c3aed, #e11d48);
   background-size: 220% 100%;
   background-clip: text;
@@ -383,7 +385,7 @@ button.pinned-ticker-action {
   content: "✦";
   margin-left: 12px;
   color: #7c3aed;
-  -webkit-text-fill-color: #7c3aed;
+  -webkit-text-fill-color: var(--skin-ticker-text, #7c3aed);
 }
 
 @keyframes pinnedTickerMarquee {
@@ -638,7 +640,8 @@ button.pinned-ticker-action {
 .pin-card {
   grid-row: 4;
   display: grid;
-  color: #7a4b00;
+  background: var(--skin-pinned, transparent);
+  color: var(--skin-pinned-text, #7a4b00);
   background: #fff7df;
   border-bottom: 1px solid #ead9aa;
 }
@@ -673,7 +676,8 @@ button.pinned-ticker-action {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  color: #7a4b00;
+  background: var(--skin-pinned, transparent);
+  color: var(--skin-pinned-text, #7a4b00);
   border-radius: 999px;
 }
 
@@ -697,7 +701,7 @@ button.pinned-ticker-action {
 }
 
 .pin-card-copy small {
-  color: #8a6a2d;
+  color: var(--skin-pinned-text, #8a6a2d);
   font-size: 12px;
 }
 
@@ -769,7 +773,8 @@ button.pinned-ticker-action {
   place-items: center;
   border-radius: 999px;
   background: rgba(122, 75, 0, 0.1);
-  color: #7a4b00;
+  background: var(--skin-pinned, transparent);
+  color: var(--skin-pinned-text, #7a4b00);
 }
 
 .pinned-view-head span:last-child {
@@ -792,7 +797,7 @@ button.pinned-ticker-action {
 }
 
 .pinned-view-head small {
-  color: #8a6a2d;
+  color: var(--skin-pinned-text, #8a6a2d);
   font-size: 12px;
 }
 

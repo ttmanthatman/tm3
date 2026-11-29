@@ -1,3 +1,4 @@
+import { builtInThemes, defaultPalette, surfaceDefaults, THEME_FONTS, type ThemeSurface } from "../../shared/themes.js";
 import { cleanRainbowOrbit, RAINBOW_MAX_COLORS, RAINBOW_MAX_WIDTH } from "../../shared/rainbowOrbit.js";
 import crypto from "node:crypto";
 import { parseReadingFont, READING_FONT_SETTING } from "../../shared/readingFont.js";
@@ -39,7 +40,7 @@ import { compressImageFile, IMAGE_EXTENSIONS, shortStorageFileName, validateStor
 import { parseJsonField } from "../textUtils.js";
 import { BG_DIR, PARALLAX_DIR, safeUnlink } from "../storageDirs.js";
 
-export const THEMES = new Set(["wechat", "jade", "paper", "night"]);
+export const THEMES = new Set(builtInThemes.map(theme => theme.id));
 const WALLPAPER_FITS = new Set(["cover", "contain", "stretch", "repeat", "pan"]);
 const LOGIN_BACKGROUND_FITS = new Set(["cover", "contain", "stretch", "repeat"]);
 const LOGIN_FORM_POSITIONS = new Set(["top", "middle", "bottom"]);
@@ -54,22 +55,6 @@ const DEFAULT_FLASH_EFFECT: FlashEffectSettingsDTO = {
 const PARALLAX_KIT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PARALLAX_SPEED_MIN = 0.25;
 const PARALLAX_SPEED_MAX = 3;
-const DEFAULT_THEME_PALETTE: ThemePaletteDTO = {
-  accent: "#1aad19",
-  accentDark: "#129611",
-  buttonText: "#ffffff",
-  bg: "#ededed",
-  chatBg: "#ededed",
-  panel: "#f7f7f7",
-  line: "#d9d9d9",
-  text: "#111111",
-  muted: "#7b7b7b",
-  bubbleOther: "#ffffff",
-  bubbleOtherText: "#111111",
-  bubbleMine: "#95ec69",
-  bubbleMineText: "#111111"
-};
-
 export function cleanHexColor(input: unknown, fallback: string) {
   const value = String(input || "").trim();
   return /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
@@ -87,21 +72,14 @@ export function cleanThemeId(input: unknown) {
 
 export function cleanThemePalette(input: unknown): ThemePaletteDTO {
   const palette = (input && typeof input === "object" ? input : {}) as Partial<Record<keyof ThemePaletteDTO, unknown>>;
-  return {
-    accent: cleanHexColor(palette.accent, DEFAULT_THEME_PALETTE.accent),
-    accentDark: cleanHexColor(palette.accentDark, DEFAULT_THEME_PALETTE.accentDark),
-    buttonText: cleanHexColor(palette.buttonText, DEFAULT_THEME_PALETTE.buttonText),
-    bg: cleanHexColor(palette.bg, DEFAULT_THEME_PALETTE.bg),
-    chatBg: cleanHexColor(palette.chatBg, DEFAULT_THEME_PALETTE.chatBg),
-    panel: cleanHexColor(palette.panel, DEFAULT_THEME_PALETTE.panel),
-    line: cleanHexColor(palette.line, DEFAULT_THEME_PALETTE.line),
-    text: cleanHexColor(palette.text, DEFAULT_THEME_PALETTE.text),
-    muted: cleanHexColor(palette.muted, DEFAULT_THEME_PALETTE.muted),
-    bubbleOther: cleanHexColor(palette.bubbleOther, DEFAULT_THEME_PALETTE.bubbleOther),
-    bubbleOtherText: cleanHexColor(palette.bubbleOtherText, DEFAULT_THEME_PALETTE.bubbleOtherText),
-    bubbleMine: cleanHexColor(palette.bubbleMine, DEFAULT_THEME_PALETTE.bubbleMine),
-    bubbleMineText: cleanHexColor(palette.bubbleMineText, DEFAULT_THEME_PALETTE.bubbleMineText)
-  };
+  const result: ThemePaletteDTO = { ...defaultPalette };
+  for (const key of Object.keys(defaultPalette) as Array<keyof typeof defaultPalette>) {
+    result[key] = cleanHexColor(palette[key], defaultPalette[key]);
+  }
+  for (const key of Object.keys(surfaceDefaults) as ThemeSurface[]) {
+    if (palette[key] !== undefined) result[key] = cleanHexColor(palette[key], result[surfaceDefaults[key]]);
+  }
+  return result;
 }
 
 export function cleanFlashEffect(input: unknown): FlashEffectSettingsDTO {
@@ -128,7 +106,12 @@ export function cleanCustomThemes(input: unknown): ThemeDTO[] {
       const row = (theme && typeof theme === "object" ? theme : {}) as Partial<ThemeDTO>;
       const id = cleanThemeId(row.id) || `custom-${index + 1}`;
       const name = String(row.name || "").trim().slice(0, 24) || "自定义主题";
-      return { id, name, palette: cleanThemePalette(row.palette) };
+      return {
+        id, name, palette: cleanThemePalette(row.palette),
+        font: THEME_FONTS.find(font => font === row.font) || "system",
+        wallpaper: row.wallpaper === "winter" ? "winter" as const : "shared" as const,
+        snowCaps: row.snowCaps === true, snowfall: row.snowfall === true
+      };
     })
     .filter((theme) => {
       if (THEMES.has(theme.id) || seen.has(theme.id)) return false;
@@ -175,6 +158,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
             "prayerBubbleOtherColor",
             "flashEffect",
             "customThemes",
+            "defaultTheme",
             "rainbowOrbit",
             "composerPrompts",
             "composerPromptIntervalSeconds",
@@ -188,6 +172,8 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
       }
     });
     const settings = new Map(rows.map((row) => [row.key, row.value]));
+    const customThemes = cleanCustomThemes(parseJsonField(settings.get("customThemes"), []));
+    const defaultTheme = settings.get("defaultTheme") || "wechat";
     const wallpaperFit = settings.get("wallpaperFit") || "cover";
     const loginBackgroundFit = settings.get("loginBackgroundFit") || "cover";
     const loginFormPosition = settings.get("loginFormPosition") || "middle";
@@ -222,7 +208,8 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
       prayerBubbleOtherColor: cleanHexColor(settings.get("prayerBubbleOtherColor"), "#fffaf0"),
       flashEffect: cleanFlashEffect(parseJsonField(settings.get("flashEffect"), DEFAULT_FLASH_EFFECT)),
       handwritingSettings: normalizeHandwritingGlobalSettings(parseJsonField(settings.get("handwritingSettings"), null)),
-      customThemes: cleanCustomThemes(parseJsonField(settings.get("customThemes"), [])),
+      customThemes,
+      defaultTheme: THEMES.has(defaultTheme) || customThemes.some(theme => theme.id === defaultTheme) ? defaultTheme : "wechat",
       rainbowOrbit: cleanRainbowOrbit(parseJsonField(settings.get("rainbowOrbit"), null)),
       composerPrompts: settings.has("composerPrompts")
         ? cleanComposerPrompts(parseJsonField(settings.get("composerPrompts"), []))
@@ -236,8 +223,12 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
     };
   }
 
+  function settingWrite(key: string, value: string) {
+    return prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
+
   async function setSetting(key: string, value: string) {
-    await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+    await settingWrite(key, value);
   }
 
   async function settingBool(key: string, fallback = false) {
@@ -257,7 +248,14 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
     return customThemes.some((item) => item.id === theme);
   }
 
-  return { appearanceDto, setSetting, settingBool, customThemesSetting, themeExists };
+  async function saveThemes(custom: ThemeDTO[] | undefined, defaultId: string | undefined) {
+    const writes = [];
+    if (custom !== undefined) writes.push(settingWrite("customThemes", JSON.stringify(custom)));
+    if (defaultId !== undefined) writes.push(settingWrite("defaultTheme", defaultId));
+    if (writes.length) await prisma.$transaction(writes);
+  }
+
+  return { saveThemes, appearanceDto, setSetting, settingBool, customThemesSetting, themeExists };
 }
 
 export async function saveImageUpload(request: FastifyRequest, reply: FastifyReply, missingMessage: string, shortName = false, maxBytes?: number) {
@@ -350,7 +348,7 @@ export type AppearanceRouteDependencies = {
 
 export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceRouteDependencies) {
   const { requireAdmin, appearance, io, applyFileValidation } = deps;
-  const { appearanceDto, setSetting } = appearance;
+  const { appearanceDto, setSetting, themeExists, saveThemes } = appearance;
 
   app.get("/api/settings/appearance", async () => {
     return appearanceDto();
@@ -392,7 +390,7 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
     };
   });
 
-  app.post("/api/admin/appearance", { preHandler: requireAdmin }, async (request) => {
+  app.post("/api/admin/appearance", { preHandler: requireAdmin }, async (request, reply) => {
     const body = z
       .object({
         wallpaperPath: z.string().nullable().optional(),
@@ -420,7 +418,8 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
         prayerBubbleMineColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         prayerBubbleOtherColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         flashEffect: z.unknown().optional(),
-        customThemes: z.array(z.unknown()).optional(),
+        defaultTheme: z.string().min(1).max(32).optional(),
+        customThemes: z.array(z.unknown()).max(24).optional(),
         rainbowOrbit: z.object({
           innerWidth: z.number().int().min(0).max(RAINBOW_MAX_WIDTH),
           outerWidth: z.number().int().min(0).max(RAINBOW_MAX_WIDTH),
@@ -442,6 +441,11 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
         }).strict().optional()
       })
       .parse(request.body);
+    const custom = body.customThemes === undefined ? undefined : cleanCustomThemes(body.customThemes);
+    if (body.defaultTheme && !THEMES.has(body.defaultTheme)) {
+      const exists = custom ? custom.some(theme => theme.id === body.defaultTheme) : await themeExists(body.defaultTheme);
+      if (!exists) return reply.code(400).send({ success: false, message: "默认主题不存在" });
+    }
     if (Object.prototype.hasOwnProperty.call(body, "appTitle")) await setSetting("appTitle", (body.appTitle || "").trim() || DEFAULT_APP_TITLE);
     if (Object.prototype.hasOwnProperty.call(body, "appIconPath")) await setSetting("appIconPath", body.appIconPath || "");
     if (Object.prototype.hasOwnProperty.call(body, "wallpaperPath")) await setSetting("wallpaperPath", body.wallpaperPath || "");
@@ -467,7 +471,7 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
     if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleMineColor")) await setSetting("prayerBubbleMineColor", cleanHexColor(body.prayerBubbleMineColor, "#f0fbf1"));
     if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleOtherColor")) await setSetting("prayerBubbleOtherColor", cleanHexColor(body.prayerBubbleOtherColor, "#fffaf0"));
     if (Object.prototype.hasOwnProperty.call(body, "flashEffect")) await setSetting("flashEffect", JSON.stringify(cleanFlashEffect(body.flashEffect)));
-    if (Object.prototype.hasOwnProperty.call(body, "customThemes")) await setSetting("customThemes", JSON.stringify(cleanCustomThemes(body.customThemes)));
+    await saveThemes(custom, body.defaultTheme);
     if (body.rainbowOrbit) await setSetting("rainbowOrbit", JSON.stringify(cleanRainbowOrbit(body.rainbowOrbit)));
     if (Object.prototype.hasOwnProperty.call(body, "composerPrompts")) await setSetting("composerPrompts", JSON.stringify(cleanComposerPrompts(body.composerPrompts)));
     if (Object.prototype.hasOwnProperty.call(body, "composerPromptIntervalSeconds")) await setSetting("composerPromptIntervalSeconds", String(cleanComposerPromptIntervalSeconds(body.composerPromptIntervalSeconds)));

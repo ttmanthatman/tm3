@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BubbleSnowCap from "../themes/BubbleSnowCap.vue";
 import HandwritingFontSettings from "./HandwritingFontSettings.vue";
 import RainbowOrbitControls from "../../components/decorations/RainbowOrbitControls.vue";
 import { computed, defineAsyncComponent } from "vue";
@@ -119,6 +120,7 @@ const {
   composerPromptDisappearEdit,
   composerPromptGapEdit,
   customThemeEdit,
+  defaultThemeDraft,
   parallaxLayerInput,
   parallaxLayerUploadBusy,
   activeAppearanceSection,
@@ -278,7 +280,7 @@ const { startMessageSelectionMode, openAdminChannelMembers, wallpaperUrl, themeS
               <button class="admin-entry-row" @click="openAdminPage('appearanceLogin')"><span class="admin-entry-icon"><Monitor :size="20" /></span><span><b>登录页</b><small>内容、背景、位置和注册入口</small></span><ChevronRight :size="19" /></button>
               <button class="admin-entry-row" @click="openAdminPage('appearanceChat')"><span class="admin-entry-icon"><MessageCircle :size="20" /></span><span><b>聊天室外观</b><small>聊天区壁纸和显示方式</small></span><ChevronRight :size="19" /></button>
               <button class="admin-entry-row" @click="openAdminPage('appearanceParallax')"><span class="admin-entry-icon"><ImageIcon :size="20" /></span><span><b>卷轴背景</b><small>多层景色和阅读联动速度</small></span><ChevronRight :size="19" /></button>
-              <button class="admin-entry-row" @click="openAdminPage('appearanceThemes')"><span class="admin-entry-icon"><Palette :size="20" /></span><span><b>主题颜色</b><small>创建和维护聊天室配色</small></span><ChevronRight :size="19" /></button>
+              <button class="admin-entry-row" @click="openAdminPage('appearanceThemes')"><span class="admin-entry-icon"><Palette :size="20" /></span><span><b>主题皮肤</b><small>管理全站主题、配色与节日效果</small></span><ChevronRight :size="19" /></button>
               <button class="admin-entry-row" @click="openAdminPage('appearanceFlash')"><span class="admin-entry-icon"><Sparkles :size="20" /></span><span><b>消息闪动特效</b><small>颜色、过渡方式和闪动节奏</small></span><ChevronRight :size="19" /></button>
             </div>
           </section>
@@ -590,10 +592,22 @@ const { startMessageSelectionMode, openAdminChannelMembers, wallpaperUrl, themeS
               </template>
 
               <template v-else-if="appearanceSection === 'themes'">
-                <label>主题编辑</label>
+                <label>全站默认主题
+                  <select v-model="defaultThemeDraft">
+                    <option v-for="theme in appearanceThemeOptions" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
+                  </select>
+                </label>
+                <small>保存后，跟随全站主题的成员会同步切换。</small>
+                <label>编辑皮肤</label>
                 <div class="theme-editor-head">
                   <input v-model="customThemeEdit.name" maxlength="24" placeholder="主题名称" />
                   <button class="mini-btn secondary" @click="resetThemeEditor">用当前主题填充</button>
+                </div>
+                <div class="skin-options">
+                  <label>字体<select v-model="customThemeEdit.font"><option value="system">沿用界面字体</option><option value="sans">黑体</option><option value="song">宋体</option><option value="kai">楷体</option></select></label>
+                  <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option></select></label>
+                  <label><input v-model="customThemeEdit.snowCaps" type="checkbox" /> 气泡积雪</label>
+                  <label><input v-model="customThemeEdit.snowfall" type="checkbox" /> 聊天室飘雪</label>
                 </div>
                 <div class="color-grid">
                   <label v-for="field in primaryColorFields" :key="field.key" class="color-row">
@@ -726,15 +740,15 @@ const { startMessageSelectionMode, openAdminChannelMembers, wallpaperUrl, themeS
 
                 <template v-else-if="appearanceSection === 'themes'">
                   <div class="appearance-preview-block wide">
-                    <strong>主题效果</strong>
+                    <strong>{{ customThemeEdit.name }} · 草稿预览</strong>
                     <div class="appearance-device desktop">
-                      <div class="appearance-chat-preview theme-preview" :style="appearanceThemePreviewStyle">
+                      <div class="appearance-chat-preview theme-preview" :class="{ 'snow-caps': customThemeEdit.snowCaps }" :style="appearanceThemePreviewStyle">
                         <div class="appearance-chat-sidebar"><b>频道</b><span>主聊天室</span><span>同工沟通</span></div>
                         <div class="appearance-chat-main">
                           <div class="appearance-chat-top">主聊天室</div>
-                          <p class="preview-message other">对方消息颜色</p>
-                          <p class="preview-message mine">我的消息颜色</p>
-                          <button class="primary-btn">按钮预览</button>
+                          <p class="preview-message other"><BubbleSnowCap v-if="customThemeEdit.snowCaps" :message-id="17" />今晚一起读书吗？</p>
+                          <p class="preview-message mine"><BubbleSnowCap v-if="customThemeEdit.snowCaps" :message-id="18" />好，待会儿见。</p>
+                          <div class="skin-preview-composer">输入消息…</div>
                         </div>
                       </div>
                     </div>

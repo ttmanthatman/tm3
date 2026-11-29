@@ -1,3 +1,4 @@
+import type { ThemeFont, ThemeSurface } from "./themes.js";
 import type { BibleStudyReading } from "./bibleStudy.js";
 import type { RainbowOrbitSettings } from "./rainbowOrbit.js";
 import type { HandwritingGlobalSettings, HandwritingPreferencesDTO } from "./handwriting.js";
@@ -670,7 +671,7 @@ export interface UpdateCheckDTO {
   status: UpdateStatusDTO;
 }
 
-export interface ThemePaletteDTO {
+export interface ThemePaletteDTO extends Partial<Record<ThemeSurface, string>> {
   accent: string;
   accentDark: string;
   buttonText: string;
@@ -690,6 +691,10 @@ export interface ThemeDTO {
   id: string;
   name: string;
   palette: ThemePaletteDTO;
+  font?: ThemeFont;
+  wallpaper?: "shared" | "winter";
+  snowfall?: boolean;
+  snowCaps?: boolean;
 }
 
 export type AiSuggestionKind = "prayer_related_verses";
@@ -1194,6 +1199,7 @@ export interface AppearanceDTO {
   prayerBubbleMineColor: string;
   prayerBubbleOtherColor: string;
   flashEffect: FlashEffectSettingsDTO;
+  defaultTheme?: string;
   customThemes: ThemeDTO[];
   rainbowOrbit?: RainbowOrbitSettings;
   composerPrompts: string[];

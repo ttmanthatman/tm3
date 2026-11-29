@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOLLOW_THEME } from "@shared/themes";
 import WallpaperPanel from "../wallpaper/WallpaperPanel.vue";
 import SensorSettings from "./SensorSettings.vue";
 import { onMounted, ref } from "vue";
@@ -47,6 +48,7 @@ interface SettingsPanelBindings {
   closeSettingsPanel: () => Promise<void>;
   themeOptions: ComputedRef<ThemeDTO[]>;
   activeTheme: ComputedRef<string>;
+  snowfallEnabled: Ref<boolean>;
   themeSwatchStyle: (theme: ThemeDTO) => { background: string };
   biblePreferences: () => BiblePreferencesDTO;
   devices: Ref<DeviceSessionDTO[]>;
@@ -109,6 +111,7 @@ const {
   closeSettingsPanel,
   themeOptions,
   activeTheme,
+  snowfallEnabled,
   themeSwatchStyle,
   biblePreferences,
   devices,
@@ -142,9 +145,20 @@ async function selectTab(tab: SettingsTab) {
   await selectSettingsTab(tab);
 }
 
+const themeBusy = ref(false);
+const themeError = ref("");
 async function chooseTheme(theme: string) {
-  const result = await api<{ account: AccountDTO }>("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ theme }) });
-  if (result.account) store.account = result.account;
+  if (themeBusy.value) return;
+  themeBusy.value = true;
+  themeError.value = "";
+  try {
+    const result = await api<{ account: AccountDTO }>("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ theme }) });
+    store.account = result.account;
+  } catch (error) {
+    themeError.value = error instanceof Error ? error.message : "主题保存失败，请重试";
+  } finally {
+    themeBusy.value = false;
+  }
 }
 
 const bibleSettingsMsg = ref("");
@@ -271,14 +285,20 @@ function deviceIcon(kind: string) {
           </section>
           <WallpaperPanel v-if="settingsTab === 'wallpaper'" />
           <section v-if="settingsTab === 'appearance'" class="form-grid settings-section">
-            <div class="settings-section-head"><strong>聊天主题</strong><small>仅影响你的账号，可随时切换。</small></div>
-            <label>主题</label>
+            <div class="settings-section-head"><strong>主题皮肤</strong><small>应用到聊天室、圣经和书架。</small></div>
+            <button class="theme-follow" :aria-pressed="activeTheme === FOLLOW_THEME" :disabled="themeBusy" @click="chooseTheme(FOLLOW_THEME)">
+              <Palette :size="20" /><span><b>跟随全站主题</b><small>{{ themeOptions.find(theme => theme.id === (store.appearance.defaultTheme || 'wechat'))?.name }}</small></span>
+            </button>
+            <label class="check-row"><input v-model="snowfallEnabled" type="checkbox" /> 允许本机播放飘雪</label>
+            <p v-if="themeError" role="alert">{{ themeError }}</p>
+            <label>个人主题</label>
             <div class="theme-grid">
               <button
                 v-for="theme in themeOptions"
                 :key="theme.id"
                 class="theme-tile"
-                :class="{ active: activeTheme === theme.id }"
+                :class="{ active: activeTheme === theme.id, 'winter-tile': theme.wallpaper === 'winter' }"
+                :aria-pressed="activeTheme === theme.id" :disabled="themeBusy"
                 @click="chooseTheme(theme.id)"
               >
                 <span :style="themeSwatchStyle(theme)"></span>

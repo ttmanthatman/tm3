@@ -412,7 +412,7 @@ test("personal appearance settings no longer expose a font upload", async ({ pag
     const { default: Settings } = await import(path);
     const host = document.createElement("div"); document.body.append(host);
     const open = ref(true);
-    const settings = { settingsTab: ref("appearance"), settingsLoadError: ref(""), themeOptions: computed(() => []), activeTheme: computed(() => ""), themeSwatchStyle: () => ({ background: "" }), avatarText: () => "读", closeSettingsPanel: async () => { open.value = false; } };
+    const settings = { settingsTab: ref("appearance"), settingsLoadError: ref(""), themeOptions: computed(() => []), activeTheme: computed(() => ""), snowfallEnabled: ref(true), themeSwatchStyle: () => ({ background: "" }), avatarText: () => "读", closeSettingsPanel: async () => { open.value = false; } };
     createApp({ render: () => open.value ? h(Settings, { settings }) : null }).use(createPinia()).mount(host);
   });
   await expect(page.getByLabel("上传手写字体", { exact: true })).toHaveCount(0);
@@ -434,15 +434,15 @@ test("admin chat appearance contains the global font controls on mobile and desk
     const { createPinia } = await import(piniaPath) as typeof import("pinia");
     const { useChatStore } = await import(storePath) as typeof import("../../src/client/store");
     const toolsPath = "/src/client/features/admin/useAdminTools.ts";
-    const appearancePath = "/src/client/features/admin/useAppearanceSettings.ts";
+    const appearancePath = "/src/shared/themes.ts";
     const { useAdminTools } = await import(toolsPath) as typeof import("../../src/client/features/admin/useAdminTools");
-    const { defaultPalette } = await import(appearancePath) as typeof import("../../src/client/features/admin/useAppearanceSettings");
+    const { builtInThemes } = await import(appearancePath) as typeof import("../../src/shared/themes");
     const { default: Admin } = await import(path);
     const host = document.createElement("div"); document.body.append(host);
     createApp({ setup() {
       const store = useChatStore(); store.account = { id: 1, isAdmin: true } as typeof store.account;
       const open = ref(true), noop = () => {}, done = async () => {};
-      const tools = useAdminTools({ showAdmin: open, showSettings: ref(false), showChatToolsMenu: ref(false), saveReadPosition: noop, restoreChatSurface: done, checkForUpdates: done, ensureReleaseHistory: done, pinnedNoticeText: () => "", replaceChannelSnapshot: noop, authMode: ref("login"), activePalette: () => defaultPalette, flashEffect: () => store.appearance.flashEffect, flashEffectStep: ref(0), wallpaperUrl: value => value || "", paletteStyle: () => ({}), wallpaperFitStyle: () => ({ size: "cover", repeat: "no-repeat" }), readableTextColor: () => "#000", cleanFlashEffectSettings: () => store.appearance.flashEffect });
+      const tools = useAdminTools({ showAdmin: open, showSettings: ref(false), showChatToolsMenu: ref(false), saveReadPosition: noop, restoreChatSurface: done, checkForUpdates: done, ensureReleaseHistory: done, pinnedNoticeText: () => "", replaceChannelSnapshot: noop, authMode: ref("login"), activeTheme: () => builtInThemes[0], flashEffect: () => store.appearance.flashEffect, flashEffectStep: ref(0), wallpaperUrl: value => value || "", wallpaperFitStyle: () => ({ size: "cover", repeat: "no-repeat" }), readableTextColor: () => "#000", cleanFlashEffectSettings: () => store.appearance.flashEffect });
       tools.adminPage.value = "appearanceChat"; tools.appearanceSection.value = "chat";
       const release = { serverVersion: ref(null), updateCheck: ref(null), updateStatus: ref(null), updateBusy: ref(false), selectedUpdateBranch: ref("main"), selectedUpdateCommit: ref(""), checkForUpdates: done, startServerUpdate: done, releaseHistory: ref([]), releaseDeveloper: ref("") };
       return () => open.value ? h(Admin, { tools, release, actions: { startMessageSelectionMode: done, openAdminChannelMembers: done, wallpaperUrl: () => "", themeSwatchStyle: () => ({ background: "" }) } }) : null;

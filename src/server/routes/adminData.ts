@@ -22,6 +22,7 @@ import { serializePinnedBody, pinnedBodyUploadFilePaths } from "../pinnedBody.js
 import { stripMarkdownSyntax } from "../textUtils.js";
 import { isZipArchive, unzipArchive, zipArchive, type ZipArchiveEntry } from "../zipArchive.js";
 import { AVATAR_DIR, BACKUP_DIR, BG_DIR, ROOT, STORAGE_ROOT, UPLOAD_DIR, safeUnlink, safeUnlinkMusicScore, storageFilePath } from "../storageDirs.js";
+import { FIXED_WECHAT } from "../../shared/themes.js";
 import { THEMES } from "./appearance.js";
 import { normalizeHandwritingForStorage } from "../services/handwriting.js";
 import { BIBLE_STUDY_ROOM_KEY_PREFIX } from "../../shared/bibleStudy.js";
@@ -40,6 +41,7 @@ type AdminDataSocketEmitter = {
 };
 
 type AdminDataAppearance = {
+  customThemes?: Array<{ id: string }>;
   appIconPath: string | null;
   wallpaperPath: string | null;
   loginBackgroundPath: string | null;
@@ -1082,10 +1084,11 @@ export function registerAdminDataRoutes(app: FastifyInstance, deps: AdminDataRou
     const auth = (request as FastifyRequest & { auth: { accountId: number } }).auth;
     const { payload, entries } = await readDataImportUpload(request, "users.json");
     const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
+    const validThemes = new Set([...THEMES, FIXED_WECHAT, ...((await appearanceDto()).customThemes || []).map(theme => theme.id)]);
     const changedAccountIds = new Set<number>();
     for (const item of accounts) {
       const role = item.role === "admin" ? "admin" : "user";
-      const theme = THEMES.has(item.theme) ? item.theme : "wechat";
+      const theme = validThemes.has(item.theme) ? item.theme : "wechat";
       const biblePreferences = biblePreferencesJson(item.biblePreferences);
       const handwritingPreferences = handwritingPreferencesJson(item.handwritingPreferences);
       const passwordHash = String(item.passwordHash || (await bcrypt.hash(crypto.randomUUID(), 12)));

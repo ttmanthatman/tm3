@@ -1,3 +1,4 @@
+import { CHRISTMAS_THEME, FOLLOW_THEME, FIXED_WECHAT } from "../../shared/themes.js";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Prisma, type Account, type AccountSession, type Actor, type PrismaClient } from "@prisma/client";
@@ -298,8 +299,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDependen
       .parse(request.body);
     const workspace = (body.bibleWorkspace === undefined || body.bibleWorkspace === null) ? null : cleanBibleWorkspaceState(body.bibleWorkspace);
     if ((body.bibleWorkspace !== undefined && body.bibleWorkspace !== null) && !workspace) return reply.code(400).send({ success: false, message: "阅读窗格状态格式无效" });
-    const requestedTheme = body.theme === undefined ? undefined : cleanThemeId(body.theme);
-    const theme = body.theme === undefined ? undefined : requestedTheme && (await themeExists(requestedTheme)) ? requestedTheme : "wechat";
+    const requestedTheme = body.theme === CHRISTMAS_THEME ? CHRISTMAS_THEME : cleanThemeId(body.theme);
+    let theme: string | undefined;
+    if (body.theme === FOLLOW_THEME) theme = "wechat";
+    else if (body.theme !== undefined) {
+      const valid = requestedTheme && await themeExists(requestedTheme);
+      theme = valid ? (requestedTheme === "wechat" ? FIXED_WECHAT : requestedTheme) : "wechat";
+    }
     const account = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${auth.accountId} FOR UPDATE`;
       const data: Prisma.AccountUpdateInput = {};

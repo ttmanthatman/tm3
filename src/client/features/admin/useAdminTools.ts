@@ -7,7 +7,7 @@ import type {
   ChannelDTO,
   DeviceSessionDTO,
   FlashEffectSettingsDTO,
-  ThemePaletteDTO
+  ThemeDTO
 } from "@shared/types";
 import type { ActivityLogCategory } from "@shared/activityLog";
 import { api, authHeaders } from "../../api";
@@ -77,7 +77,7 @@ export const adminPageMeta: Record<AdminPage, { title: string; description: stri
   appearanceLogin: { title: "登录页", description: "登录内容、背景、位置与注册入口" },
   appearanceChat: { title: "聊天室外观", description: "聊天区壁纸和显示方式" },
   appearanceParallax: { title: "卷轴背景", description: "选择多层卷轴套件并调整相对移动速度" },
-  appearanceThemes: { title: "主题颜色", description: "创建和维护聊天室配色" },
+  appearanceThemes: { title: "主题皮肤", description: "管理全站主题、配色与节日效果" },
   appearanceFlash: { title: "消息闪动特效", description: "配置闪动消息的颜色和节奏" },
   data: { title: "数据与系统", description: "备份、聊天记录、资源和审计记录" },
   backups: { title: "备份与迁移", description: "完整备份及聊天、用户数据导入导出" },
@@ -102,7 +102,7 @@ interface UseAdminToolsOptions extends AppearanceStyleHelpers {
   pinnedNoticeText: () => string;
   replaceChannelSnapshot: (channel: ChannelDTO) => void;
   authMode: Ref<"login" | "register" | "reception">;
-  activePalette: () => ThemePaletteDTO;
+  activeTheme: () => ThemeDTO;
   flashEffect: () => FlashEffectSettingsDTO;
   flashEffectStep: Ref<number>;
 }
@@ -165,11 +165,10 @@ export function useAdminTools(options: UseAdminToolsOptions) {
     adminAttachments,
     loadAdminAttachments,
     authMode: options.authMode,
-    activePalette: options.activePalette,
+    activeTheme: options.activeTheme,
     flashEffect: options.flashEffect,
     flashEffectStep: options.flashEffectStep,
     wallpaperUrl: options.wallpaperUrl,
-    paletteStyle: options.paletteStyle,
     wallpaperFitStyle: options.wallpaperFitStyle,
     readableTextColor: options.readableTextColor,
     cleanFlashEffectSettings: options.cleanFlashEffectSettings

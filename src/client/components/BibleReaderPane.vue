@@ -757,11 +757,11 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
 
 <style scoped>
 .bible-copywork-marker { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 8px; border: 0; background: transparent; color: #806741; cursor: pointer; }
-.bible-reader-pane { container-type: inline-size; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; background: #f3ecde; box-shadow: inset 0 0 0 1px transparent; }
+.bible-reader-pane { container-type: inline-size; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; background: var(--skin-bible, #f3ecde); box-shadow: inset 0 0 0 1px transparent; }
 .bible-reader-pane.active { box-shadow: inset 0 0 0 1px rgba(205, 126, 42, .5); }
 .bible-reader-pane.receiving { box-shadow: inset 0 0 0 2px rgba(220, 125, 31, .72); }
 .bible-pane-navigation { display: none; }
-.bible-pane-toolbar { min-width: 0; min-height: 44px; padding: 5px 7px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; border-bottom: 1px solid rgba(104, 76, 45, .16); background: rgba(250, 246, 237, .98); }
+.bible-pane-toolbar { min-width: 0; min-height: 44px; padding: 5px 7px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; border-bottom: 1px solid rgba(104, 76, 45, .16); background: var(--skin-bible, rgba(250, 246, 237, .98)); }
 .bible-pane-toolbar.has-highlight { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto; }
 .bible-pane-jumps { min-width: 0; display: grid; grid-template-columns: minmax(62px, .85fr) minmax(0, 1.3fr) minmax(48px, .7fr) minmax(43px, .62fr); gap: 3px; }
 .bible-pane-jumps :deep(.bible-translation-trigger) { width: 100%; min-height: 32px; height: 32px; padding: 0 4px; gap: 3px; font-size: 12px; }
@@ -775,10 +775,10 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
    Smooth correction otherwise fights the active native touch scroll. */
 .bible-pane-scroll { min-width: 0; min-height: 0; overflow: auto; padding-block: 24px 100px; padding-inline: min(25%, var(--bible-reader-margin)); overscroll-behavior: contain; overflow-anchor: none; scroll-behavior: auto; }
 .bible-reader-chapter { scroll-margin-top: 54px; padding: 10px 0 40px; }
-.bible-reader-chapter > header { margin-bottom: 20px; text-align: center; font-family: "Songti SC", "STSong", serif; }
+.bible-reader-chapter > header { margin-bottom: 20px; text-align: center; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-reader-chapter > header span { color: #947657; letter-spacing: .14em; }
 .bible-reader-chapter > header h1 { margin: 7px 0 0; font-size: clamp(25px, 3vw, 32px); }
-.bible-chapter-text { font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif; font-size: var(--bible-font-size); line-height: 1.95; }
+.bible-chapter-text { font-family: var(--skin-font, "Songti SC", "STSong", "Noto Serif CJK SC", serif); font-size: var(--bible-font-size); line-height: 1.95; }
 .bible-structure-heading { margin: 2.1em 0 .75em; color: #684728; text-align: center; font-size: 1.25em; line-height: 1.4; }
 .bible-structure-heading:first-child { margin-top: 0; }
 .bible-structure-heading.level-2 { font-size: 1.08em; }
@@ -799,7 +799,7 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
 .bible-reader-verse.selected { border-radius: 0; background: rgba(221, 180, 92, .3); }
 .bible-reader-verse.playing { color: #f97316; font-weight: 700; }
 .bible-reader-verse.playing sup { color: #f97316; }
-.bible-book-boundary, .bible-reader-loading { padding: 16px 0 28px; color: #9a8168; text-align: center; font-family: "Songti SC", "STSong", serif; }
+.bible-book-boundary, .bible-reader-loading { padding: 16px 0 28px; color: #9a8168; text-align: center; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-translation-copyright { padding: 0 0 24px; color: #b39a80; text-align: center; font-size: 11px; line-height: 1.6; }
 .bible-state { display: grid; place-items: center; min-height: 150px; color: #80674e; }
 .bible-state.error { color: #a33d30; }

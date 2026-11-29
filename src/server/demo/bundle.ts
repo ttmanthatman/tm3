@@ -34,6 +34,7 @@ export const DEMO_SAFE_SETTING_KEYS = new Set([
   "prayerBubbleOtherColor",
   "flashEffect",
   "customThemes",
+  "defaultTheme",
   "rainbowOrbit",
   "composerPrompts",
   "composerPromptIntervalSeconds",

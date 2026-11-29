@@ -1,3 +1,5 @@
+import { themeProperties, winterWallpaper } from "../themes/presentation";
+import { builtInThemes, defaultPalette, surfaceDefaults } from "@shared/themes";
 import { cleanRainbowOrbit } from "@shared/rainbowOrbit";
 import { computed, ref, type Ref } from "vue";
 import type {
@@ -40,78 +42,14 @@ export type AppearanceSection = "brand" | "login" | "chat" | "parallax" | "theme
 export type AppearanceImageField = "appIconPath" | "loginIconPath" | "loginBackgroundPath" | "wallpaperPath";
 export type AppearanceFitField = "loginBackgroundFit" | "wallpaperFit";
 
-export const defaultPalette: ThemePaletteDTO = {
-  accent: "#1aad19",
-  accentDark: "#129611",
-  buttonText: "#ffffff",
-  bg: "#ededed",
-  chatBg: "#ededed",
-  panel: "#f7f7f7",
-  line: "#d9d9d9",
-  text: "#111111",
-  muted: "#7b7b7b",
-  bubbleOther: "#ffffff",
-  bubbleOtherText: "#111111",
-  bubbleMine: "#95ec69",
-  bubbleMineText: "#111111"
-};
-export const builtInThemes: ThemeDTO[] = [
-  { id: "wechat", name: "微信绿", palette: { ...defaultPalette } },
-  {
-    id: "jade",
-    name: "竹影",
-    palette: {
-      ...defaultPalette,
-      accent: "#0f8f72",
-      accentDark: "#0a6f5d",
-      bg: "#e8efed",
-      chatBg: "#edf4f1",
-      panel: "#f7faf8",
-      line: "#cfded9",
-      text: "#13201d",
-      muted: "#64756f",
-      bubbleOther: "#ffffff",
-      bubbleMine: "#bfead8"
-    }
-  },
-  {
-    id: "paper",
-    name: "纸墨",
-    palette: {
-      ...defaultPalette,
-      accent: "#33658a",
-      accentDark: "#274c68",
-      bg: "#f1f0ea",
-      chatBg: "#f6f5ef",
-      panel: "#fbfaf6",
-      line: "#ddd8ca",
-      text: "#202124",
-      muted: "#6f6a61",
-      bubbleOther: "#ffffff",
-      bubbleMine: "#d7e7f3"
-    }
-  },
-  {
-    id: "night",
-    name: "夜航",
-    palette: {
-      ...defaultPalette,
-      accent: "#35a7ff",
-      accentDark: "#1e7ec4",
-      buttonText: "#07131f",
-      bg: "#171b20",
-      chatBg: "#1d232a",
-      panel: "#222932",
-      line: "#3a4450",
-      text: "#f5f7fa",
-      muted: "#a8b3bf",
-      bubbleOther: "#2c343e",
-      bubbleOtherText: "#f5f7fa",
-      bubbleMine: "#245d82",
-      bubbleMineText: "#ffffff"
-    }
+function editorPalette(palette: ThemePaletteDTO): ThemePaletteDTO {
+  const draft = { ...palette };
+  for (const key of Object.keys(surfaceDefaults) as Array<keyof typeof surfaceDefaults>) {
+    draft[key] ??= palette[surfaceDefaults[key]];
   }
-];
+  return draft;
+}
+
 export const colorFields: Array<{ key: keyof ThemePaletteDTO; label: string }> = [
   { key: "accent", label: "按钮颜色" },
   { key: "accentDark", label: "按钮按下" },
@@ -125,7 +63,21 @@ export const colorFields: Array<{ key: keyof ThemePaletteDTO; label: string }> =
   { key: "panel", label: "面板背景" },
   { key: "text", label: "主文字" },
   { key: "muted", label: "辅助文字" },
-  { key: "line", label: "边框线" }
+  { key: "line", label: "边框线" },
+  { key: "header", label: "顶栏背景" },
+  { key: "headerText", label: "顶栏文字" },
+  { key: "composer", label: "输入栏背景" },
+  { key: "input", label: "输入框背景" },
+  { key: "channels", label: "频道列表" },
+  { key: "menu", label: "菜单背景" },
+  { key: "pinned", label: "置顶消息背景" },
+  { key: "pinnedText", label: "置顶消息文字" },
+  { key: "ticker", label: "滚动提示背景" },
+  { key: "tickerText", label: "滚动提示文字" },
+  { key: "bible", label: "圣经底色" },
+  { key: "bibleText", label: "经文颜色" },
+  { key: "bookshelf", label: "书架底色" },
+  { key: "bookshelfText", label: "书架文字" }
 ];
 export const primaryColorFieldKeys = new Set<keyof ThemePaletteDTO>(["accent", "bubbleMine", "bubbleOther", "chatBg", "text"]);
 export const primaryColorFields = colorFields.filter((field) => primaryColorFieldKeys.has(field.key));
@@ -148,13 +100,12 @@ export const appearanceSections: Array<{ id: AppearanceSection; label: string; d
   { id: "login", label: "登录页", description: "登录内容、背景和入口" },
   { id: "chat", label: "聊天室", description: "聊天壁纸和显示方式" },
   { id: "parallax", label: "卷轴背景", description: "随消息阅读方向横向移动的多层景色" },
-  { id: "themes", label: "主题颜色", description: "成员可选的自定义主题" },
+  { id: "themes", label: "主题皮肤", description: "成员可选的自定义主题" },
   { id: "flash", label: "闪动特效", description: "/闪动 消息的颜色节奏" }
 ];
 
 export interface AppearanceStyleHelpers {
   wallpaperUrl: (path?: string | null) => string;
-  paletteStyle: (palette: ThemePaletteDTO) => Record<string, string>;
   wallpaperFitStyle: (fit?: WallpaperFit | null) => { size: string; repeat: string };
   readableTextColor: (hex: string) => string;
   cleanFlashEffectSettings: (input?: FlashEffectSettingsDTO | null) => FlashEffectSettingsDTO;
@@ -165,7 +116,7 @@ interface UseAppearanceSettingsOptions extends AppearanceStyleHelpers {
   adminAttachments: Ref<AdminAttachmentDTO[]>;
   loadAdminAttachments: () => Promise<void>;
   authMode: Ref<"login" | "register" | "reception">;
-  activePalette: () => ThemePaletteDTO;
+  activeTheme: () => ThemeDTO;
   flashEffect: () => FlashEffectSettingsDTO;
   flashEffectStep: Ref<number>;
 }
@@ -215,8 +166,9 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const composerPromptAppearEdit = ref(DEFAULT_COMPOSER_PROMPT_APPEAR);
   const composerPromptDisappearEdit = ref(DEFAULT_COMPOSER_PROMPT_DISAPPEAR);
   const composerPromptGapEdit = ref(DEFAULT_COMPOSER_PROMPT_GAP);
+  const defaultThemeDraft = ref("wechat");
   const customThemesDraft = ref<ThemeDTO[]>([]);
-  const customThemeEdit = ref<ThemeDTO>({ id: "", name: "我的主题", palette: { ...defaultPalette } });
+  const customThemeEdit = ref<ThemeDTO>({ id: "", name: "我的主题", font: "system", wallpaper: "shared", palette: editorPalette(defaultPalette) });
   const parallaxLayerInput = ref<HTMLInputElement | null>(null);
   const parallaxLayerUploadBusy = ref(false);
 
@@ -270,7 +222,10 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       transition: appearancePreviewFlash.value.transitionMode === "smooth" ? `background ${interval} linear, color ${interval} linear` : "none"
     };
   });
-  const appearanceThemePreviewStyle = computed(() => options.paletteStyle(customThemeEdit.value.palette));
+  const appearanceThemePreviewStyle = computed(() => ({
+    ...themeProperties(customThemeEdit.value),
+    "--skin-preview-image": customThemeEdit.value.wallpaper === "winter" ? `url("${winterWallpaper}")` : "none"
+  }));
   const appearanceThemeOptions = computed<ThemeDTO[]>(() => [...builtInThemes, ...customThemesDraft.value]);
   const customThemeDraftIds = computed(() => new Set(customThemesDraft.value.map((theme) => theme.id)));
   const appearanceAdvancedColorFields = computed(() => colorFields.filter((field) => !primaryColorFieldKeys.has(field.key)));
@@ -300,6 +255,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     prayerBubbleMineColor: loginAppearanceEdit.value.prayerBubbleMineColor,
     prayerBubbleOtherColor: loginAppearanceEdit.value.prayerBubbleOtherColor,
     flashEffect: options.cleanFlashEffectSettings(flashEffectEdit.value),
+    defaultTheme: defaultThemeDraft.value,
     customThemes: customThemesDraft.value.map((theme) => ({ ...theme, palette: { ...theme.palette } })),
     rainbowOrbit: cleanRainbowOrbit(rainbowOrbitEdit.value),
     composerPrompts: cleanComposerPrompts(composerPromptsText.value.split("\n")),
@@ -334,6 +290,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     prayerBubbleMineColor: store.appearance.prayerBubbleMineColor || "#f0fbf1",
     prayerBubbleOtherColor: store.appearance.prayerBubbleOtherColor || "#fffaf0",
     flashEffect: options.cleanFlashEffectSettings(store.appearance.flashEffect),
+    defaultTheme: store.appearance.defaultTheme || "wechat",
     customThemes: (store.appearance.customThemes || []).map((theme) => ({ ...theme, palette: { ...theme.palette } })),
     rainbowOrbit: cleanRainbowOrbit(store.appearance.rainbowOrbit),
     composerPrompts: cleanComposerPrompts(store.appearance.composerPrompts || []),
@@ -492,7 +449,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   }
 
   function resetThemeEditor() {
-    customThemeEdit.value = { id: "", name: "我的主题", palette: { ...options.activePalette() } };
+    customThemeEdit.value = { font: "system", wallpaper: "shared", ...options.activeTheme(), id: "", name: "我的主题", palette: editorPalette(options.activeTheme().palette) };
   }
 
   function abandonAppearanceDraft() {
@@ -534,6 +491,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       intervalSeconds: flashEffect.intervalSeconds,
       transitionMode: flashEffect.transitionMode
     };
+    defaultThemeDraft.value = store.appearance.defaultTheme || "wechat";
     customThemesDraft.value = (store.appearance.customThemes || []).map((theme) => ({ ...theme, palette: { ...theme.palette } }));
     rainbowOrbitEdit.value = cleanRainbowOrbit(store.appearance.rainbowOrbit);
     composerPromptsText.value = cleanComposerPrompts(store.appearance.composerPrompts || []).join("\n");
@@ -569,16 +527,26 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   function editTheme(theme: ThemeDTO) {
     const isBuiltIn = builtInThemes.some((item) => item.id === theme.id);
     customThemeEdit.value = {
+      font: "system", wallpaper: "shared", ...theme,
       id: isBuiltIn ? "" : theme.id,
       name: isBuiltIn ? `${theme.name}副本` : theme.name,
-      palette: { ...theme.palette }
+      palette: editorPalette(theme.palette)
     };
     adminMsg.value = isBuiltIn ? "已用内置主题填充草稿，可另存为自定义主题" : "正在编辑自定义主题草稿";
   }
 
   function saveCustomTheme() {
     const id = customThemeEdit.value.id || themeSlug(customThemeEdit.value.name);
+    if (!customThemeEdit.value.id && (builtInThemes.some(item => item.id === id) || customThemesDraft.value.some(item => item.id === id))) {
+      adminMsg.value = "已有同名主题，请换一个名称或编辑原主题";
+      return;
+    }
+    if (!customThemeEdit.value.id && customThemesDraft.value.length >= 24) {
+      adminMsg.value = "最多可以保存 24 个自定义主题";
+      return;
+    }
     const theme: ThemeDTO = {
+      ...customThemeEdit.value,
       id,
       name: customThemeEdit.value.name.trim() || "自定义主题",
       palette: { ...customThemeEdit.value.palette }
@@ -592,6 +560,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   function deleteCustomTheme(theme: ThemeDTO) {
     if (!confirm(`删除主题“${theme.name}”的草稿？保存外观后，使用该主题的成员会回到默认主题。`)) return;
     customThemesDraft.value = customThemesDraft.value.filter((item) => item.id !== theme.id);
+    if (defaultThemeDraft.value === theme.id) defaultThemeDraft.value = "wechat";
     if (customThemeEdit.value.id === theme.id) resetThemeEditor();
     adminMsg.value = "主题已从草稿移除，保存外观后生效";
   }
@@ -609,6 +578,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     composerPromptAppearEdit,
     composerPromptDisappearEdit,
     composerPromptGapEdit,
+    defaultThemeDraft,
     customThemesDraft,
     customThemeEdit,
     parallaxLayerInput,

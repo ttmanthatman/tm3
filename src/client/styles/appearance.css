@@ -296,11 +296,10 @@
 }
 
 .appearance-chat-preview.theme-preview .appearance-chat-sidebar {
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  background: var(--skin-channels, var(--panel));
 }
 
-.appearance-chat-preview.theme-preview .appearance-chat-sidebar span,
-.appearance-chat-preview.theme-preview .appearance-chat-top {
+.appearance-chat-preview.theme-preview .appearance-chat-sidebar span {
   background: var(--panel);
   color: var(--text);
 }

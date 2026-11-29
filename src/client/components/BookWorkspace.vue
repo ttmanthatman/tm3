@@ -1177,8 +1177,8 @@ defineExpose({ reload: loadShelf });
   z-index: 80;
   display: flex;
   flex-direction: column;
-  background: #f4f1ea;
-  color: #33302a;
+  background: var(--skin-bookshelf, #f4f1ea);
+  color: var(--skin-bookshelf-text, #33302a);
 }
 .book-workspace.split { position: relative; inset: auto; grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; z-index: 5; }
 
@@ -1191,13 +1191,14 @@ defineExpose({ reload: loadShelf });
   grid-template-columns: minmax(84px, 1fr) auto minmax(84px, 1fr);
   align-items: center;
   border-bottom: 1px solid rgba(90, 72, 50, .14);
-  background: rgba(250, 247, 240, .96);
+  color: var(--skin-header-text, inherit);
+  background: var(--skin-header, rgba(250, 247, 240, .96));
 }
 .book-topbar-btn {
   justify-self: start;
   border: 0;
   background: transparent;
-  color: #6d573d;
+  color: var(--skin-header-text, #6d573d);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1218,7 +1219,7 @@ defineExpose({ reload: loadShelf });
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #8a765c;
+  color: var(--skin-bookshelf-text, #8a765c);
   font-size: 14px;
 }
 .book-shelf-state.error { color: #a33; }

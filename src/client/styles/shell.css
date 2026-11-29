@@ -385,6 +385,8 @@
   pointer-events: none;
 }
 
+.channel-pane { background: var(--skin-channels, var(--panel)); }
+
 .member-pane {
   border-right: 0;
   border-left: 1px solid var(--line);
@@ -411,11 +413,13 @@
   padding-top: var(--safe-top);
   height: calc(56px + var(--safe-top));
   min-height: calc(56px + var(--safe-top));
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--skin-header-text, var(--text));
+  background: var(--skin-header, color-mix(in srgb, var(--panel) 88%, transparent));
   backdrop-filter: blur(12px);
 }
 
 .chat-head .icon-btn {
+  color: var(--skin-header-text, var(--text));
   width: 32px;
   height: 32px;
   flex: 0 0 32px;

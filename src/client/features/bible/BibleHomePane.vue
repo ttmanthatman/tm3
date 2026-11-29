@@ -598,7 +598,7 @@ function copyTopic() {
   </section>
 </template>
 <style scoped>
-.bible-home-pane { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: #f3ecde; container-type: inline-size; }
+.bible-home-pane { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--skin-bible, #f3ecde); container-type: inline-size; }
 .bible-home-pane.active { box-shadow: inset 0 0 0 1px rgba(166, 121, 70, .3); }
 .bible-home, .bible-chapter-picker { scrollbar-width: none; }
 .bible-home::-webkit-scrollbar, .bible-chapter-picker::-webkit-scrollbar, .bible-home-tabs::-webkit-scrollbar, .bible-history-list::-webkit-scrollbar { display: none; }
@@ -651,7 +651,7 @@ function copyTopic() {
 .bible-result-card { padding: 16px; border: 1px solid rgba(117, 84, 47, .16); border-radius: 13px; background: #fffdf7; cursor: pointer; }
 .bible-result-card:hover { border-color: rgba(128, 97, 63, .4); box-shadow: 0 7px 20px rgba(76, 51, 25, .08); }
 .bible-result-card h3 { margin: 0; color: #76502d; font: inherit; font-weight: 800; line-height: 1.4; }
-.bible-result-card p { margin: 0; font-family: "Songti SC", "STSong", serif; font-size: 17px; line-height: 1.8; }
+.bible-result-card p { margin: 0; font-family: var(--skin-font, "Songti SC", "STSong", serif); font-size: 17px; line-height: 1.8; }
 .bible-result-card p sup { margin-right: 2px; color: #95704a; font-size: 10px; }
 .bible-result-card mark, .bible-reader-verse mark { padding: 0; color: #b42318; background: transparent; font-weight: 800; }
 .bible-result-card footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
@@ -662,14 +662,14 @@ function copyTopic() {
 .bible-favorites { max-width: 1120px; margin: 0 auto 34px; padding: 18px; border: 1px solid rgba(116, 84, 48, .18); border-radius: 18px; background: rgba(255, 252, 245, .82); box-shadow: 0 12px 36px rgba(75, 51, 25, .08); }
 .bible-favorites > header { margin-bottom: 14px; color: #6d5135; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .bible-favorites h2, .bible-favorites p { margin: 0; }
-.bible-favorites h2 { font-family: "Songti SC", "STSong", serif; }
+.bible-favorites h2 { font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-favorites > header p { margin-top: 3px; color: #8b7259; font-size: 13px; }
 .bible-favorites > header > span { color: #8b7259; font-size: 13px; white-space: nowrap; }
 .bible-favorite-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.bible-favorites-subhead { margin: 22px 0 10px; color: #6d5135; font-family: "Songti SC", "STSong", serif; }
+.bible-favorites-subhead { margin: 22px 0 10px; color: #6d5135; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-topic-strip { margin-top: 6px; }
 .bible-topic-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.bible-topic-strip-head h3 { margin: 0; color: #6d5135; display: flex; align-items: center; gap: 6px; font-family: "Songti SC", "STSong", serif; }
+.bible-topic-strip-head h3 { margin: 0; color: #6d5135; display: flex; align-items: center; gap: 6px; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-topic-strip-head h3 span { min-width: 20px; padding: 1px 7px; border-radius: 999px; color: #8b7259; background: rgba(128, 97, 63, .12); font-size: 12px; }
 .bible-topic-strip-head > button, .bible-topic-create-form button, .bible-topic-rename-form button { min-height: 34px; border: 1px solid #80613f; color: #fffaf1; background: #80613f; border-radius: 8px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; font: inherit; font-weight: 700; cursor: pointer; }
 .bible-topic-create-form button[type="button"], .bible-topic-rename-form button[type="button"] { color: #6d5135; background: #faf4e8; border-color: #cbb797; }
@@ -681,7 +681,7 @@ function copyTopic() {
 .bible-topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .bible-topic-grid article { min-width: 0; padding: 13px 14px; border: 1px solid rgba(117, 84, 47, .16); border-radius: 12px; background: #fffdf7; cursor: pointer; }
 .bible-topic-grid article:hover { border-color: rgba(128, 97, 63, .4); box-shadow: 0 7px 20px rgba(76, 51, 25, .08); }
-.bible-topic-grid h4 { margin: 0 0 6px; color: #76502d; display: flex; align-items: center; gap: 6px; font-family: "Songti SC", "STSong", serif; overflow-wrap: anywhere; }
+.bible-topic-grid h4 { margin: 0 0 6px; color: #76502d; display: flex; align-items: center; gap: 6px; font-family: var(--skin-font, "Songti SC", "STSong", serif); overflow-wrap: anywhere; }
 .bible-topic-grid p { margin: 0; color: #8b7259; font-size: 13px; }
 .bible-topic-grid footer { display: flex; justify-content: flex-end; gap: 7px; margin-top: 10px; }
 .bible-topic-grid footer button { min-height: 32px; border: 1px solid #cbb797; border-radius: 8px; padding: 0 9px; color: #6d5135; background: #faf4e8; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -689,7 +689,7 @@ function copyTopic() {
 .bible-topic-detail-head { margin-bottom: 14px; color: #6d5135; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .bible-topic-back { flex-shrink: 0; min-height: 34px; border: 0; border-radius: 7px; padding: 6px; background: transparent; color: #725537; display: inline-flex; align-items: center; cursor: pointer; }
 .bible-topic-detail-title { min-width: 0; }
-.bible-topic-detail-title h2 { margin: 0; display: flex; align-items: center; gap: 7px; color: #76502d; font-family: "Songti SC", "STSong", serif; overflow-wrap: anywhere; }
+.bible-topic-detail-title h2 { margin: 0; display: flex; align-items: center; gap: 7px; color: #76502d; font-family: var(--skin-font, "Songti SC", "STSong", serif); overflow-wrap: anywhere; }
 .bible-topic-detail-title p { margin: 3px 0 0; color: #8b7259; font-size: 13px; }
 .bible-topic-rename-form input { height: 36px; }
 .bible-topic-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
@@ -709,8 +709,8 @@ function copyTopic() {
 .bible-topic-verse-failed { display: flex; align-items: center; gap: 8px; color: #a4382c; }
 .bible-topic-verse-failed button { min-height: 30px; border: 1px solid #cbb797; border-radius: 7px; padding: 0 9px; color: #6d5135; background: #faf4e8; font: inherit; font-size: 13px; cursor: pointer; }
 .bible-favorite-grid article { min-width: 0; padding: 14px; border: 1px solid rgba(117, 84, 47, .16); border-radius: 12px; background: #fffdf7; cursor: pointer; }
-.bible-favorite-grid h3 { margin: 0 0 7px; color: #76502d; display: flex; align-items: center; gap: 6px; font-family: "Songti SC", "STSong", serif; }
-.bible-favorite-grid p { color: #574330; font-family: "Songti SC", "STSong", serif; font-size: calc(var(--bible-font-size) * .85); line-height: 1.7; }
+.bible-favorite-grid h3 { margin: 0 0 7px; color: #76502d; display: flex; align-items: center; gap: 6px; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
+.bible-favorite-grid p { color: #574330; font-family: var(--skin-font, "Songti SC", "STSong", serif); font-size: calc(var(--bible-font-size) * .85); line-height: 1.7; }
 .bible-favorite-grid p sup { margin-right: 2px; color: #95704a; font-size: .58em; font-weight: 700; }
 .bible-favorite-grid footer { display: flex; justify-content: flex-end; gap: 7px; margin-top: 10px; }
 .bible-favorite-grid button { min-height: 34px; border: 1px solid #cbb797; border-radius: 8px; padding: 0 9px; color: #6d5135; background: #faf4e8; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -718,19 +718,19 @@ function copyTopic() {
 .bible-catalog { max-width: 1120px; margin: 0 auto; }
 .bible-catalog > header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; color: #6d5135; }
 .bible-catalog h2, .bible-catalog h3, .bible-catalog p { margin: 0; }
-.bible-catalog h2, .bible-catalog h3 { font-family: "Songti SC", "STSong", serif; }
+.bible-catalog h2, .bible-catalog h3 { font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-catalog p { margin-top: 3px; color: #8b7259; }
 .bible-catalog > section + section { margin-top: 30px; }
 .bible-catalog > section > h3 { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(112, 78, 44, .18); font-size: 22px; }
 .bible-book-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .bible-book-grid button { min-height: 76px; padding: 10px 8px; border: 1px solid rgba(116, 82, 46, .16); border-radius: 11px; color: #4f3b29; background: rgba(255, 252, 245, .85); display: grid; align-content: center; gap: 4px; font: inherit; cursor: pointer; }
 .bible-book-grid button:hover { border-color: #ab8963; background: #fffdf8; transform: translateY(-1px); }
-.bible-book-grid strong { font-family: "Songti SC", "STSong", serif; font-size: 16px; }
+.bible-book-grid strong { font-family: var(--skin-font, "Songti SC", "STSong", serif); font-size: 16px; }
 .bible-book-grid small { color: #92775b; }
 .bible-chapter-picker { position: relative; padding: 48px max(18px, calc((100% - 760px) / 2)) calc(48px + var(--safe-bottom)); }
 .bible-chapter-back { position: absolute; top: 12px; left: 12px; }
 .chapter-close { position: absolute; top: 12px; right: 12px; }
-.bible-paper-heading { text-align: center; font-family: "Songti SC", "STSong", serif; }
+.bible-paper-heading { text-align: center; font-family: var(--skin-font, "Songti SC", "STSong", serif); }
 .bible-paper-heading span, .bible-paper-heading p { color: #957a5d; }
 .bible-paper-heading h1 { margin: 10px 0 6px; font-size: 34px; }
 .bible-paper-heading p { margin: 0; }

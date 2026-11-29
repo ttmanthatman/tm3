@@ -69,7 +69,6 @@ import type {
   UpdateStatusDTO,
   VersionDTO,
   ThemeDTO,
-  ThemePaletteDTO,
   ActorDTO
 } from "@shared/types";
 import { api, authHeaders, getToken, joinReception, login, register } from "./api";
@@ -260,7 +259,11 @@ import { useMessageSelection } from "./features/messages/useMessageSelection";
 import { useHandwritingPreferences } from "./features/handwriting/handwritingPreferences";
 import { HANDWRITING_DEFAULT_GLOBAL_SETTINGS, HANDWRITING_DEFAULT_PREFERENCES } from "@shared/handwriting";
 import type { AccountDTO } from "@shared/types";
-import { builtInThemes, type WallpaperFit } from "./features/admin/useAppearanceSettings";
+import { builtInThemes, resolveTheme, selectedTheme } from "@shared/themes";
+import { useDocumentTheme, winterWallpaper } from "./features/themes/presentation";
+import BubbleSnowCap from "./features/themes/BubbleSnowCap.vue";
+import ThemeSnowfall from "./features/themes/ThemeSnowfall.vue";
+import type { WallpaperFit } from "./features/admin/useAppearanceSettings";
 import HandwritingComposer from "./features/handwriting/HandwritingComposer.vue";
 import { handwritingPlaybackRegistry } from "./features/handwriting/handwritingPlaybackRegistry";
 import {
@@ -734,11 +737,10 @@ const adminTools = useAdminTools({
   pinnedNoticeText: () => pinnedBlocks.value.filter((block) => block.type === "text").map((block) => block.text).join("\n"),
   replaceChannelSnapshot,
   authMode,
-  activePalette: () => activePalette.value,
+  activeTheme: () => activeThemeConfig.value,
   flashEffect: () => flashEffect.value,
   flashEffectStep,
   wallpaperUrl,
-  paletteStyle,
   wallpaperFitStyle,
   readableTextColor,
   cleanFlashEffectSettings
@@ -1044,6 +1046,8 @@ type TopNotice = {
   messageId?: number;
   notificationId?: number;
 };
+const snowfallEnabled = ref(localStorage.getItem("chat-skin-snowfall") !== "off");
+watch(snowfallEnabled, enabled => localStorage.setItem("chat-skin-snowfall", enabled ? "on" : "off"));
 const documentVisible = ref(document.visibilityState === "visible");
 let messageEffectObserver: IntersectionObserver | null = null;
 const {
@@ -2234,16 +2238,20 @@ const isAdmin = computed(() => !!store.account?.isAdmin);
 const canPinCurrentChannel = computed(() => !store.prayerOnly && !store.graceOnly && !!currentChannel.value?.canPin);
 const visiblePinned = computed(() => (!store.prayerOnly && !store.graceOnly && store.pinned ? store.pinned : null));
 const themeOptions = computed<ThemeDTO[]>(() => [...builtInThemes, ...(store.appearance.customThemes || [])]);
-const activeTheme = computed(() => (themeOptions.value.some((theme) => theme.id === store.account?.theme) ? store.account?.theme || "wechat" : "wechat"));
-const activeThemeConfig = computed(() => themeOptions.value.find((theme) => theme.id === activeTheme.value) || builtInThemes[0]);
+const activeTheme = computed(() => selectedTheme(store.account?.theme, themeOptions.value));
+const activeThemeConfig = computed(() => resolveTheme(themeOptions.value, store.account?.theme, store.appearance.defaultTheme));
 const activePalette = computed(() => activeThemeConfig.value.palette);
-const themeStyle = computed(() => paletteStyle(activePalette.value));
+useDocumentTheme(activeThemeConfig);
 const flashEffect = computed(() => cleanFlashEffectSettings(store.appearance.flashEffect));
 const activeFlashColor = computed(() => {
   const colors = flashEffect.value.colors;
   return colors[flashEffectStep.value % colors.length] || colors[0];
 });
-const currentWallpaper = computed(() => effectiveWallpaper(store.wallpaper, store.appearance));
+const winterWallpaperActive = computed(() => activeThemeConfig.value.wallpaper === "winter"
+  && (!store.wallpaper || store.wallpaper.preference.mode === "follow"));
+const currentWallpaper = computed(() => winterWallpaperActive.value
+  ? { ...store.appearance, wallpaperFit: "cover" as const, wallpaperPath: winterWallpaper }
+  : effectiveWallpaper(store.wallpaper, store.appearance));
 const hasWallpaper = computed(() => !!currentWallpaper.value.wallpaperPath);
 const hasLoginBackground = computed(() => !!store.appearance.loginBackgroundPath);
 const wallpaperPanActive = computed(() => hasWallpaper.value && currentWallpaper.value.wallpaperFit === "pan");
@@ -2262,7 +2270,6 @@ const wallpaperLabelShadow = computed(() => wallpaperLabelToneValue.value === "l
   ? "0 1px 2px rgba(0, 0, 0, 0.92), 0 0 5px rgba(0, 0, 0, 0.58)"
   : "0 1px 2px rgba(255, 255, 255, 0.96), 0 0 5px rgba(255, 255, 255, 0.68)");
 const appearanceStyle = computed(() => ({
-  ...themeStyle.value,
   "--message-content-font-size": `${messageFontSize.value}px`,
   "--prayer-bubble-mine": store.appearance.prayerBubbleMineColor || "#f0fbf1",
   "--prayer-bubble-other": store.appearance.prayerBubbleOtherColor || "#fffaf0",
@@ -2652,7 +2659,7 @@ async function ensureReleaseHistory() {
   }
 }
 const releaseDeveloper = computed(() => serverVersion.value?.developer || RELEASE_DEVELOPER);
-const activeParallaxKit = computed(() => store.wallpaper && (store.wallpaper.preference.mode !== "follow" || store.wallpaper.version !== "legacy") ? null : parallaxKit(store.appearance.parallaxKits || [], store.appearance.parallaxKit));
+const activeParallaxKit = computed(() => winterWallpaperActive.value || store.wallpaper && (store.wallpaper.preference.mode !== "follow" || store.wallpaper.version !== "legacy") ? null : parallaxKit(store.appearance.parallaxKits || [], store.appearance.parallaxKit));
 watch(
   () => [
     `${appearancePreviewFlash.value.colors.join(",")}:${appearancePreviewFlash.value.intervalSeconds}:${appearancePreviewFlash.value.transitionMode}`,
@@ -2728,6 +2735,7 @@ const settingsPanelBindings = {
   selectSettingsTab,
   closeSettingsPanel,
   themeOptions,
+  snowfallEnabled,
   activeTheme,
   themeSwatchStyle,
   biblePreferences,
@@ -4870,24 +4878,6 @@ function applyAppChrome() {
   ensureIconLink("apple-touch-icon").href = iconPath;
 }
 
-function paletteStyle(palette: ThemePaletteDTO) {
-  return {
-    "--accent": palette.accent,
-    "--accent-dark": palette.accentDark,
-    "--button-text": palette.buttonText,
-    "--bg": palette.bg,
-    "--chat-bg": palette.chatBg,
-    "--panel": palette.panel,
-    "--line": palette.line,
-    "--text": palette.text,
-    "--muted": palette.muted,
-    "--bubble-other": palette.bubbleOther,
-    "--bubble-other-text": palette.bubbleOtherText,
-    "--bubble-mine": palette.bubbleMine,
-    "--bubble-mine-text": palette.bubbleMineText
-  };
-}
-
 function cleanFlashEffectSettings(input?: FlashEffectSettingsDTO | null): FlashEffectSettingsDTO {
   const colors = (Array.isArray(input?.colors) ? input.colors : [])
     .filter((color) => /^#[0-9a-fA-F]{6}$/.test(color))
@@ -5878,7 +5868,7 @@ const messageRowBindings = {
       </footer>
     </aside>
 
-    <section v-if="!chatWorkspaceHidden || readingLayoutActive" v-show="!chatWorkspaceHidden" ref="chatPane" class="chat-pane" :style="readingPanelStyle('chat')" @pointerdown="handleBibleAudioPromptDismiss" @touchstart.passive="handleBibleSwipeStart" @touchend.passive="handleBibleSwipeEnd" @touchcancel.passive="cancelBibleSwipe" @dragenter="handleChatDragEnter" @dragover="handleChatDragOver" @dragleave="handleChatDragLeave" @drop="handleChatDrop">
+    <section v-if="!chatWorkspaceHidden || readingLayoutActive" v-show="!chatWorkspaceHidden" ref="chatPane" class="chat-pane" :class="{ 'snow-caps': activeThemeConfig.snowCaps }" :style="readingPanelStyle('chat')" @pointerdown="handleBibleAudioPromptDismiss" @touchstart.passive="handleBibleSwipeStart" @touchend.passive="handleBibleSwipeEnd" @touchcancel.passive="cancelBibleSwipe" @dragenter="handleChatDragEnter" @dragover="handleChatDragOver" @dragleave="handleChatDragLeave" @drop="handleChatDrop">
       <img
         v-if="wallpaperPanActive"
         ref="wallpaperPanImage"
@@ -5893,6 +5883,7 @@ const messageRowBindings = {
         draggable="false"
       />
       <ParallaxBackground :kit="activeParallaxKit" :offset="parallaxOffset" />
+      <ThemeSnowfall v-if="snowfallEnabled && activeThemeConfig.snowfall && !chatWorkspaceHidden && !showSettings && !showAdmin" />
       <OopsTextPhysicsLayer ref="oopsPhysicsLayer" @active-change="handleOopsActiveChange" />
       <canvas v-if="rainActive" ref="rainCanvas" class="rain-canvas" aria-hidden="true"></canvas>
       <canvas ref="dripLayer" class="drip-layer" aria-hidden="true"></canvas>
@@ -6317,6 +6308,7 @@ const messageRowBindings = {
                 @contextmenu.prevent
                 @click="handleBubbleClick(row.message, $event)"
               >
+                <BubbleSnowCap v-if="activeThemeConfig.snowCaps && row.message.type !== 'system'" :message-id="row.message.id" />
                 <button v-if="row.message.replyTo" class="reply-preview" @click.stop="jumpToReply(row.message.replyTo.id)">
                   <MessageSquareQuote :size="14" />
                   {{ row.message.replyTo.senderName }}：{{ row.message.replyTo.content || row.message.replyTo.type }}

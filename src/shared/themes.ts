@@ -1,0 +1,126 @@
+import type { ThemeDTO, ThemePaletteDTO } from "./types.js";
+
+// The database historically assigns wechat to accounts without a preference.
+// These reserved values cannot collide with administrator-created theme slugs.
+export const FOLLOW_THEME = "@global";
+export const FIXED_WECHAT = "@wechat";
+export const CHRISTMAS_THEME = "@christmas";
+export const THEME_FONTS = ["system", "sans", "song", "kai"] as const;
+export type ThemeFont = typeof THEME_FONTS[number];
+
+export const surfaceDefaults = {
+  header: "panel",
+  headerText: "text",
+  composer: "panel",
+  input: "bubbleOther",
+  channels: "panel",
+  menu: "panel",
+  pinned: "panel",
+  pinnedText: "text",
+  ticker: "panel",
+  tickerText: "text",
+  bible: "bg",
+  bibleText: "text",
+  bookshelf: "bg",
+  bookshelfText: "text",
+} as const;
+export type ThemeSurface = keyof typeof surfaceDefaults;
+
+export const defaultPalette = {
+  accent: "#1aad19",
+  accentDark: "#129611",
+  buttonText: "#ffffff",
+  bg: "#ededed",
+  chatBg: "#ededed",
+  panel: "#f7f7f7",
+  line: "#d9d9d9",
+  text: "#111111",
+  muted: "#7b7b7b",
+  bubbleOther: "#ffffff",
+  bubbleOtherText: "#111111",
+  bubbleMine: "#95ec69",
+  bubbleMineText: "#111111"
+} satisfies ThemePaletteDTO;
+export const builtInThemes: ThemeDTO[] = [
+  { id: "wechat", name: "微信绿", palette: { ...defaultPalette } },
+  {
+    id: "jade",
+    name: "竹影",
+    palette: {
+      ...defaultPalette,
+      accent: "#0f8f72",
+      accentDark: "#0a6f5d",
+      bg: "#e8efed",
+      chatBg: "#edf4f1",
+      panel: "#f7faf8",
+      line: "#cfded9",
+      text: "#13201d",
+      muted: "#64756f",
+      bubbleOther: "#ffffff",
+      bubbleMine: "#bfead8"
+    }
+  },
+  {
+    id: "paper",
+    name: "纸墨",
+    palette: {
+      ...defaultPalette,
+      accent: "#33658a",
+      accentDark: "#274c68",
+      bg: "#f1f0ea",
+      chatBg: "#f6f5ef",
+      panel: "#fbfaf6",
+      line: "#ddd8ca",
+      text: "#202124",
+      muted: "#6f6a61",
+      bubbleOther: "#ffffff",
+      bubbleMine: "#d7e7f3"
+    }
+  },
+  {
+    id: "night",
+    name: "夜航",
+    palette: {
+      ...defaultPalette,
+      accent: "#35a7ff",
+      accentDark: "#1e7ec4",
+      buttonText: "#07131f",
+      bg: "#171b20",
+      chatBg: "#1d232a",
+      panel: "#222932",
+      line: "#3a4450",
+      text: "#f5f7fa",
+      muted: "#a8b3bf",
+      bubbleOther: "#2c343e",
+      bubbleOtherText: "#f5f7fa",
+      bubbleMine: "#245d82",
+      bubbleMineText: "#ffffff"
+    }
+  },
+  {
+    id: CHRISTMAS_THEME, name: "圣诞 · 冬夜公园",
+    font: "song", wallpaper: "winter", snowfall: true, snowCaps: true,
+    palette: {
+      accent: "#a43743", accentDark: "#842735", buttonText: "#fff9eb",
+      bg: "#f4f1e5", chatBg: "#20483e", panel: "#fcf7e9", line: "#d6cbb4",
+      text: "#253f34", muted: "#625f52", bubbleOther: "#fff8e7", bubbleOtherText: "#253c31",
+      bubbleMine: "#a43743", bubbleMineText: "#fff9eb",
+      header: "#193f34", headerText: "#fff6dc", composer: "#eae6d7",
+      input: "#fffdf4", channels: "#f5efdf", menu: "#fff8ea",
+      pinned: "#f5e6c0", pinnedText: "#653e1e", ticker: "#36564a", tickerText: "#ffefcb",
+      bible: "#f4f0df", bibleText: "#283f33", bookshelf: "#e1e8da", bookshelfText: "#263f33"
+    }
+  }
+];
+
+export function selectedTheme(preference: string | undefined, themes: ThemeDTO[]) {
+  if (preference === FIXED_WECHAT) return "wechat";
+  if (!preference || preference === "wechat") return FOLLOW_THEME;
+  return themes.some(theme => theme.id === preference) ? preference : FOLLOW_THEME;
+}
+
+export function resolveTheme(themes: ThemeDTO[], preference?: string, globalId?: string) {
+  const selected = selectedTheme(preference, themes);
+  const id = selected === FOLLOW_THEME ? globalId : selected;
+  return themes.find(theme => theme.id === id) || builtInThemes[0];
+}

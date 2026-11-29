@@ -386,11 +386,11 @@
 }
 
 .channel-row-wrap.active {
-  background: #dcdcdc;
+  background: color-mix(in srgb, var(--skin-channels, var(--panel)) 86%, var(--text));
 }
 
 .channel-row.active {
-  background: #dcdcdc;
+  background: color-mix(in srgb, var(--skin-channels, var(--panel)) 86%, var(--text));
 }
 
 .channel-row-label {

@@ -40,6 +40,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   "loginBackgroundFit",
   "loginFormPosition",
   "customThemes",
+  "defaultTheme",
   "flashEffect",
   "prayerBubbleMineColor",
   "prayerBubbleOtherColor"

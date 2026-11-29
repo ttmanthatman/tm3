@@ -95,7 +95,7 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
 .book-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffff73; }
 .book-progress > i { display: block; height: 100%; background: #e0862a; }
 .book-card-title { display: -webkit-box; margin-top: 8px; font-size: 13.5px; font-weight: 700; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.book-card-author { display: block; margin-top: 2px; font-size: 11.5px; color: #97836a; }
+.book-card-author { display: block; margin-top: 2px; font-size: 11.5px; color: var(--skin-bookshelf-text, #97836a); }
 .book-spin { animation: book-spin 1s linear infinite; } @keyframes book-spin { to { transform: rotate(360deg); } }
 .book-shelf-menu-backdrop { position: fixed; inset: 0; z-index: 2100; }
 .book-shelf-menu { position: absolute; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; }
