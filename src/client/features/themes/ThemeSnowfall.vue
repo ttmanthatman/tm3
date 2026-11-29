@@ -16,7 +16,6 @@ onBeforeUnmount(() => stopObserving?.());
     <template v-if="visible">
       <i class="snow-sheet snow-far"></i>
       <i class="snow-sheet snow-near"></i>
-      <i class="winter-lamplight"></i>
     </template>
   </div>
 </template>
@@ -34,26 +33,18 @@ onBeforeUnmount(() => stopObserving?.());
   animation: park-snow var(--duration) linear infinite;
   will-change: transform;
 }
-.snow-near { --tile-width: 371px; --tile-height: 247px; --duration: 9s; --sway: 12px; opacity: .60; }
-.snow-far { --tile-width: 257px; --tile-height: 183px; --duration: 16s; --sway: -9px; opacity: .32; animation-delay: -7s; }
-.winter-lamplight {
-  position: absolute; inset: 30% 0 0;
-  background: radial-gradient(ellipse at 20% 85%, #ffc66b24, transparent 45%),
-    radial-gradient(ellipse at 78% 75%, #ffd7821c, transparent 42%);
-  animation: winter-lamplight 12s ease-in-out infinite alternate;
-}
-@keyframes winter-lamplight { from { opacity: .35; } to { opacity: .85; } }
+.snow-near { --tile-width: 295px; --tile-height: 196px; --duration: 7.5s; --sway: 16px; opacity: .75; }
+.snow-far { --tile-width: 223px; --tile-height: 149px; --duration: 12s; --sway: -12px; opacity: .42; animation-delay: -7s; }
 @keyframes park-snow {
   from { transform: translate3d(0, 0, 0); }
   48% { transform: translate3d(var(--sway), calc(var(--tile-height) * .48), 0); }
   to { transform: translate3d(0, var(--tile-height), 0); }
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .snow-far { display: none; animation: none; will-change: auto; }
+  .snow-far { will-change: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-pane > .skin-snowfall { display: none; }
   .snow-sheet { animation: none; will-change: auto; }
-  .winter-lamplight { animation: none; }
 }
 </style>

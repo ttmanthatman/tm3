@@ -263,6 +263,7 @@ import { builtInThemes, CHRISTMAS_THEME, resolveTheme, selectedTheme } from "@sh
 import { useDocumentTheme, winterWallpaper } from "./features/themes/presentation";
 import BubbleSnowCap from "./features/themes/BubbleSnowCap.vue";
 import ThemeSnowfall from "./features/themes/ThemeSnowfall.vue";
+import WinterWallpaperMotion from "./features/themes/WinterWallpaperMotion.vue";
 import ChristmasChannelBanner from "./features/themes/ChristmasChannelBanner.vue";
 import type { WallpaperFit } from "./features/admin/useAppearanceSettings";
 import HandwritingComposer from "./features/handwriting/HandwritingComposer.vue";
@@ -5885,6 +5886,7 @@ const messageRowBindings = {
         draggable="false"
       />
       <ParallaxBackground :kit="activeParallaxKit" :offset="parallaxOffset" />
+      <WinterWallpaperMotion v-if="snowfallEnabled && winterWallpaperActive && !chatWorkspaceHidden && !showSettings && !showAdmin" />
       <ThemeSnowfall v-if="snowfallEnabled && activeThemeConfig.snowfall && !chatWorkspaceHidden && !showSettings && !showAdmin" />
       <OopsTextPhysicsLayer ref="oopsPhysicsLayer" @active-change="handleOopsActiveChange" />
       <canvas v-if="rainActive" ref="rainCanvas" class="rain-canvas" aria-hidden="true"></canvas>
@@ -6560,6 +6562,7 @@ const messageRowBindings = {
       <SocialComposer :mode="socialMode" :channel-id="store.currentChannelId" @request-bottle-motion="composerBarRef?.requestBottleMotion()" @close="socialMode = null" />
       <ComposerBar
         v-if="!showingFavoriteSurface && !isMusicChannel"
+        :input-radius="activeThemeConfig.id === CHRISTMAS_THEME ? 10 : 6"
         :channel-id="store.currentChannelId"
         :on-bottle-reading="(active) => { bottleReading = active; }"
         :open-social="(mode) => { socialMode = mode; }"

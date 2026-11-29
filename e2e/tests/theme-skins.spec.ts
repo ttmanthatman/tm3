@@ -34,7 +34,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     const originalChannelName = await member.getByTestId("active-channel-name").innerText();
     const chat = member.locator(".chat-pane");
     await expect(chat).toHaveClass(/snow-caps/);
-    await expect(chat).toHaveCSS("background-image", /winter-zhengzhou.webp/);
+    await expect(chat).toHaveCSS("background-image", /winter-zhengzhou-clear-sky.webp/);
     await expect(chat.locator(".chat-head")).toHaveCSS("background-color", "rgb(25, 63, 52)");
     await expect(chat.locator(".skin-snowfall")).toBeVisible();
     await member.getByRole("button", { name: "打开圣经", exact: true }).click();
@@ -42,6 +42,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await focusChat(member);
     await member.emulateMedia({ reducedMotion: "reduce" });
     await expect(chat.locator(".skin-snowfall")).toBeHidden();
+    await expect(chat.locator(".winter-wallpaper-motion")).toBeHidden();
     await member.emulateMedia({ reducedMotion: "no-preference" });
 
     await member.getByRole("button", { name: "设置", exact: true }).click();
@@ -73,7 +74,9 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await expect(bubble).toHaveCSS("background-color", "rgb(164, 55, 67)");
     const firstCap = bubble.locator(".bubble-snow-cap");
     await expect(firstCap).toBeVisible();
-    const capShape = await firstCap.locator("path").getAttribute("d");
+    const capStyle = await firstCap.getAttribute("style");
+    await expect(firstCap).toHaveCSS("background-image", /snow-drift-/);
+    await expect(firstCap.locator("svg")).toHaveCount(0);
     await chat.locator(".composer textarea").fill("好呀！");
     await member.getByRole("button", { name: "发送", exact: true }).click();
     const shortCap = chat.locator(".bubble").filter({ hasText: "好呀！" }).last().locator(".bubble-snow-cap");
@@ -84,23 +87,77 @@ test("global skin broadcasts, personal overrides persist and returning to follow
         const bubble = el.parentElement!.getBoundingClientRect();
         return { top: snow.top - bubble.top, bottom: snow.bottom - bubble.top, width: snow.width / bubble.width };
       });
-      expect(geometry.top).toBeLessThan(0);
+      expect(geometry.top).toBeLessThan(-4);
       expect(geometry.bottom).toBeGreaterThan(2);
-      expect(geometry.width).toBeGreaterThan(.85);
+      expect(geometry.width).toBeGreaterThan(.4);
+      expect(geometry.width).toBeLessThan(.96);
+      await expect(cap).toHaveCSS("mask-image", "none");
+      await expect(cap).toHaveCSS("background-repeat", "no-repeat");
     }
+    expect(await shortCap.getAttribute("style")).not.toBe(capStyle);
+    const paper = chat.locator(".bubble").filter({ hasText: "雪停了，公园的路灯刚亮。" }).last();
+    await expect(paper).toHaveCSS("background-color", "rgb(221, 200, 166)");
+    await expect(paper).toHaveCSS("background-image", /^linear-gradient/);
+    await expect(chat.locator(".winter-ornaments")).toHaveCount(0);
+    const bulb = chat.locator(".winter-tree-light").first();
+    const initialGlow = await bulb.evaluate(el => getComputedStyle(el).opacity);
+    await expect.poll(() => bulb.evaluate(el => getComputedStyle(el).opacity)).not.toBe(initialGlow);
+    await expect(chat.locator(".winter-scene-patch")).toHaveCount(0);
+    const glowRange = await bulb.evaluate(el => {
+      const animation = el.getAnimations()[0];
+      const timing = animation.effect!.getTiming();
+      const originalTime = animation.currentTime;
+      animation.pause();
+      animation.currentTime = Number(timing.delay);
+      const dim = Number(getComputedStyle(el).opacity);
+      animation.currentTime = Number(timing.delay) + Number(timing.duration) * .5;
+      const bright = Number(getComputedStyle(el).opacity);
+      animation.currentTime = originalTime;
+      animation.play();
+      return bright - dim;
+    });
+    expect(glowRange).toBeGreaterThan(.8);
     await member.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-    await expect(chat.locator(".snow-sheet, .winter-lamplight")).toHaveCount(0);
+    await expect(chat.locator(".snow-sheet, .winter-scene-plane")).toHaveCount(0);
     await member.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-    await expect(chat.locator(".winter-lamplight")).toHaveCount(1);
+    await expect(chat.locator(".winter-scene-plane")).toHaveCount(1);
     for (const width of [360, 390, 1280]) {
       await member.setViewportSize({ width, height: 800 });
       const composer = chat.locator(".composer textarea");
       await composer.focus();
       await expect(composer).toBeInViewport();
-      await expect(chat.locator(".snow-sheet:visible")).toHaveCount(width <= 760 ? 1 : 2);
+      await expect(chat.locator(".snow-sheet:visible")).toHaveCount(2);
+      const visibleBulbs = await chat.locator(".winter-tree-light").evaluateAll(lights =>
+        lights.filter(light => {
+          const rect = light.getBoundingClientRect();
+          return rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
+        }).length
+      );
+      expect(visibleBulbs).toBeGreaterThan(0);
       const near = chat.locator(".snow-near");
       const before = await near.evaluate(el => getComputedStyle(el).transform);
       await expect.poll(() => near.evaluate(el => getComputedStyle(el).transform)).not.toBe(before);
+      const registration = await chat.evaluate(el => {
+        const pane = el.getBoundingClientRect();
+        const plane = el.querySelector(".winter-scene-plane")!.getBoundingClientRect();
+        const position = getComputedStyle(el).getPropertyValue("--wallpaper-position").trim().split(/\s+/)[0];
+        const focus = position.endsWith("%") ? parseFloat(position) / 100 : .5;
+        const scale = Math.max(pane.width / 1536, pane.height / 1024);
+        return {
+          scaleError: Math.abs(plane.width / 1536 - scale),
+          xError: Math.abs(plane.left - pane.left - (pane.width - 1536 * scale) * focus),
+          yError: Math.abs(plane.top - pane.top - (pane.height - 1024 * scale) / 2)
+        };
+      });
+      expect(registration.scaleError).toBeLessThan(.001);
+      expect(registration.xError).toBeLessThan(1);
+      expect(registration.yError).toBeLessThan(1);
+      const outline = await chat.locator(".composer-glow-shell").evaluate(el => {
+        const field = el.querySelector("textarea")!;
+        const frame = el.querySelector(".message-box-decoration-segment")!;
+        return { field: parseFloat(getComputedStyle(field).borderTopLeftRadius), frame: Number(frame.getAttribute("rx")) + 1 };
+      });
+      expect(outline.frame).toBe(outline.field);
       const alignment = await chat.locator(".composer-main").evaluate(el => {
         const field = el.querySelector("textarea")!.getBoundingClientRect();
         return [...el.querySelectorAll(".composer-edge-btn")].map(button => {
@@ -139,7 +196,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await expect(member.locator(".book-workspace").first()).toHaveCSS("background-color", "rgb(225, 232, 218)");
     await member.reload();
     await expect(member.locator(".chat-pane")).toHaveClass(/snow-caps/);
-    await expect(firstCap.locator("path")).toHaveAttribute("d", capShape!);
+    await expect(firstCap).toHaveAttribute("style", capStyle!);
   } finally {
     await page.request.post("/api/admin/appearance", { headers: adminHeaders, data: { defaultTheme: "wechat" } });
     await page.request.delete(`/api/admin/accounts/${account.id}`, { headers: adminHeaders });

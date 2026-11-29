@@ -8,3 +8,10 @@ Add warm amber fairy lights along a few existing branches and the existing lower
 Mood: welcoming, cozy, snowy Christmas evening, retaining the teal-green palette and snow.
 Keep quiet negative space across the top and center for chat messages.
 No text, logos, UI, watermark, people or large new foreground objects. Preserve framing and painterly texture.
+
+Revision: clear-sky background for animated snow (built-in imagegen edit).
+Edit target: public/images/winter-zhengzhou.webp.
+Remove ALL airborne white/gray snow flecks, dots and flakes from the entire sky and foreground air. Reconstruct clean deep teal gouache texture.
+Preserve the composition, Erqi tower, clock faces, stars, Christmas tree, ornaments, attached amber bulbs and strings, lanterns, golden glow, bench, path, and ALL settled snow on branches, bench and ground.
+No new objects; same 3:2 landscape framing and colours. Animated snow is rendered separately by the application.
+Final asset: public/images/winter-zhengzhou-clear-sky.webp.
