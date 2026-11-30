@@ -9,12 +9,22 @@ const frameStyle = ref({ left: "0px", top: "0px", transform: "scale(1)" });
 let dispose: (() => void) | undefined;
 
 // Centres sampled from the existing painted bulbs, rather than new lights.
-const lights = [
+const pineLights = [
   [1440, 433], [1457, 436], [1469, 439], [1478, 440],
   [1440, 497], [1448, 502], [1464, 509], [1472, 511],
   [1383, 557], [1406, 564], [1417, 562], [1437, 564],
   [1417, 663], [1435, 668], [1445, 668], [1468, 663],
   [1352, 711], [1360, 712], [1455, 708], [1474, 705]
+];
+const branchLights = [
+  [185, 66], [202, 82], [372, 129], [424, 113], [478, 112],
+  [511, 85], [545, 171], [518, 180], [495, 192], [451, 197],
+  [397, 198], [352, 182], [262, 271], [310, 272], [340, 277],
+  [649, 68], [670, 55], [732, 146], [776, 127]
+];
+const lights = [
+  ...pineLights.map(([x, y]) => ({ x, y, tree: "pine" })),
+  ...branchLights.map(([x, y]) => ({ x, y, tree: "sycamore" }))
 ];
 
 onMounted(() => {
@@ -39,8 +49,10 @@ onBeforeUnmount(() => dispose?.());
 <template>
   <div ref="host" class="winter-wallpaper-motion" aria-hidden="true">
     <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
-      <i v-for="([x, y], index) in lights" :key="index" class="winter-tree-light"
-        :style="{ left: `${x}px`, top: `${y}px`, animationDelay: `${-index * .73}s`, animationDuration: `${3.2 + (index % 4) * .6}s` }"></i>
+      <i v-for="({ x, y, tree }, index) in lights" :key="index" class="winter-tree-light" :data-tree="tree"
+        :style="{ left: `${x}px`, top: `${y}px`, '--light-delay': `${-index * .73}s`, '--light-duration': `${5.6 + (index % 4) * .6}s` }">
+        <i class="winter-light-red"></i><i class="winter-light-green"></i>
+      </i>
     </div>
   </div>
 </template>
@@ -55,16 +67,36 @@ onBeforeUnmount(() => dispose?.());
 }
 .winter-tree-light {
   position: absolute; width: 23px; height: 23px; margin: -11.5px 0 0 -11.5px;
-  border-radius: 50%; mix-blend-mode: screen;
-  background: radial-gradient(circle, #fffce3 0 7%, #ffe5a8e8 12%, #ffce7970 30%, #ffb74720 52%, transparent 72%);
-  animation: winter-tree-glimmer 4s ease-in-out infinite;
+  border-radius: 50%;
+  animation: winter-tree-glimmer var(--light-duration) ease-in-out var(--light-delay) infinite;
+}
+.winter-tree-light > i {
+  position: absolute; inset: 0; border-radius: inherit;
+  animation: var(--light-duration) ease-in-out var(--light-delay) infinite;
+}
+.winter-tree-light > .winter-light-red {
+  background: radial-gradient(circle, #fff0e7 0 3%, #ff4038 10%, #fa2523d9 18%, #e72a3470 35%, #e5283420 55%, transparent 72%);
+  animation-name: winter-light-red;
+}
+.winter-tree-light > .winter-light-green {
+  background: radial-gradient(circle, #e9ffe4 0 3%, #56ff72 10%, #25e951d9 18%, #17ce5570 35%, #17ce5520 55%, transparent 72%);
+  animation-name: winter-light-green;
 }
 @keyframes winter-tree-glimmer {
   0%, 100% { opacity: .05; transform: scale(.7); }
-  45%, 58% { opacity: 1; transform: scale(1.15); }
+  25%, 38%, 65%, 78% { opacity: 1; transform: scale(1.15); }
+  48%, 90% { opacity: .2; transform: scale(.8); }
+}
+@keyframes winter-light-red {
+  0%, 38%, 100% { opacity: 1; }
+  48%, 90% { opacity: 0; }
+}
+@keyframes winter-light-green {
+  0%, 38%, 100% { opacity: 0; }
+  48%, 90% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .winter-wallpaper-motion { display: none; }
-  .winter-tree-light { animation: none; }
+  .winter-tree-light, .winter-tree-light > i { animation: none; }
 }
 </style>

@@ -15,3 +15,8 @@ Remove ALL airborne white/gray snow flecks, dots and flakes from the entire sky 
 Preserve the composition, Erqi tower, clock faces, stars, Christmas tree, ornaments, attached amber bulbs and strings, lanterns, golden glow, bench, path, and ALL settled snow on branches, bench and ground.
 No new objects; same 3:2 landscape framing and colours. Animated snow is rendered separately by the application.
 Final asset: public/images/winter-zhengzhou-clear-sky.webp.
+
+Revision: Erqi Tower architecture and red cross (built-in imagegen edits).
+Reference: user-supplied photograph of Zhengzhou Erqi Memorial Tower.
+Correct the distant landmark to the photo's connected polygonal tower mass, closely stacked pale-walled floors, green upturned eaves, square windows and connected twin clock chambers. Preserve the painterly Christmas park and existing light locations. Omit the reference photo's flag, adjacent flagpole and surrounding buildings. Replace the tower's stars with one small luminous Latin cross on the central mast. A second localized edit changes only the cross light and halo to scarlet/coral red, matching the previous red star lighting; keep the tower and landscape unchanged. No airborne snow dots, text or watermark.
+Final asset remains public/images/winter-zhengzhou-clear-sky.webp. Red/green light cycles on both trees are rendered separately by WinterWallpaperMotion.vue.

@@ -110,13 +110,45 @@ test("global skin broadcasts, personal overrides persist and returning to follow
       animation.pause();
       animation.currentTime = Number(timing.delay);
       const dim = Number(getComputedStyle(el).opacity);
-      animation.currentTime = Number(timing.delay) + Number(timing.duration) * .5;
+      animation.currentTime = Number(timing.delay) + Number(timing.duration) * .25;
       const bright = Number(getComputedStyle(el).opacity);
       animation.currentTime = originalTime;
       animation.play();
       return bright - dim;
     });
     expect(glowRange).toBeGreaterThan(.8);
+    for (const tree of ["pine", "sycamore"]) {
+      const colors = await chat.locator(`.winter-tree-light[data-tree="${tree}"]`).first().evaluate(el => {
+        const animations = el.getAnimations({ subtree: true });
+        const times = animations.map(animation => animation.currentTime);
+        const sample = (phase: number) => {
+          animations.forEach(animation => {
+            animation.pause();
+            const timing = animation.effect!.getTiming();
+            const duration = Number(timing.duration);
+            const delay = Number(timing.delay);
+            // Negative delays stagger bulbs; sample an active iteration, never
+            // a negative currentTime where fill:none exposes both base layers.
+            const iteration = Math.ceil(Math.max(0, -delay) / duration);
+            animation.currentTime = delay + duration * (iteration + phase);
+          });
+          return [".winter-light-red", ".winter-light-green"].map(selector => {
+            const style = getComputedStyle(el.querySelector(selector)!);
+            return { opacity: Number(style.opacity), color: style.backgroundImage };
+          });
+        };
+        const redPhase = sample(.25);
+        const greenPhase = sample(.65);
+        animations.forEach((animation, index) => { animation.currentTime = times[index]; animation.play(); });
+        return { redPhase, greenPhase };
+      });
+      expect(colors.redPhase[0].opacity).toBe(1);
+      expect(colors.redPhase[1].opacity).toBe(0);
+      expect(colors.greenPhase[0].opacity).toBe(0);
+      expect(colors.greenPhase[1].opacity).toBe(1);
+      expect(colors.redPhase[0].color).toContain("255, 64, 56");
+      expect(colors.greenPhase[1].color).toContain("86, 255, 114");
+    }
     await member.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     await expect(chat.locator(".snow-sheet, .winter-scene-plane")).toHaveCount(0);
     await member.evaluate(() => window.dispatchEvent(new Event("pageshow")));
