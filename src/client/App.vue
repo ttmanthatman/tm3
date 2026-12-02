@@ -260,9 +260,10 @@ import { useHandwritingPreferences } from "./features/handwriting/handwritingPre
 import { HANDWRITING_DEFAULT_GLOBAL_SETTINGS, HANDWRITING_DEFAULT_PREFERENCES } from "@shared/handwriting";
 import type { AccountDTO } from "@shared/types";
 import { builtInThemes, CHRISTMAS_THEME, resolveTheme, selectedTheme } from "@shared/themes";
-import { useDocumentTheme, winterWallpaper } from "./features/themes/presentation";
+import { useDocumentTheme } from "./features/themes/presentation";
 import BubbleSnowCap from "./features/themes/BubbleSnowCap.vue";
 import ThemeSnowfall from "./features/themes/ThemeSnowfall.vue";
+import { useWinterScene } from "./features/themes/useWinterScene";
 import WinterWallpaperMotion from "./features/themes/WinterWallpaperMotion.vue";
 import ChristmasChannelBanner from "./features/themes/ChristmasChannelBanner.vue";
 import type { WallpaperFit } from "./features/admin/useAppearanceSettings";
@@ -2251,8 +2252,12 @@ const activeFlashColor = computed(() => {
 });
 const winterWallpaperActive = computed(() => activeThemeConfig.value.wallpaper === "winter"
   && (!store.wallpaper || store.wallpaper.preference.mode === "follow"));
+const { scene: winterScene, frameStyle: winterFrameStyle } = useWinterScene(chatPane, winterWallpaperActive,
+  computed(() => store.appearance.winterTowerSymbol || "cross"),
+  computed(() => ({ enabled: store.appearance.wallpaperFit === "pan", ready: wallpaperPanReady.value,
+    width: wallpaperPanImageWidth.value, offset: wallpaperPanOffset.value })));
 const currentWallpaper = computed(() => winterWallpaperActive.value
-  ? { ...store.appearance, wallpaperFit: "cover" as const, wallpaperPath: winterWallpaper }
+  ? { ...store.appearance, wallpaperFit: store.appearance.wallpaperFit === "pan" ? "pan" as const : "cover" as const, wallpaperPath: winterScene.value.url }
   : effectiveWallpaper(store.wallpaper, store.appearance));
 const hasWallpaper = computed(() => !!currentWallpaper.value.wallpaperPath);
 const hasLoginBackground = computed(() => !!store.appearance.loginBackgroundPath);
@@ -5886,7 +5891,7 @@ const messageRowBindings = {
         draggable="false"
       />
       <ParallaxBackground :kit="activeParallaxKit" :offset="parallaxOffset" />
-      <WinterWallpaperMotion v-if="snowfallEnabled && winterWallpaperActive && !chatWorkspaceHidden && !showSettings && !showAdmin" />
+      <WinterWallpaperMotion v-if="winterWallpaperActive && (!wallpaperPanActive || wallpaperPanReady) && !chatWorkspaceHidden && !showSettings && !showAdmin" :scene="winterScene" :frame-style="winterFrameStyle" :lights-enabled="snowfallEnabled && !!activeThemeConfig.snowfall" />
       <ThemeSnowfall v-if="snowfallEnabled && activeThemeConfig.snowfall && !chatWorkspaceHidden && !showSettings && !showAdmin" />
       <OopsTextPhysicsLayer ref="oopsPhysicsLayer" @active-change="handleOopsActiveChange" />
       <canvas v-if="rainActive" ref="rainCanvas" class="rain-canvas" aria-hidden="true"></canvas>
@@ -6312,7 +6317,7 @@ const messageRowBindings = {
                 @contextmenu.prevent
                 @click="handleBubbleClick(row.message, $event)"
               >
-                <BubbleSnowCap v-if="activeThemeConfig.snowCaps && row.message.type !== 'system'" :message-id="row.message.id" />
+                <BubbleSnowCap v-if="activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting'" :message-id="row.message.id" />
                 <button v-if="row.message.replyTo" class="reply-preview" @click.stop="jumpToReply(row.message.replyTo.id)">
                   <MessageSquareQuote :size="14" />
                   {{ row.message.replyTo.senderName }}：{{ row.message.replyTo.content || row.message.replyTo.type }}

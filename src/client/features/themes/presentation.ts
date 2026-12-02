@@ -2,7 +2,7 @@ import { watch, type ComputedRef } from "vue";
 import { surfaceDefaults, type ThemeFont } from "@shared/themes";
 import type { ThemeDTO } from "@shared/types";
 
-export const winterWallpaper = "/images/winter-zhengzhou-clear-sky.webp";
+export const winterWallpaper = "/images/winter-christmas-park.webp";
 const fonts: Record<Exclude<ThemeFont, "system">, string> = {
   sans: '"PingFang SC", "Microsoft YaHei", sans-serif',
   song: '"Songti SC", "STSong", "Noto Serif CJK SC", serif',

@@ -1,58 +1,40 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
 import { observeDecorationVisibility } from "../../components/decorations/decorationVisibility";
-import { winterSceneFrame } from "./winterScene";
+import { beijingClockTime, createBeijingClock } from "./beijingClock";
+import type { WinterScene } from "./winterScenes";
+import WinterTowerClock from "./WinterTowerClock.vue";
 
+defineProps<{ scene: WinterScene; frameStyle: CSSProperties; lightsEnabled: boolean }>();
 const host = ref<HTMLElement | null>(null);
 const visible = ref(false);
-const frameStyle = ref({ left: "0px", top: "0px", transform: "scale(1)" });
-let dispose: (() => void) | undefined;
-
-// Centres sampled from the existing painted bulbs, rather than new lights.
-const pineLights = [
-  [1440, 433], [1457, 436], [1469, 439], [1478, 440],
-  [1440, 497], [1448, 502], [1464, 509], [1472, 511],
-  [1383, 557], [1406, 564], [1417, 562], [1437, 564],
-  [1417, 663], [1435, 668], [1445, 668], [1468, 663],
-  [1352, 711], [1360, 712], [1455, 708], [1474, 705]
-];
-const branchLights = [
-  [185, 66], [202, 82], [372, 129], [424, 113], [478, 112],
-  [511, 85], [545, 171], [518, 180], [495, 192], [451, 197],
-  [397, 198], [352, 182], [262, 271], [310, 272], [340, 277],
-  [649, 68], [670, 55], [732, 146], [776, 127]
-];
-const lights = [
-  ...pineLights.map(([x, y]) => ({ x, y, tree: "pine" })),
-  ...branchLights.map(([x, y]) => ({ x, y, tree: "sycamore" }))
-];
-
+const time = ref(beijingClockTime(Date.now()));
+const clock = createBeijingClock(value => { time.value = value; });
+let stopVisibility: (() => void) | undefined;
 onMounted(() => {
-  const element = host.value;
-  const pane = element?.parentElement;
-  if (!element || !pane) return;
-  const resize = () => {
-    const position = getComputedStyle(pane).getPropertyValue("--wallpaper-position").trim().split(/\s+/)[0];
-    const positionX = position.endsWith("%") ? parseFloat(position) / 100 : .5;
-    const frame = winterSceneFrame(pane.clientWidth, pane.clientHeight, positionX);
-    frameStyle.value = { left: `${frame.left}px`, top: `${frame.top}px`, transform: `scale(${frame.scale})` };
-  };
-  const observer = new ResizeObserver(resize);
-  observer.observe(pane);
-  resize();
-  const stopVisibility = observeDecorationVisibility(element, value => { visible.value = value; });
-  dispose = () => { observer.disconnect(); stopVisibility(); };
+  if (host.value) stopVisibility = observeDecorationVisibility(host.value, value => {
+    visible.value = value;
+    clock.setActive(value);
+  });
 });
-onBeforeUnmount(() => dispose?.());
+onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
 </script>
 
 <template>
-  <div ref="host" class="winter-wallpaper-motion" aria-hidden="true">
+  <div ref="host" class="winter-wallpaper-motion" aria-hidden="true" :data-orientation="scene.orientation" :data-symbol="scene.symbol">
     <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
-      <i v-for="({ x, y, tree }, index) in lights" :key="index" class="winter-tree-light" :data-tree="tree"
-        :style="{ left: `${x}px`, top: `${y}px`, '--light-delay': `${-index * .73}s`, '--light-duration': `${5.6 + (index % 4) * .6}s` }">
-        <i class="winter-light-red"></i><i class="winter-light-green"></i>
-      </i>
+      <template v-if="lightsEnabled">
+        <i v-for="({ x, y, tree }, index) in scene.lights" :key="index" class="winter-tree-light" :data-tree="tree"
+          :style="{ left: `${x}px`, top: `${y}px`, '--light-delay': `${-index * .73}s`, '--light-duration': `${5.6 + (index % 4) * .6}s` }">
+          <i class="winter-light-red"></i><i class="winter-light-green"></i>
+        </i>
+      </template>
+      <svg class="winter-tower-symbol" viewBox="0 0 100 100" :data-symbol="scene.symbol"
+        :style="{ left: `${scene.towerTip.x}px`, top: `${scene.towerTip.y}px`, width: `${scene.towerTip.width}px`, height: `${scene.towerTip.height}px` }">
+        <path v-if="scene.symbol === 'cross'" d="M50 12 V92 M20 40 H80" fill="none" stroke="#d84a43" stroke-width="11" stroke-linecap="round" />
+        <polygon v-else points="50,5 61,37 95,39 68,60 78,93 50,73 22,93 32,60 5,39 39,37" fill="#862632" stroke="#68202a" stroke-width="2" />
+      </svg>
+      <WinterTowerClock v-for="(face, index) in scene.clocks" :key="index" :face="face" :time="time" />
     </div>
   </div>
 </template>
@@ -63,10 +45,14 @@ onBeforeUnmount(() => dispose?.());
   overflow: hidden; pointer-events: none; z-index: 0; contain: strict;
 }
 .winter-scene-plane {
-  position: absolute; width: 1536px; height: 1024px; transform-origin: 0 0;
+  position: absolute; transform-origin: 0 0;
 }
+.winter-tower-symbol {
+  position: absolute; overflow: visible; transform: translate(-50%, -100%);
+}
+.winter-tower-symbol[data-symbol="cross"] { filter: drop-shadow(0 0 2px #e9414170); }
 .winter-tree-light {
-  position: absolute; width: 23px; height: 23px; margin: -11.5px 0 0 -11.5px;
+  position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
   border-radius: 50%;
   animation: winter-tree-glimmer var(--light-duration) ease-in-out var(--light-delay) infinite;
 }
@@ -96,7 +82,7 @@ onBeforeUnmount(() => dispose?.());
   48%, 90% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .winter-wallpaper-motion { display: none; }
+  .winter-tree-light { display: none; }
   .winter-tree-light, .winter-tree-light > i { animation: none; }
 }
 </style>

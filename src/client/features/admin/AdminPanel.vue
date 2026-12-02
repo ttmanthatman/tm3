@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WinterWallpaperControls from "../themes/WinterWallpaperControls.vue";
 import BubbleSnowCap from "../themes/BubbleSnowCap.vue";
 import HandwritingFontSettings from "./HandwritingFontSettings.vue";
 import RainbowOrbitControls from "../../components/decorations/RainbowOrbitControls.vue";
@@ -121,6 +122,7 @@ const {
   composerPromptGapEdit,
   customThemeEdit,
   defaultThemeDraft,
+  winterTowerSymbolDraft,
   parallaxLayerInput,
   parallaxLayerUploadBusy,
   activeAppearanceSection,
@@ -465,6 +467,7 @@ const { startMessageSelectionMode, openAdminChannelMembers, wallpaperUrl, themeS
                 <button class="primary-btn" @click="emit('wallpaper')">打开独立壁纸设置</button>
                 <p class="settings-note">所有成员均可贡献和设置壁纸，也可选择仅自己使用。</p>
 
+                <WinterWallpaperControls v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX" v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed" />
                 <label>圣经滑动切换</label>
                 <label class="check-row"><input v-model="loginAppearanceEdit.bibleSwipeEnabled" type="checkbox" role="switch" /> 左右滑动切换聊天室与圣经</label>
                 <small>聊天室右滑进入圣经，圣经左滑返回聊天室；关闭后仍可通过按钮切换。</small>
@@ -598,6 +601,14 @@ const { startMessageSelectionMode, openAdminChannelMembers, wallpaperUrl, themeS
                   </select>
                 </label>
                 <small>保存后，跟随全站主题的成员会同步切换。</small>
+                <label>冬夜公园 · 塔顶灯饰
+                  <select v-model="winterTowerSymbolDraft">
+                    <option value="cross">红灯十字架</option>
+                    <option value="star">红灯五角星</option>
+                  </select>
+                </label>
+                <small>两版均自动适配横竖屏；二七塔的双钟显示北京时间。</small>
+                <WinterWallpaperControls v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX" v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed" />
                 <label>编辑皮肤</label>
                 <div class="theme-editor-head">
                   <input v-model="customThemeEdit.name" maxlength="24" placeholder="主题名称" />

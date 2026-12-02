@@ -1,19 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { winterSceneFrame } from "./winterScene.js";
+import { winterScene } from "./winterScenes.js";
 
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
 
-test("portrait cover crops preserve the mobile wallpaper's 84 percent focus", () => {
-  const phone = winterSceneFrame(360, 800, .84);
-  close(phone.scale, .78125);
-  close(phone.left, -705.6);
-  close(phone.top, 0);
-  // The lower pine bulbs now reach the visible right edge on a narrow phone.
-  close(1352 * phone.scale + phone.left, 350.65);
-  const tallPhone = winterSceneFrame(390, 956, .84);
-  close(tallPhone.left, -876.96);
-  close(tallPhone.top, 0);
+test("portrait artwork keeps both distant clock faces inside narrow phone crops", () => {
+  const scene = winterScene("portrait", "cross");
+  for (const [width, height] of [[360, 800], [390, 844], [390, 956]]) {
+    const frame = winterSceneFrame(width, height, .5, scene.width, scene.height);
+    close(frame.top, 0);
+    for (const face of scene.clocks) {
+      assert.ok((face.x - face.width / 2) * frame.scale + frame.left > 20);
+      assert.ok((face.x + face.width / 2) * frame.scale + frame.left < width - 20);
+      assert.ok(face.y * frame.scale > 48);
+      assert.ok(face.y * frame.scale < height - 90);
+    }
+  }
+});
+
+test("switching tower symbols preserves the exact painting and aligned anchors", () => {
+  for (const orientation of ["portrait", "landscape"] as const) {
+    const cross = winterScene(orientation, "cross");
+    const star = winterScene(orientation, "star");
+    assert.deepEqual({ ...cross, symbol: "star" }, star);
+    assert.equal(cross.clocks.length, 2);
+    for (const point of [...cross.lights, ...cross.clocks, cross.towerTip]) {
+      assert.ok(point.x > 0 && point.x < cross.width);
+      assert.ok(point.y > 0 && point.y < cross.height);
+    }
+    for (const tree of ["pine", "sycamore"]) assert.ok(cross.lights.some(light => light.tree === tree));
+  }
 });
 
 test("wide cover crops centre the artwork vertically and keep bulbs registered", () => {
