@@ -23,6 +23,10 @@
 .app-shell[data-skin="@christmas"] .composer-prompt-overlay {
   left: 53px; color: #7d806e;
 }
+.app-shell[data-skin="@christmas"] .message-row.mine .bubble:has(> .message-text):not([data-message-effect]) {
+  background-image: linear-gradient(145deg, #b94750, #a43743 58%, #902e3a);
+  box-shadow: inset 0 1px 0 #ffe0be24, 0 3px 8px #142a2826;
+}
 /* A quiet champagne gradient leaves the sculpted snow silhouettes in focus. */
 .app-shell[data-skin="@christmas"] .message-row:not(.mine) .bubble:has(> .message-text):not([data-message-effect]) {
   color: #443a2b;
@@ -88,6 +92,5 @@
   outline: 2px solid #a43743; outline-offset: -3px;
 }
 @media (max-width: 760px) {
-  /* Frame the clock towers together with the lit edge of the Christmas pine. */
-  .chat-pane.winter-wallpaper { --wallpaper-position: 84% center; }
+  .chat-pane.winter-wallpaper { --wallpaper-position: center; }
 }
