@@ -99,7 +99,7 @@ export const builtInThemes: ThemeDTO[] = [
   },
   {
     id: CHRISTMAS_THEME, name: "圣诞 · 冬夜公园",
-    font: "song", wallpaper: "winter", snowfall: true, snowCaps: true,
+    font: "system", wallpaper: "winter", snowfall: true, snowCaps: true,
     palette: {
       accent: "#a43743", accentDark: "#842735", buttonText: "#fff9eb",
       bg: "#f4f1e5", chatBg: "#20483e", panel: "#fcf7e9", line: "#d6cbb4",

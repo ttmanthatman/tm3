@@ -24,6 +24,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
   expect(created.ok()).toBeTruthy();
   const { account } = await created.json();
   await login(member, credentials);
+  const originalChatFont = await member.locator(".app-shell").evaluate(el => getComputedStyle(el).fontFamily);
   try {
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
@@ -34,6 +35,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     const originalChannelName = await member.getByTestId("active-channel-name").innerText();
     const chat = member.locator(".chat-pane");
     await expect(chat).toHaveClass(/snow-caps/);
+    await expect(member.locator(".app-shell")).toHaveCSS("font-family", originalChatFont);
     await expect(chat).toHaveCSS("background-image", /winter-christmas-park.webp/);
     await page.getByLabel("冬夜公园 · 塔顶灯饰").selectOption("star");
     await page.getByRole("button", { name: "保存外观" }).click();
@@ -82,6 +84,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
 
     await member.getByRole("button", { name: "设置", exact: true }).click();
     await member.getByRole("button", { name: /外观.*主题/ }).click();
+    await expect(member.locator(".theme-tile.winter-tile b")).toHaveCSS("font-family", originalChatFont);
     await expect(chat.locator(".skin-snowfall")).toHaveCount(0);
     await member.getByRole("button", { name: "微信绿", exact: true }).click();
     await expect(chat).not.toHaveClass(/snow-caps/);
@@ -107,6 +110,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await member.getByRole("button", { name: "发送", exact: true }).click();
     const bubble = chat.locator(".bubble").filter({ hasText: "冬夜好，明天公园见。" }).last();
     await expect(bubble).toHaveCSS("background-color", "rgb(164, 55, 67)");
+    await expect(bubble.locator(".message-text")).toHaveCSS("font-family", originalChatFont);
     await expect(bubble).toHaveCSS("background-image", /^linear-gradient/);
     const firstCap = bubble.locator(".bubble-snow-cap");
     await expect(firstCap).toBeVisible();
@@ -196,6 +200,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
       await expect(clocks.first()).toBeInViewport();
       await expect(clocks.nth(1)).toBeInViewport();
       const composer = chat.locator(".composer textarea");
+      await expect(composer).toHaveCSS("font-family", originalChatFont);
       await composer.focus();
       await expect(composer).toBeInViewport();
       await expect(chat.locator(".snow-sheet:visible")).toHaveCount(2);
