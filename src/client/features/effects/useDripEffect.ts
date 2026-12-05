@@ -37,6 +37,7 @@ export function useDripEffect(options: UseDripEffectOptions) {
   const dripLayer = ref<HTMLCanvasElement | null>(null);
   let dripAnimationFrame: number | undefined;
   const clock = createEffectClock();
+  let previousPaint: { x: number; y: number; width: number; height: number } | undefined;
   let dripLastSpawn = 0;
   let dripParticles: DripParticle[] = [];
   let dripSprites: ReturnType<typeof createDripSprites> | undefined;
@@ -56,11 +57,13 @@ export function useDripEffect(options: UseDripEffectOptions) {
   }
 
   function stopDripPhysics(clear = false) {
-    if (dripAnimationFrame) window.cancelAnimationFrame(dripAnimationFrame);
+    if (dripAnimationFrame === undefined && !previousPaint && !dripParticles.length) return;
+    if (dripAnimationFrame !== undefined) window.cancelAnimationFrame(dripAnimationFrame);
     dripAnimationFrame = undefined;
     clock.reset();
     dripLastSpawn = 0;
     if (clear) {
+      previousPaint = undefined;
       dripParticles = [];
       dripSprites = undefined;
       geometry.stop();
@@ -115,7 +118,7 @@ export function useDripEffect(options: UseDripEffectOptions) {
       if (nextParticles.length < DRIP_PARTICLE_LIMIT) nextParticles.push(particle);
     }
     dripParticles = nextParticles;
-    drawDripFrame(context, layerSize.width, layerSize.height, dripParticles);
+    drawDripFrame(context, dripParticles);
     dripAnimationFrame = requestAnimationFrame(updateDripPhysics);
   }
 
@@ -221,13 +224,28 @@ export function useDripEffect(options: UseDripEffectOptions) {
     }
   }
 
-  function drawDripFrame(context: CanvasRenderingContext2D, width: number, height: number, particles: DripParticle[]) {
-    context.clearRect(0, 0, width, height);
+  function drawDripFrame(context: CanvasRenderingContext2D, particles: DripParticle[]) {
+    if (previousPaint) context.clearRect(previousPaint.x, previousPaint.y, previousPaint.width, previousPaint.height);
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const particle of particles) {
+      // The atlas tiles extend four radii around the centre, including the neck.
+      const pad = particle.radius * 5 + 2;
+      left = Math.min(left, particle.x - pad);
+      top = Math.min(top, particle.y - pad);
+      right = Math.max(right, particle.x + pad);
+      bottom = Math.max(bottom, particle.y + pad);
       if (particle.state === "attached") drawAttachedDrip(context, particle);
-      else if (particle.state === "falling") drawFallingDrip(context, particle);
-      else drawSplashDrip(context, particle);
+      else {
+        if (particle.state === "splash") context.globalAlpha = clamp(1 - particle.age / particle.life, 0, 1);
+        drawFallingDrip(context, particle);
+        context.globalAlpha = 1;
+      }
     }
+    // Round outwards so antialiased edge pixels are fully cleared on the next paint.
+    previousPaint = particles.length ? {
+      x: Math.floor(left), y: Math.floor(top),
+      width: Math.ceil(right) - Math.floor(left), height: Math.ceil(bottom) - Math.floor(top)
+    } : undefined;
   }
 
   function drawAttachedDrip(context: CanvasRenderingContext2D, particle: DripParticle) {
@@ -244,17 +262,6 @@ export function useDripEffect(options: UseDripEffectOptions) {
     const texture = atlas.falling[Math.round(clamp(particle.vy / (1300 * 0.72), 0, 1) * (atlas.falling.length - 1))];
     const scale = particle.radius / DRIP_SPRITE_RADIUS;
     context.drawImage(texture, particle.x - 32 * scale, particle.y - 32 * scale, 64 * scale, 64 * scale);
-  }
-
-  function drawSplashDrip(context: CanvasRenderingContext2D, particle: DripParticle) {
-    const remaining = clamp(1 - particle.age / particle.life, 0, 1);
-    context.save();
-    context.globalAlpha = remaining * 0.82;
-    context.beginPath();
-    context.ellipse(particle.x, particle.y, particle.radius * (1.4 - remaining * 0.25), particle.radius * 0.72, particle.vx * 0.004, 0, Math.PI * 2);
-    context.fillStyle = "rgba(186,230,253,0.9)";
-    context.fill();
-    context.restore();
   }
 
   const activity = useEffectActivity({ enabled: options.enabled, onChange: (active) => active ? ensureDripPhysics() : stopDripPhysics(true) });

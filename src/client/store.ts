@@ -72,10 +72,10 @@ let channelsReadyPromise: Promise<void> | null = null;
 // same channel list and current message window several times in parallel.
 let channelLoadPromise: Promise<void> | null = null;
 
-// First message page for the persisted channel, fired by bootstrap() in
-// parallel with the identity request — it needs only the token, not the
-// account. loadChannels() reuses it when the channel survived revalidation.
-let initialMessagesPromise: Promise<void> | null = null;
+// Bootstrap and reconnect start the current page alongside channel revalidation.
+// Keep even a completed page until the list can confirm its view and ticket.
+type EarlyMessagePage = { view: string; ticket: MessageWindowRequestTicket; ready: Promise<void> };
+let earlyMessagePage: EarlyMessagePage | null = null;
 
 // Socket removals/updates landing while a first-page request is in flight are
 // newer than the HTTP snapshot; the latest loadMessages() owns this tracker and
@@ -299,13 +299,23 @@ export const useChatStore = defineStore("chat", {
     isMessageWindowTicketCurrent(ticket: MessageWindowRequestTicket, channelId: number, prayerOnly: boolean, graceOnly: boolean) {
       return isMessageWindowRequestCurrent(ticket) && this.currentChannelId === channelId && this.prayerOnly === prayerOnly && this.graceOnly === graceOnly;
     },
+    startEarlyMessagePage() {
+      if (!this.currentChannelId) return;
+      const ticket = beginMessageWindowRequest("initial");
+      earlyMessagePage = {
+        view: this.messageCacheKey(), ticket,
+        // loadMessages exposes a failed request via messageLoadError.
+        ready: this.loadMessages(ticket).catch(() => undefined)
+      };
+      return earlyMessagePage.ready;
+    },
     async bootstrap() {
       const tasks: Promise<unknown>[] = [this.loadAppearance()];
       if (getToken()) {
         // The first message page needs only the persisted channel and token,
         // so it starts now instead of waiting for identity and channels.
         // Failures already surface through messageLoadError.
-        if (this.currentChannelId) initialMessagesPromise = this.loadMessages().catch(() => undefined);
+        this.startEarlyMessagePage();
         tasks.push(this.refreshCurrentAccount().then((ok) => { if (ok) this.connectSocket(); }));
       }
       await Promise.all(tasks);
@@ -333,7 +343,7 @@ export const useChatStore = defineStore("chat", {
           this.resetMessageWindow();
           // bootstrap() fired the first page before identity was known; if it
           // already landed, the reset above wiped it, so fetch it again.
-          if (initialMessagesPromise) initialMessagesPromise = this.loadMessages().catch(() => undefined);
+          if (earlyMessagePage) this.startEarlyMessagePage();
         }
         this.hydratedPersistedAccountId = 0;
         rememberMsgwinAccount(me.account.id);
@@ -393,7 +403,8 @@ export const useChatStore = defineStore("chat", {
       this.unreadAccountId = 0;
       this.unreadSeeded = false;
       this.hydratedPersistedAccountId = 0;
-      initialMessagesPromise = null;
+      earlyMessagePage = null;
+      channelLoadPromise = null;
       this.resetMessageWindow();
       this.messageCache = {};
       this.messageCacheOrder = [];
@@ -598,14 +609,15 @@ export const useChatStore = defineStore("chat", {
     },
     async loadChannels(preferredChannelId = 0) {
       if (channelLoadPromise) return channelLoadPromise;
-      const currentLoad = (async () => {
-        const result = await api<{ channels: ChannelDTO[] }>("/api/channels");
+      const currentLoad = api<{ channels: ChannelDTO[] }>("/api/channels").then(async result => {
+        if (channelLoadPromise !== currentLoad) return;
         this.channels = orderChannels(result.channels.filter(Boolean));
         const restoredChannelId = this.currentChannelId;
         const candidates = [this.currentChannelId, preferredChannelId, this.previousChannelId];
         const nextChannelId = candidates.find((id) => id && this.channels.some((ch) => ch.id === id)) || this.channels[0]?.id || 0;
         if (nextChannelId !== restoredChannelId) invalidateMessageWindowRequests();
         this.currentChannelId = nextChannelId;
+        if (nextChannelId && nextChannelId !== restoredChannelId) this.restoreCachedMessages(nextChannelId);
         // The early message page may already have committed before the channel
         // list landed and cleared the pinned notice; re-derive it here. This
         // block runs synchronously with the channel assignment, so a channel
@@ -613,25 +625,27 @@ export const useChatStore = defineStore("chat", {
         this.pinned = this.channels.find((ch) => ch.id === nextChannelId)?.pinned || null;
         if (this.currentChannelId) {
           localStorage.setItem("team-chat-current-channel", String(this.currentChannelId));
-          // bootstrap() may already have the first page in flight (or done) for
-          // the restored channel; reuse it instead of duplicating the request.
-          const earlyMessages = initialMessagesPromise;
-          initialMessagesPromise = null;
-          const messagesReady = earlyMessages && nextChannelId === restoredChannelId ? earlyMessages : this.loadMessages();
+          const early = earlyMessagePage;
+          earlyMessagePage = null;
+          const messagesReady = early && early.view === this.messageCacheKey() && isMessageWindowRequestCurrent(early.ticket)
+            ? early.ready : this.loadMessages();
           await Promise.all([messagesReady, this.loadMembers()]);
         } else {
-          initialMessagesPromise = null;
+          earlyMessagePage = null;
           localStorage.removeItem("team-chat-current-channel");
           this.resetMessageWindow();
           this.members = [];
           this.pinned = null;
         }
-      })();
+      });
       channelLoadPromise = currentLoad;
       try {
         await currentLoad;
       } finally {
-        if (channelLoadPromise === currentLoad) channelLoadPromise = null;
+        if (channelLoadPromise === currentLoad) {
+          channelLoadPromise = null;
+          earlyMessagePage = null;
+        }
       }
     },
     async switchChannel(id: number) {
@@ -693,12 +707,12 @@ export const useChatStore = defineStore("chat", {
       this.restoreCachedMessages(this.currentChannelId, false, false);
       await this.loadMessages();
     },
-    async loadMessages() {
+    async loadMessages(earlyTicket?: MessageWindowRequestTicket) {
       if (!this.currentChannelId) return;
       const channelId = this.currentChannelId;
       const prayerOnly = this.prayerOnly;
       const graceOnly = this.graceOnly;
-      const ticket = beginMessageWindowRequest("initial");
+      const ticket = earlyTicket ?? beginMessageWindowRequest("initial");
       const messageIdsBeforeLoad = new Set(this.messages.map((message) => message.id));
       const inFlightMutations = { removed: new Set<number>(), updated: new Map<number, MessageDTO>() };
       activeInitialLoadMutations = inFlightMutations;
@@ -926,8 +940,8 @@ export const useChatStore = defineStore("chat", {
           void this.loadStoryActivity();
           // Pinned notices and channel metadata may have changed while the
           // socket was down; reloading the list also re-derives this.pinned.
+          this.startEarlyMessagePage();
           void this.loadChannels().catch(() => undefined);
-          if (this.currentChannelId) void this.loadMessages().catch(() => undefined);
         }
       });
       socket.on("connect_error", (error: Error) => {

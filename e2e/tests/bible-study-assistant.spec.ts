@@ -14,6 +14,7 @@ test.setTimeout(150_000);
 async function focusStudy(page: Page) {
   await page.locator(".reading-toolbar-reveal").hover();
   await page.getByRole("button", { name: "打开查经面板", exact: true }).click();
+  await page.mouse.move(10, 100);
   await expect(page.locator(".study-workspace")).toBeVisible();
 }
 
@@ -315,6 +316,9 @@ test("study rooms isolate answers, resume the same passage and archive a summary
     await expect.poll(async () => (await readProgress()).questionPath.at(-1)?.text).toBe("追加后生成的新问题？");
     const skipTarget = (await readProgress()).questionPath.at(-1)!;
     await expect(questions.locator(".selected .question-title")).toContainText(skipTarget.text);
+    // The response and refreshed question tree may arrive in either order.
+    // Select the new question before exercising its detail actions.
+    await selectQuestion(skipTarget.text);
     await expect(questions.getByRole("button", { name: "不想回答", exact: true })).toHaveCount(1);
     await expect(questions.getByRole("button", { name: "删除问题", exact: true })).toHaveCount(1);
     await questions.getByRole("button", { name: "不想回答", exact: true }).click();
@@ -436,7 +440,7 @@ test("study rooms isolate answers, resume the same passage and archive a summary
     expect(closeReception.statusCode, closeReception.body).toBe(200);
     const savedGuestStudy = await app.inject({ method: "GET", url: guestLog, headers: admin });
     expect(savedGuestStudy.json<BibleStudyRecordPage>().records).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sender: "临时查经访客", content: "诗篇 23" })
+      expect.objectContaining({ sender: guest.json().account.displayName, content: "诗篇 23" })
     ]));
     let remaining = await readProgress();
     while (remaining?.questionPath.length) {

@@ -114,3 +114,63 @@ test("同口令同昵称的两个浏览器保持独立访客身份，主人可�
     expect((await request.delete(`/api/reception/rooms/${roomId}`, { headers })).ok()).toBe(true);
   }
 });
+
+test("访客输入时，键盘平移和多行草稿仍给会话留出空间", async ({ page, browser, request }) => {
+  const headers = await loginOwner(page);
+  const code = "键盘" + Date.now();
+  const created = await request.post("/api/reception/rooms", { headers, data: { name: "键盘回归", code, durationHours: 1 } });
+  expect(created.ok()).toBe(true);
+  const id = (await created.json()).channel.id;
+  const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  try {
+    for (let i = 0; i < 16; i++) {
+      const sent = await request.post("/api/messages", { headers, data: {
+        channelId: id, content: "会客厅历史消息 " + i + "\n" + "讨论记录".repeat(36)
+      } });
+      expect(sent.ok()).toBe(true);
+    }
+    const tab = await guest.newPage();
+    await tab.goto("/");
+    await tab.getByRole("button", { name: "持来访口令进入" }).click();
+    await tab.getByPlaceholder("来访口令").fill(code);
+    await tab.getByPlaceholder("你的称呼").fill("键盘访客");
+    await tab.getByRole("button", { name: "进入会客厅" }).click();
+    await focusChat(tab);
+    const editor = tab.locator(".composer textarea");
+    const timeline = tab.locator(".messages-scroll");
+    await expect(timeline).toContainText("会客厅历史消息 15");
+    const awayFromBottom = () => timeline.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+    await timeline.evaluate(el => { el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 420); });
+    await expect.poll(awayFromBottom).toBeGreaterThan(200);
+    await editor.focus();
+    await tab.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(await awayFromBottom()).toBeGreaterThan(200);
+    for (const [width, height, visible, pan] of [[390, 844, 458, 38], [360, 740, 390, 20], [844, 390, 215, 12]]) {
+      await tab.setViewportSize({ width, height });
+      await tab.evaluate(([visible, pan]) => {
+        const vv = window.visualViewport!;
+        Object.defineProperty(vv, "height", { configurable: true, value: visible });
+        Object.defineProperty(vv, "offsetTop", { configurable: true, value: pan });
+        vv.dispatchEvent(new Event("resize"));
+      }, [visible, pan]);
+      await editor.fill("单行输入");
+      await expect.poll(async () => {
+        const footer = (await tab.locator(".composer").boundingBox())!;
+        return Math.abs(footer.y + footer.height - visible - pan);
+      }).toBeLessThanOrEqual(2);
+      await editor.fill(Array.from({ length: 18 }, (_, i) => "访客草稿 " + i).join("\n"));
+      await expect.poll(async () => {
+        const footer = (await tab.locator(".composer").boundingBox())!;
+        const timeline = (await tab.locator(".messages-scroll").boundingBox())!;
+        return Math.abs(footer.y + footer.height - (visible + pan)) <= 2 && timeline.height >= 44;
+      }, { timeout: 3000 }).toBe(true);
+      await expect(editor).toBeFocused();
+    }
+    await editor.fill("键盘回归发言");
+    await tab.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(tab.locator("[data-message-id]").filter({ hasText: "键盘回归发言" })).toHaveCount(1);
+  } finally {
+    await guest.close();
+    await request.delete("/api/reception/rooms/" + id, { headers });
+  }
+});

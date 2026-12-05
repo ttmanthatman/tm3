@@ -215,7 +215,17 @@ test("pinned:updated applies only to its own channel", async (context) => {
 });
 
 test("transport reconnect reloads channels and backfills the pinned notice", async (context) => {
-  const httpServer = createServer();
+  const page = Array.from({ length: 40 }, (_, i) => ({ ...message(i + 1), content: "重连测试消息".repeat(20) + i }));
+  const pageBody = Buffer.from(JSON.stringify({ messages: page }));
+  let pageRequests = 0;
+  let pageBytes = 0;
+  const httpServer = createServer((req, res) => {
+    if (req.url?.startsWith("/api/messages?")) {
+      pageRequests++;
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": pageBody.length });
+      res.end(pageBody, () => { pageBytes += pageBody.length; });
+    }
+  });
   const ioServer = new SocketIOServer(httpServer);
   ioServer.on("connection", (socket) => {
     socket.on("channel:join", ({ channelId }: { channelId: number }) => socket.join(`ch:${channelId}`));
@@ -241,13 +251,14 @@ test("transport reconnect reloads channels and backfills the pinned notice", asy
       });
     if (url.includes("/api/sermon/directory")) return body([]);
     if (url.includes("/api/channels/1/members")) return body({ members: [] });
-    if (url.includes("/api/channels")) {
+    if (url === "/api/channels/1/read") return body({ channelId: 1, lastReadMessageId: 40, unreadCount: 0 });
+    if (url === "/api/channels") {
       channelRequests += 1;
       return body({
         channels: [{ id: 1, name: "General", kind: "standard", description: "", icon: "", isPrivate: false, isDefault: true, memberCount: 1, lastMessageId: 0, pinned }]
       });
     }
-    if (url.includes("/api/messages")) return body({ messages: [] });
+    if (url.startsWith("/api/messages?")) return originalFetch(new URL(url, "http://127.0.0.1:" + port));
     throw new Error(`unexpected fetch ${url}`);
   }) as typeof fetch;
   context.after(async () => {
@@ -276,5 +287,10 @@ test("transport reconnect reloads channels and backfills the pinned notice", asy
   await waitFor(() => channelRequests === 1, "channel list reload after reconnect");
   await waitFor(() => store.pinned?.id === pinned.id, "pinned backfill after reconnect");
   assert.equal(store.channels.find((ch) => ch.id === 1)?.pinned?.id, pinned.id);
+  await waitFor(() => !store.loadingInitialMessages && store.messages.length === page.length, "reconnected message page");
+  assert.deepEqual(store.messages.map(row => row.id), page.map(row => row.id));
+  context.diagnostic(`首屏 HTTP 请求 ${pageRequests}，响应正文 ${pageBytes} 字节`);
+  assert.equal(pageRequests, 1);
+  assert.equal(pageBytes, pageBody.length);
   socket.disconnect();
 });

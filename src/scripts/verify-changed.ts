@@ -12,6 +12,7 @@ export const VERIFY_DOMAINS = [
   "shared",
   "prisma",
   "service-worker",
+  "browser tests",
   "scripts",
   "documentation/release",
   "GitHub workflow",
@@ -47,6 +48,8 @@ const COMMAND_ORDER = [
   "npm run test:shared",
   "npm run test:scripts",
   "npm run test:service-worker",
+  "npm run e2e:list",
+  "npm run build:client",
   "npm run build:server"
 ] as const;
 
@@ -79,7 +82,7 @@ export function classifyChangedFile(file: string): FileClassification {
     if (!domains.includes(domain)) domains.push(domain);
   };
 
-  if (normalized.startsWith(".github/workflows/")) {
+  if (normalized.startsWith(".github/workflows/") || normalized === ".github/ci-plan.mjs") {
     add("GitHub workflow");
     return {
       domains,
@@ -118,6 +121,8 @@ export function classifyChangedFile(file: string): FileClassification {
     add(path.posix.basename(normalized) === "AGENTS.md" ? "documentation/release" : "server");
   } else if (normalized.startsWith("src/shared/")) {
     add("shared");
+  } else if (/^e2e\/tests\/[\w-]+\.spec\.ts$/.test(normalized)) {
+    add("browser tests");
   } else if (normalized.startsWith("src/scripts/") || normalized.startsWith("scripts/")) {
     add("scripts");
   } else if (
@@ -170,6 +175,8 @@ function commandsForDomain(domain: VerifyDomain) {
         "npm run test:server",
         "npm run build:server"
       ];
+    case "browser tests":
+      return ["npm run e2e:list"];
     case "service-worker":
       return ["npm run test:service-worker", "npm run check:release"];
     case "scripts":
@@ -201,6 +208,9 @@ export function createVerificationPlan(inputFiles: readonly string[]): Verificat
   if (classifications.some((classification) => classification.requiresReleaseCheck)) {
     requestedCommands.add("npm run check:release");
   }
+  const runtimeFiles = files.filter(file => !file.endsWith(".test.ts") && !file.endsWith(".md"));
+  if (runtimeFiles.some(file => /^src\/(?:client|shared)\//.test(file))) requestedCommands.add("npm run build:client");
+  if (runtimeFiles.some(file => /^src\/(?:server|shared)\//.test(file))) requestedCommands.add("npm run build:server");
   const commands = COMMAND_ORDER.filter((command) => requestedCommands.has(command));
   return { files, domains, commands, fallbackReasons };
 }

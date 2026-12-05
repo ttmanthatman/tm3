@@ -10,7 +10,7 @@
 
 ## Verification
 
-- [ ] `npm run verify:full`
+- [ ] Risk-selected checks completed (record the commands; include `verify:full` for high-risk changes).
 - [ ] Changed UI checked at 360px, 390px, and at least 1280px.
 - [ ] Weak-network or performance evidence attached when the change affects them (same data, viewport, and throttling before and after; median over repeated runs).
 

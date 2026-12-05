@@ -1,10 +1,11 @@
-/* Keep scrollbar geometry stable while only revealing the thumb during use. */
+/* Both scrollbar implementations use the scroll owner's current thumb color. */
 * {
+  --scroll-thumb-color: rgba(0, 0, 0, 0);
   scrollbar-width: thin !important;
-  scrollbar-color: transparent transparent !important;
+  scrollbar-color: var(--scroll-thumb-color) transparent !important;
 }
-*:hover, *:focus-within, *[data-scroll-active] {
-  scrollbar-color: #a8947780 transparent !important;
+*:hover, *:focus-within, *[data-scroll-active], *[data-scroll-hover] {
+  --scroll-thumb-color: rgba(168, 148, 119, 0.5);
 }
 *::-webkit-scrollbar {
   display: block !important;
@@ -14,11 +15,8 @@
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent !important; }
 *::-webkit-scrollbar-thumb {
   border-radius: 6px;
-  background: transparent !important;
+  background: var(--scroll-thumb-color) !important;
 }
-*:hover::-webkit-scrollbar-thumb,
-*:focus-within::-webkit-scrollbar-thumb,
-*[data-scroll-active]::-webkit-scrollbar-thumb { background: #a8947780 !important; }
 @media (forced-colors: active) {
-  *:hover, *:focus-within, *[data-scroll-active] { scrollbar-color: GrayText transparent !important; }
+  *:hover, *:focus-within, *[data-scroll-active], *[data-scroll-hover] { --scroll-thumb-color: GrayText; }
 }

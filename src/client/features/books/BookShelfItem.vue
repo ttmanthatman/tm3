@@ -85,15 +85,15 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
 <style scoped>
 .book-shelf-item { min-width: 0; }
 .book-card { width: 100%; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; user-select: none; -webkit-touch-callout: none; }
-.book-cover { display: block; position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 7px; background: #e7decc; box-shadow: 0 2px 8px #0002; }
+.book-cover { display: block; position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 7px; background: color-mix(in srgb, var(--skin-bookshelf, var(--panel)) 86%, var(--skin-bookshelf-text, var(--text))); box-shadow: 0 2px 8px #0002; }
 .book-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.book-cover-fallback { display: grid; place-items: center; height: 100%; padding: 10px; font-size: 14px; color: #77644c; text-align: center; }
+.book-cover-fallback { display: grid; place-items: center; height: 100%; padding: 10px; font-size: 14px; color: var(--skin-bookshelf-text, var(--text)); text-align: center; }
 .book-download-badge { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #29251ed9; color: #fff; border: 1px solid #fff9; box-shadow: 0 2px 5px #0004; }
 .book-download-badge.ready { background: #4c6239e6; }
 .book-download-badge.error { background: #992d2de6; }
 .book-download-percent { font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .book-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffff73; }
-.book-progress > i { display: block; height: 100%; background: #e0862a; }
+.book-progress > i { display: block; height: 100%; background: var(--accent); }
 .book-card-title { display: -webkit-box; margin-top: 8px; font-size: 13.5px; font-weight: 700; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .book-card-author { display: block; margin-top: 2px; font-size: 11.5px; color: var(--skin-bookshelf-text, #97836a); }
 .book-spin { animation: book-spin 1s linear infinite; } @keyframes book-spin { to { transform: rotate(360deg); } }

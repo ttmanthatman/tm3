@@ -280,7 +280,7 @@ img.wechat-emoji {
 .composer textarea {
   min-width: 0;
   flex: 1;
-  max-height: 280px;
+  max-height: min(280px, calc(var(--app-height) * 0.4));
   min-height: 38px;
   padding: 8px 10px;
   border: 2px solid transparent;

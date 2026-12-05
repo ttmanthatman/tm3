@@ -61,7 +61,7 @@ async function login(page: Page) {
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
 }
 
-test("书架长按下载、独立缓存、笔记下拉及共读进度可用", async ({ page, request }, info) => {
+test("书架长按下载、独立缓存、笔记下拉及共读进度可用", async ({ page, request, browserName }, info) => {
   test.setTimeout(60000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
   const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
@@ -95,10 +95,12 @@ test("书架长按下载、独立缓存、笔记下拉及共读进度可用", as
     await page.getByRole("menuitem", { name: "书架", exact: true }).click();
     await page.setViewportSize({ width: 557, height: 1073 });
     const shelfGrid = page.locator(".book-shelf-grid");
+    const thumbColor = () => shelfGrid.evaluate(element =>
+      getComputedStyle(element).scrollbarColor ?? getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor);
     await page.mouse.move(550, 15);
-    await expect.poll(() => shelfGrid.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("rgba(0, 0, 0, 0)");
+    await expect.poll(thumbColor).toContain("rgba(0, 0, 0, 0)");
     await shelfGrid.hover();
-    await expect.poll(() => shelfGrid.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("168, 148, 119");
+    await expect.poll(thumbColor).toContain("168, 148, 119");
     await expect(page.locator(".book-shelf-invite, .book-shelf-download")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "导出笔记", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "笔记导入与导出", exact: true }).click();
@@ -120,7 +122,7 @@ test("书架长按下载、独立缓存、笔记下拉及共读进度可用", as
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       const cover = page.getByRole("button", { name: "阅读《短书名》", exact: true });
-      if (width === 390) {
+      if (width === 390 && browserName === "chromium") {
         const input = await page.context().newCDPSession(page), box = (await cover.boundingBox())!;
         await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] });
         await page.waitForTimeout(600);

@@ -215,25 +215,18 @@ import {
 import { useMessageRendering, type MentionToast } from "./features/messages/useMessageRendering";
 import { useMusicMentionRendering } from "./features/messages/useMusicMentionRendering";
 import { useAdminTools, type ActivityLogFilter } from "./features/admin/useAdminTools";
-import VirtualRolePrompts from "./features/admin/VirtualRolePrompts.vue";
-import BottleLogPanel from "./features/admin/BottleLogPanel.vue";
-import AiExchangeLogDetail from "./features/admin/AiExchangeLogDetail.vue";
-import BibleStudyLogPanel from "./features/bible-study/BibleStudyLogPanel.vue";
 import { useBibleStudyNavigation } from "./features/bible-study/useBibleStudyNavigation";
-import BibleStudyWorkspace from "./features/bible-study/BibleStudyWorkspace.vue";
 import { useStudyWorkspaceIntegration } from "./features/bible-study/useStudyWorkspaceIntegration";
 import { useReadingWorkspaceLayout, type ReadingPanel } from "./features/workspaces/useReadingWorkspaceLayout";
 import ReadingWorkspaceControls from "./features/workspaces/ReadingWorkspaceControls.vue";
 import "./features/workspaces/reading-workspaces.css";
 import AiSessionEndStamp from "./features/messages/AiSessionEndStamp.vue";
-import AssistantToolsSettingsPanel from "./features/admin/AssistantToolsSettingsPanel.vue";
 import AssistantFeatureLauncher from "./features/messages/AssistantFeatureLauncher.vue";
 import type { AssistantFeatureId } from "@shared/assistantTools";
 import { useAiSettings } from "./features/admin/useAiSettings";
 import type { SettingsTab } from "./features/settings/settingsTabs";
 import PrayerUpdateEditor from "./features/prayer/PrayerUpdateEditor.vue";
 import RelatedVersesPanel from "./features/prayer/RelatedVersesPanel.vue";
-import AiAsrSettingsPanel from "./features/admin/AiAsrSettingsPanel.vue";
 import GraceComposer from "./features/grace/GraceComposer.vue";
 import GraceUpdateEditor from "./features/grace/GraceUpdateEditor.vue";
 import GraceCard from "./features/grace/GraceCard.vue";
@@ -452,6 +445,13 @@ const MusicLyricsHeader = defineAsyncComponent(() => import("./components/MusicL
 const BibleAudioLyricsBar = defineAsyncComponent(() => import("./features/bible/BibleAudioLyricsBar.vue"));
 const MusicManager = defineAsyncComponent(() => import("./features/music/MusicManager.vue"));
 const FriendPrograms = defineAsyncComponent(() => import("./features/friend/FriendPrograms.vue"));
+const VirtualRolePrompts = defineAsyncComponent(() => import("./features/admin/VirtualRolePrompts.vue"));
+const BottleLogPanel = defineAsyncComponent(() => import("./features/admin/BottleLogPanel.vue"));
+const AiExchangeLogDetail = defineAsyncComponent(() => import("./features/admin/AiExchangeLogDetail.vue"));
+const BibleStudyLogPanel = defineAsyncComponent(() => import("./features/bible-study/BibleStudyLogPanel.vue"));
+const BibleStudyWorkspace = defineAsyncComponent(() => import("./features/bible-study/BibleStudyWorkspace.vue"));
+const AssistantToolsSettingsPanel = defineAsyncComponent(() => import("./features/admin/AssistantToolsSettingsPanel.vue"));
+const AiAsrSettingsPanel = defineAsyncComponent(() => import("./features/admin/AiAsrSettingsPanel.vue"));
 const AdminPanel = defineAsyncComponent(() => import("./features/admin/AdminPanel.vue"));
 const SettingsPanel = defineAsyncComponent(() => import("./features/settings/SettingsPanel.vue"));
 const ReceptionManager = defineAsyncComponent(() => import("./features/reception/ReceptionManager.vue"));
@@ -1499,8 +1499,11 @@ onMounted(async () => {
       });
     attachMusicSocket();
     void navigator.storage?.persist?.().catch(() => false);
-    // 登录就绪且首屏加载完成后，空闲时静默预热面板 chunk / 图书解析器 / 在读图书
-    void scheduleIdlePreload({ isActive: () => !!store.account });
+    // 临时访客按需打开功能；成员空闲时预热离线工作区和在读图书。
+    if (!store.account.isGuest) {
+      const accountId = store.account.id;
+      void scheduleIdlePreload({ isActive: () => store.account?.id === accountId });
+    }
   }
   if (isAiSettingsRoute.value && store.account?.isAdmin) {
     await loadAiSettings();
@@ -4751,7 +4754,7 @@ function updateParallaxFromScroll(el: HTMLElement) {
 }
 
 function focusComposer() {
-  requestAnimationFrame(() => scrollBottom(false));
+  if (isNearMessageBottom(32)) requestAnimationFrame(() => scrollBottom(false));
 }
 
 async function loadTimelineEdgesAfterScroll() {

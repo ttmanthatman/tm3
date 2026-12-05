@@ -136,3 +136,15 @@ test("scheduleIdlePreload 省流/按量计费网络跳过图书文件预热但�
   });
   assert.deepEqual(order, ["panel", "parser"]);
 });
+
+test("等待空闲期间退出账号，不再发起下一项预热", async () => {
+  let active = true;
+  let started = false;
+  await scheduleIdlePreload({
+    isActive: () => active,
+    schedule: callback => { active = false; callback(); },
+    loadPanelChunks: () => [async () => { started = true; }],
+    loadBookParsers: () => []
+  });
+  assert.equal(started, false);
+});

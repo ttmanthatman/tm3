@@ -4,7 +4,32 @@ import { clamp } from "./effectShared";
 import { createEffectClock, EFFECT_MAX_DPR } from "./effectRendering";
 import { useEffectActivity } from "./useEffectActivity";
 
-type RainDrop = { x: number; y: number; length: number; speed: number; sway: number; shade: number };
+type RainDrop = {
+  x: number; y: number; length: number; speed: number; depth: number;
+  impact: number; rippleAge: number; rippleX: number; rippleY: number;
+};
+
+// Motion blur is faint at the tail and brightest at the falling tip.
+// The texture is made once, then scaled for three distances from the viewer.
+function rainStreak() {
+  const sprite = document.createElement("canvas");
+  sprite.width = 18;
+  sprite.height = 64;
+  const ctx = sprite.getContext("2d")!;
+  const light = ctx.createLinearGradient(0, 0, 0, 64);
+  light.addColorStop(0, "rgba(194,212,220,0)");
+  light.addColorStop(.68, "rgba(113,144,155,.48)");
+  light.addColorStop(.91, "rgba(239,250,252,.86)");
+  light.addColorStop(1, "rgba(71,91,105,.55)");
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.moveTo(17, 0);
+  ctx.quadraticCurveTo(7, 48, 3.4, 63);
+  ctx.quadraticCurveTo(.5, 65, 1, 60);
+  ctx.closePath();
+  ctx.fill();
+  return sprite;
+}
 
 interface UseRainEffectOptions {
   messageEffect: (message: MessageDTO) => MessageEffect | null;
@@ -20,6 +45,7 @@ export function useRainEffect(options: UseRainEffectOptions) {
   const clock = createEffectClock();
   let resizeObserver: ResizeObserver | undefined;
   let sizeDirty = true;
+  let streak: HTMLCanvasElement | undefined;
   let width = 1;
   let height = 1;
   const invalidateSize = () => { sizeDirty = true; };
@@ -81,6 +107,7 @@ export function useRainEffect(options: UseRainEffectOptions) {
     rainAnimationFrame = undefined;
     rainActive.value = false;
     rainUntil = 0;
+    streak = undefined;
     rainDrops = [];
     clock.reset();
     resizeObserver?.disconnect();
@@ -116,45 +143,51 @@ export function useRainEffect(options: UseRainEffectOptions) {
     if (!rainDrops.length) rainDrops = makeRainDrops(width, height);
     const remaining = clamp((rainUntil - now) / rainDurationMs, 0, 1);
     context.clearRect(0, 0, width, height);
-    context.fillStyle = `rgba(12, 24, 38, ${0.12 * Math.min(1, remaining + 0.35)})`;
-    context.fillRect(0, 0, width, height);
-    context.lineCap = "round";
+    const fade = Math.min(1, remaining * 5, (1 - remaining) * 18);
+    const texture = streak ??= rainStreak();
+    const wind = .23 + .035 * Math.sin(now * .0008);
     for (const drop of rainDrops) {
-      drop.y += drop.speed * dt * 60;
-      drop.x += drop.sway * dt * 60;
-      if (drop.y > height + drop.length) {
-        drop.y = -drop.length - Math.random() * height * 0.45;
-        drop.x = Math.random() * width;
+      const travel = drop.speed * dt;
+      drop.y += travel;
+      drop.x -= travel * wind;
+      if (drop.y >= drop.impact) {
+        drop.rippleAge = 0;
+        drop.rippleX = drop.x;
+        drop.rippleY = drop.impact;
+        drop.y = -drop.length;
+        drop.x = Math.random() * (width + 32);
       }
-      if (drop.x > width + 28) drop.x = -28;
-      if (drop.x < -28) drop.x = width + 28;
-    }
-    for (let shade = 0; shade < 3; shade += 1) {
-      context.globalAlpha = (0.28 + shade * 0.2) * Math.min(1, remaining * 1.7);
-      context.lineWidth = 0.7 + shade * 0.55;
-      context.strokeStyle = "#d9f2ff";
-      context.beginPath();
-      for (const drop of rainDrops) {
-        if (drop.shade !== shade) continue;
-        context.moveTo(drop.x, drop.y);
-        context.lineTo(drop.x - drop.length * 0.25, drop.y + drop.length);
+      if (drop.x < -16) drop.x += width + 32;
+      const trailWidth = drop.length * wind + 2;
+      context.globalAlpha = fade * (.36 + drop.depth * .54);
+      context.drawImage(texture, drop.x, drop.y - drop.length, trailWidth, drop.length);
+      if (drop.depth > .55 && drop.rippleAge < .32) {
+        drop.rippleAge += dt;
+        const t = Math.min(1, drop.rippleAge / .32);
+        const radius = 1 + 10 * drop.depth * t;
+        context.globalAlpha = fade * (1 - t) * .48;
+        context.strokeStyle = "#819aa6";
+        context.lineWidth = .8;
+        context.beginPath();
+        context.ellipse(drop.rippleX, drop.rippleY, radius, radius * .24, 0, 0, Math.PI * 2);
+        context.stroke();
       }
-      context.stroke();
     }
     context.globalAlpha = 1;
     rainAnimationFrame = requestAnimationFrame(drawRainFrame);
   }
 
   function makeRainDrops(width: number, height: number): RainDrop[] {
-    const count = Math.min(96, Math.max(40, Math.floor((width * height) / 9000)));
-    return Array.from({ length: count }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height - height,
-      length: 13 + Math.random() * 24,
-      speed: 9 + Math.random() * 15,
-      sway: -1.9 - Math.random() * 1.4,
-      shade: Math.floor(Math.random() * 3)
-    }));
+    const count = Math.min(144, Math.max(64, Math.floor((width * height) / 5000)));
+    return Array.from({ length: count }, () => {
+      const depth = Math.random();
+      const impact = height * (.72 + depth * .28);
+      return {
+        depth, impact, x: Math.random() * width, y: Math.random() * impact,
+        length: 10 + depth * depth * 36, speed: 440 + depth * 920,
+        rippleAge: 1, rippleX: 0, rippleY: 0
+      };
+    });
   }
 
   const activity = useEffectActivity({ enabled: options.enabled, onChange: (active) => { if (!active) stopRainEffect(); } });

@@ -252,14 +252,14 @@ function summarize(values: Array<number | null>) {
   return `${Math.round(median)}（${numbers[0]}–${numbers[numbers.length - 1]}）`;
 }
 
-test("性能基线采样：正常网络", async ({ browser }) => {
+test("性能基线采样：正常网络", { tag: "@performance" }, async ({ browser }) => {
   test.setTimeout(600_000);
   for (let round = 1; round <= ROUNDS; round += 1) {
     samples.push(await runRound(browser, "normal", round));
   }
 });
 
-test("性能基线采样：弱网节流（400ms 延迟 + 4x CPU）", async ({ browser }) => {
+test("性能基线采样：弱网节流（400ms 延迟 + 4x CPU）", { tag: "@performance" }, async ({ browser }) => {
   test.setTimeout(600_000);
   for (let round = 1; round <= ROUNDS; round += 1) {
     samples.push(await runRound(browser, "throttled", round));

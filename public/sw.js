@@ -72,15 +72,26 @@ function isCacheableContent(url) {
     || /^\/api\/books\/\d+\/(file|cover)$/.test(url.pathname);
 }
 
-async function updateContentCache(request, cache, key, cached) {
-  try {
-    const response = await fetch(fullContentRequest(request, cached));
-    if (response.status === 304) return cached;
-    if (response.ok && response.status === 200) await cache.put(key, response.clone());
-    return response;
-  } catch {
-    return cached;
-  }
+// Only background cache updates are shared; a cold Range request streams immediately.
+const contentUpdates = new Map();
+function updateContentCache(cacheName, request, cache, key, cached) {
+  const id = cacheName + "\n" + key.url;
+  const pending = contentUpdates.get(id);
+  if (pending) return pending.done;
+
+  const controller = new AbortController();
+  const done = fetch(fullContentRequest(request, cached), { signal: controller.signal })
+    .then(async response => {
+      if (response.status === 304) return;
+      if (response.status === 200 && !controller.signal.aborted) await cache.put(key, response);
+    })
+    // A background refresh may fail offline or when storage is full. Keep the old entry.
+    .catch(() => undefined)
+    .finally(() => {
+      if (contentUpdates.get(id)?.controller === controller) contentUpdates.delete(id);
+    });
+  contentUpdates.set(id, { cacheName, controller, done });
+  return done;
 }
 
 async function rangeResponse(cached, rangeHeader) {
@@ -113,11 +124,11 @@ async function contentResponse(event) {
   const cached = await cache.match(key);
   const range = request.headers.get("range");
   if (cached) {
-    event.waitUntil(updateContentCache(request, cache, key, cached));
+    event.waitUntil(updateContentCache(cacheName, request, cache, key, cached));
     return range ? rangeResponse(cached, range) : cached;
   }
   if (range) {
-    event.waitUntil(updateContentCache(request, cache, key, null));
+    event.waitUntil(updateContentCache(cacheName, request, cache, key, null));
     return fetch(request);
   }
   const response = await fetch(request);
@@ -176,12 +187,20 @@ self.addEventListener("message", (event) => {
     event.waitUntil(caches.open(cacheName).then(async (cache) => {
       const key = normalizedContentKey(request);
       const cached = await cache.match(key);
-      await updateContentCache(request, cache, key, cached);
+      await updateContentCache(cacheName, request, cache, key, cached);
     }));
   }
   if (data.type === "CLEAR_PRIVATE_CACHE" && typeof data.token === "string") {
     const sessionId = jwtSessionId(data.token);
-    if (sessionId) event.waitUntil(caches.delete(`${CONTENT_CACHE_PREFIX}${sessionId}`));
+    if (!sessionId) return;
+    const cacheName = CONTENT_CACHE_PREFIX + sessionId;
+    for (const [id, pending] of contentUpdates) {
+      if (pending.cacheName === cacheName) {
+        contentUpdates.delete(id);
+        pending.controller.abort();
+      }
+    }
+    event.waitUntil(caches.delete(cacheName));
   }
 });
 

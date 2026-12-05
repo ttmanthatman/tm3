@@ -12,9 +12,10 @@ const STEPS = 8;
 export function createDripSprites() {
   function texture(draw: (context: CanvasRenderingContext2D, particle: DripParticle) => void, step: number) {
     const canvas = document.createElement("canvas");
-    canvas.width = 64; canvas.height = 64;
+    canvas.width = 128; canvas.height = 128;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context unavailable for water effect texture");
+    context.scale(2, 2);
     const stretch = step / (STEPS - 1);
     draw(context, { x: 32, y: draw === drawAttachedDrip ? 8 + DRIP_SPRITE_RADIUS * (0.74 + stretch * 1.45 * 1.05) : 32,
       radius: DRIP_SPRITE_RADIUS, mass: 2, stretch: stretch * 1.45, anchorX: 32, anchorY: 8, vy: stretch * 0.72 * 1300 });
@@ -37,19 +38,7 @@ export function createDripSprites() {
     context.bezierCurveTo(particle.x - particle.radius * 0.62, particle.y + particle.radius * 1.1, particle.x + particle.radius * 0.62, particle.y + particle.radius * 1.1, particle.x + particle.radius * 0.8, particle.y);
     context.bezierCurveTo(particle.x + particle.radius * 0.96, particle.y - particle.radius * 0.7, particle.anchorX + width * 0.72, particle.anchorY + particle.radius, particle.anchorX + width * 0.42, particle.anchorY - 1);
     context.closePath();
-    const gradient = context.createRadialGradient(
-      particle.x - particle.radius * 0.38,
-      particle.y - particle.radius * 0.52,
-      particle.radius * 0.1,
-      particle.x,
-      particle.y + particle.radius * 0.22,
-      particle.radius * (1.7 + neck * 0.52)
-    );
-    gradient.addColorStop(0, "rgba(255,255,255,0.96)");
-    gradient.addColorStop(0.22, "rgba(205,244,255,0.82)");
-    gradient.addColorStop(0.66, "rgba(56,189,248,0.58)");
-    gradient.addColorStop(1, "rgba(3,105,161,0.5)");
-    context.fillStyle = gradient;
+    fillWaterLens(context, particle.y, particle.radius);
     context.fill();
     drawDripHighlights(context, particle.x, particle.y, particle.radius, alpha);
     context.restore();
@@ -63,19 +52,26 @@ export function createDripSprites() {
     context.translate(particle.x, particle.y);
     context.beginPath();
     context.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
-    const gradient = context.createRadialGradient(-radiusX * 0.35, -radiusY * 0.42, radiusX * 0.12, 0, radiusY * 0.16, radiusY * 1.12);
-    gradient.addColorStop(0, "rgba(255,255,255,0.95)");
-    gradient.addColorStop(0.28, "rgba(186,230,253,0.78)");
-    gradient.addColorStop(0.78, "rgba(14,165,233,0.68)");
-    gradient.addColorStop(1, "rgba(3,105,161,0.46)");
-    context.fillStyle = gradient;
-    context.shadowColor = "rgba(3,105,161,0.22)";
-    context.shadowBlur = 8;
-    context.shadowOffsetY = 3;
+    fillWaterLens(context, 0, radiusY);
     context.fill();
-    context.shadowColor = "transparent";
     drawDripHighlights(context, 0, 0, particle.radius, 0.88);
     context.restore();
+  }
+
+  // A clear body transmits the underlying bubble. The dark reflected horizon,
+  // bright lower caustic and thin rim remain legible on light and dark skins.
+  function fillWaterLens(context: CanvasRenderingContext2D, y: number, radius: number) {
+    const light = context.createLinearGradient(0, y - radius, 0, y + radius);
+    light.addColorStop(0, "rgba(238,249,255,.66)");
+    light.addColorStop(.28, "rgba(60,83,93,.36)");
+    light.addColorStop(.43, "rgba(117,149,158,.18)");
+    light.addColorStop(.66, "rgba(189,219,222,.07)");
+    light.addColorStop(.86, "rgba(247,255,255,.82)");
+    light.addColorStop(1, "rgba(50,76,86,.62)");
+    context.fillStyle = light;
+    context.strokeStyle = "rgba(59,78,84,.42)";
+    context.lineWidth = .65;
+    context.stroke();
   }
 
   function drawDripHighlights(context: CanvasRenderingContext2D, x: number, y: number, radius: number, alpha: number) {

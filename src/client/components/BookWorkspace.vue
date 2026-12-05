@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 图书室：书架 + EPUB 阅读器。
 // 懒加载编排：本组件由 App.vue defineAsyncComponent 分包，进入聊天室不下载；
-// 打开书架先渲染书单（小 JSON），并行动态 import foliate-js；
+// 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
@@ -145,7 +145,6 @@ const emit = defineEmits<{
   (e: "reading-change", activity: { active: boolean; bookTitle: string | null }): void;
 }>();
 
-type FoliateModule = unknown;
 
 const STYLE_KEY = "book-reader-style";
 const LOCAL_PROGRESS_PREFIX = "book-progress.";
@@ -188,7 +187,6 @@ let disposed = false;
 const topBarElement = ref<HTMLElement | null>(null);
 const readerElement = ref<HTMLElement | null>(null);
 const panelStyle = useBookPanelGeometry(readerElement, topBarElement);
-let foliatePromise: Promise<FoliateModule> | null = null;
 let view: FoliateView | null = null;
 let continuousReader: ContinuousBookReader | null = null;
 let epubBook: EpubBook | null = null;
@@ -362,16 +360,6 @@ async function handleCacheClick(book: BookDTO) {
   }
 }
 
-// 打开书架：书单优先，阅读器模块并行预热（不阻塞书架渲染）。
-async function preloadFoliate() {
-  foliatePromise ??= import("foliate-js/view.js");
-  try {
-    await foliatePromise;
-  } catch {
-    foliatePromise = null; // 下次点击图书时重试
-  }
-}
-
 function backToShelf() {
   closeBookView();
   readerOpen.value = false;
@@ -443,7 +431,12 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
     const stage = bookStage.value;
     if (!stage) throw new Error("阅读器容器不可用");
     // Range 直接读取目标章节；已有私有整本缓存继续支持离线切片。
-    const [loader, saved] = await Promise.all([createStreamingLoader(bookFileUrl(book.id), controller.signal), preciseProgress.open(book.id)]);
+    const [loader, saved] = await Promise.all([
+      createStreamingLoader(bookFileUrl(book.id), controller.signal),
+      preciseProgress.open(book.id),
+      // The paginated reader and cross-chapter footnotes both create foliate-view.
+      import("foliate-js/view.js")
+    ]);
     if (disposed || request !== openSequence) return;
     locations.begin(restoreLocation?.locator, saved.publicationRevision);
     const bookObject = await createEpubBook(loader);
@@ -476,8 +469,6 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
       stage.append(continuous.element);
       await continuous.open(restoreTarget);
     } else {
-      const module = await (foliatePromise ??= import("foliate-js/view.js"));
-      await module; // 确保自定义元素已注册
       if (disposed || request !== openSequence) return;
       const element = document.createElement("foliate-view") as unknown as FoliateView;
       stage.append(element as unknown as Node);
@@ -983,7 +974,6 @@ void loadShelf().then(() => {
   const book = Number.isFinite(id) ? books.value.find((b) => b.id === id) : undefined;
   if (book && bookDownloadState(book) === "ready") void openBook(book);
 });
-void preloadFoliate();
 
 onBeforeUnmount(() => {
   window.removeEventListener("pagehide", flushProgress);
@@ -1190,7 +1180,7 @@ defineExpose({ reload: loadShelf });
   display: grid;
   grid-template-columns: minmax(84px, 1fr) auto minmax(84px, 1fr);
   align-items: center;
-  border-bottom: 1px solid rgba(90, 72, 50, .14);
+  border-bottom: 1px solid var(--line);
   color: var(--skin-header-text, inherit);
   background: var(--skin-header, rgba(250, 247, 240, .96));
 }
@@ -1198,7 +1188,7 @@ defineExpose({ reload: loadShelf });
   justify-self: start;
   border: 0;
   background: transparent;
-  color: var(--skin-header-text, #6d573d);
+  color: var(--skin-header-text, var(--text));
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1208,7 +1198,7 @@ defineExpose({ reload: loadShelf });
   cursor: pointer;
 }
 .book-topbar-title { font-size: 17px; font-weight: 800; }
-.book-topbar-hint { justify-self: end; color: #97836a; font-size: 12px; }
+.book-topbar-hint { justify-self: end; color: inherit; opacity: .75; font-size: 12px; }
 .book-topbar-actions { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .book-layout-btn { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; }
 .book-layout-btn:hover { background: rgba(90, 72, 50, .08); }
@@ -1223,7 +1213,7 @@ defineExpose({ reload: loadShelf });
   font-size: 14px;
 }
 .book-shelf-state.error { color: #a33; }
-.book-shelf-sub { font-size: 12px; color: #a08c72; }
+.book-shelf-sub { font-size: 12px; color: inherit; opacity: .8; }
 .book-download-error {
   margin: 12px max(16px, calc((100% - 980px) / 2)) 0;
   padding: 9px 12px;

@@ -113,13 +113,10 @@
   }
 }
 
-@keyframes messageRainLines {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: -18px 28px;
-  }
+@keyframes messageRainBeads {
+  0% { opacity: 0; transform: translateY(0); }
+  22%, 56% { opacity: .85; transform: translateY(1px); }
+  100% { opacity: 0; transform: translateY(5px); }
 }
 
 @keyframes messageSkeleton {

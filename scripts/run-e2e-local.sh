@@ -15,4 +15,4 @@ trap cleanup EXIT
 
 "${compose[@]}" up --detach --wait
 export E2E_DATABASE_URL="mysql://tm3_e2e:tm3_e2e@127.0.0.1:33306/tm3_e2e"
-npm run test:e2e
+npm run test:e2e -- "$@"

@@ -39,7 +39,8 @@ export function useComposerAutosize(textarea: Readonly<Ref<HTMLTextAreaElement |
       const contentHeight = mirror.scrollHeight + borders;
       const height = composerHeightForContent(contentHeight);
       const heightStyle = `${height}px`;
-      const overflow = contentHeight > height ? "auto" : "hidden";
+      // CSS can cap a multiline draft further when the keyboard opens.
+      const overflow = height > composerHeightForContent(0) ? "auto" : "hidden";
       if (element.style.height !== heightStyle) element.style.height = heightStyle;
       if (element.style.overflowY !== overflow) element.style.overflowY = overflow;
     }

@@ -1229,7 +1229,7 @@ test("composer autosizes through twelve rows while controls keep their dimension
   assert.match(app, /useComposerAutosize\(composerInput, input\)/);
   const autosize = fs.readFileSync(new URL("./features/composer/useComposerAutosize.ts", import.meta.url), "utf8");
   assert.match(autosize, /composerHeightForContent\(contentHeight\)/);
-  assert.match(css, /\.composer textarea \{[\s\S]*?max-height: 280px;/);
+  assert.match(css, /\.composer textarea \{[\s\S]*?max-height: min\(280px, calc\(var\(--app-height\) \* 0\.4\)\);/);
   assert.match(css, /\.composer-main \{[\s\S]*?align-items: flex-end;/);
 });
 

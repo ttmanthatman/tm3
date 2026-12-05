@@ -20,11 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    outputs:
+      migration: ${{ steps.plan.outputs.migration }}
+      browser: ${{ steps.plan.outputs.browser }}
+      broad: ${{ steps.plan.outputs.broad }}
+      books: ${{ steps.plan.outputs.books }}
+      stories: ${{ steps.plan.outputs.stories }}
+      specs: ${{ steps.plan.outputs.specs }}
+      perf: ${{ steps.plan.outputs.perf }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select checks for this change
+        id: plan
+        run: |
+          node --test .github/ci-plan.test.mjs
+          node .github/ci-plan.mjs
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -38,11 +53,19 @@ jobs:
       - name: Generate Prisma client
         run: npm run prisma:generate
 
-      - name: Run full verification
-        run: npm run verify:full
+      - name: Run source checks
+        if: steps.plan.outputs.empty != 'true' || steps.plan.outputs.full == 'true'
+        env:
+          FULL: ${{ steps.plan.outputs.full }}
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          if [[ "$FULL" == true ]]; then npm run verify:full
+          else npm run verify:changed -- --base "$BASE" --quiet
+          fi
 
   migration:
     name: Prisma migration baseline
+    if: needs.verify.outputs.migration == 'true'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -89,9 +112,12 @@ jobs:
 
   e2e:
     name: Browser smoke tests
+    if: needs.verify.outputs.browser == 'true'
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    env:
+      E2E_DATABASE_URL: mysql://tm3_e2e:tm3_e2e@127.0.0.1:3306/tm3_e2e
 
     services:
       mysql:
@@ -132,20 +158,38 @@ jobs:
           npx playwright install --with-deps chromium webkit
           sudo apt-get install -y ffmpeg
 
-      - name: Run iPhone WebKit book smoke test
-        env:
-          E2E_DATABASE_URL: mysql://tm3_e2e:tm3_e2e@127.0.0.1:3306/tm3_e2e
+      - name: Run iPhone WebKit book checks
+        if: needs.verify.outputs.books == 'true'
         run: npm run test:e2e -- --browser=webkit e2e/tests/books.spec.ts
 
-      - name: Run browser smoke tests
+      - name: Run functional browser checks
+        if: needs.verify.outputs.broad == 'true' || needs.verify.outputs.specs != ''
         env:
-          E2E_DATABASE_URL: mysql://tm3_e2e:tm3_e2e@127.0.0.1:3306/tm3_e2e
-        run: npm run test:e2e -- --grep-invert "故事发布、录音、称呼、权限、重试与响应式浏览"
+          BROAD: ${{ needs.verify.outputs.broad }}
+          SPECS: ${{ needs.verify.outputs.specs }}
+        run: |
+          if [[ "$BROAD" == true ]]; then
+            npm run test:e2e -- --grep-invert '@performance|@isolated-story'
+          else
+            read -ra specs <<< "$SPECS"
+            npm run test:e2e -- "${specs[@]}"
+          fi
 
       - name: Run isolated story smoke test
-        env:
-          E2E_DATABASE_URL: mysql://tm3_e2e:tm3_e2e@127.0.0.1:3306/tm3_e2e
+        if: needs.verify.outputs.stories == 'true'
         run: npm run test:e2e -- e2e/tests/stories.spec.ts
+
+      - name: Sample cold entry and scrolling
+        if: needs.verify.outputs.perf == 'true'
+        run: npm run test:e2e -- e2e/tests/perf-baseline.spec.ts
+
+      - name: Save performance measurements
+        if: always() && needs.verify.outputs.perf == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: chat-performance
+          path: output/e2e/perf-baseline-*
+          if-no-files-found: warn
 
       - name: Upload browser failure artifacts
         if: failure()

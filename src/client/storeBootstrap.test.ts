@@ -306,3 +306,46 @@ test("channel load backfills the pinned notice cleared by an early message page"
   assert.deepEqual(store.pinned, pinned);
   assert.equal(store.channels.find((ch) => ch.id === 1)?.pinned?.id, pinned.id);
 });
+
+test("losing the reconnected channel loads the replacement and ignores the late old page", async () => {
+  storage.clear();
+  storage.setItem("team-chat-current-channel", "1");
+  setActivePinia(createPinia());
+  const store = useChatStore();
+  const oldPage = deferred<Response>();
+  const nextPage = deferred<Response>();
+  const nextStarted = deferred<void>();
+  store.messages = [{ id: 10, channelId: 1 }] as typeof store.messages;
+  const pages: number[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/messages") {
+      const id = Number(url.searchParams.get("channelId"));
+      pages.push(id);
+      if (id === 1) return oldPage.promise;
+      nextStarted.resolve();
+      return nextPage.promise;
+    }
+    if (url.pathname === "/api/channels") return jsonResponse({ channels: [{ id: 2, name: "Remaining" }] });
+    if (url.pathname === "/api/channels/2/members") return jsonResponse({ members: [] });
+    throw new Error("Unexpected request " + url.pathname);
+  };
+  try {
+    const firstPageFinished = store.startEarlyMessagePage();
+    const refreshing = store.loadChannels();
+    await nextStarted.promise;
+    assert.equal(store.currentChannelId, 2);
+    assert.equal(store.messages.length, 0);
+    oldPage.resolve(jsonResponse({ messages: [{ id: 11, channelId: 1 }] }));
+    await firstPageFinished;
+    assert.equal(store.messages.length, 0);
+    nextPage.resolve(jsonResponse({ messages: [{ id: 21, channelId: 2 }] }));
+    await refreshing;
+    assert.deepEqual(pages, [1, 2]);
+    assert.equal(store.currentChannelId, 2);
+    assert.deepEqual(store.messages.map(row => row.id), [21]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

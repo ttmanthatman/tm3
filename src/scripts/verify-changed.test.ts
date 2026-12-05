@@ -19,7 +19,7 @@ function summary(files: string[]) {
 test("single client file runs client type checking and tests", () => {
   assert.deepEqual(summary(["src/client/store.ts"]), {
     domains: ["client"],
-    commands: ["npm run lint", "npm run check:client", "npm run test:client"],
+    commands: ["npm run lint", "npm run check:client", "npm run test:client", "npm run build:client"],
     fallbackReasons: []
   });
 });
@@ -27,7 +27,7 @@ test("single client file runs client type checking and tests", () => {
 test("single server file runs server type checking and tests", () => {
   assert.deepEqual(summary(["src/server/linkPreview.ts"]), {
     domains: ["server"],
-    commands: ["npm run lint", "npm run check:server", "npm run test:server"],
+    commands: ["npm run lint", "npm run check:server", "npm run test:server", "npm run build:server"],
     fallbackReasons: []
   });
 });
@@ -41,7 +41,9 @@ test("shared types cover both clients plus shared tests", () => {
       "npm run check:server",
       "npm run test:client",
       "npm run test:server",
-      "npm run test:shared"
+      "npm run test:shared",
+      "npm run build:client",
+      "npm run build:server"
     ],
     fallbackReasons: []
   });
@@ -75,7 +77,9 @@ test("multiple source domains combine commands without duplicates", () => {
       "npm run check:client",
       "npm run check:server",
       "npm run test:client",
-      "npm run test:server"
+      "npm run test:server",
+      "npm run build:client",
+      "npm run build:server"
     ],
     fallbackReasons: []
   });
@@ -225,4 +229,8 @@ test("CLI distinguishes preview, empty scope, success and failure while retainin
     for (const dir of logDirs) rmSync(dir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("browser specs are collected without triggering unrelated source suites", () => {
+  assert.deepEqual(createVerificationPlan(["e2e/tests/chat-weather.spec.ts"]).commands, ["npm run e2e:list"]);
 });

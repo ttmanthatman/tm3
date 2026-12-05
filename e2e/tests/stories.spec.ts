@@ -5,7 +5,7 @@ import { E2E_ADMIN } from "../seed-data.js";
 
 test.use({ permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 
-test("故事发布、录音、称呼、权限、重试与响应式浏览", async ({ page, request }) => {
+test("故事发布、录音、称呼、权限、重试与响应式浏览", { tag: "@isolated-story" }, async ({ page, request }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

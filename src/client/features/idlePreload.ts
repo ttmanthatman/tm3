@@ -48,7 +48,7 @@ function defaultPanelChunkTasks(): IdleTask[] {
   ];
 }
 
-// 与 reader.ts / BookWorkspace.preloadFoliate 同一 specifier，共享 module map；
+// 与 reader.ts / BookWorkspace 打开图书时使用同一 specifier，共享 module map；
 // 解析器独立 chunk，更新时只需重下解析器。
 function defaultBookParserTasks(): IdleTask[] {
   return [
@@ -112,6 +112,7 @@ export function scheduleIdlePreload(options: IdlePreloadOptions): Promise<void> 
     for (const task of [...loadPanelChunks(), ...loadBookParsers()]) {
       if (!options.isActive()) return;
       await waitIdle();
+      if (!options.isActive()) return;
       await task().catch(() => {});
     }
     // 省流/按流量计费网络只预热代码 chunk，不下载图书文件
@@ -119,11 +120,13 @@ export function scheduleIdlePreload(options: IdlePreloadOptions): Promise<void> 
     if (conn?.saveData || conn?.metered) return;
     if (!options.isActive() || !token()) return;
     await waitIdle();
+    if (!options.isActive()) return;
     const books = await fetchBooks().catch(() => null);
     if (!books) return;
     for (const book of pickIdlePreloadBooks(books)) {
       if (!options.isActive()) return;
       await waitIdle();
+      if (!options.isActive()) return;
       // 与音乐流相同拼 token 过 requireMediaAuth；SW 按整本拉取，后续 Range 命中缓存
       const url = `${bookFileUrl(book.id)}?token=${encodeURIComponent(token())}`;
       await primeResource(url).catch(() => {});

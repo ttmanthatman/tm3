@@ -527,7 +527,6 @@ button.pinned-ticker-action {
 
 .rain-canvas {
   z-index: 6;
-  mix-blend-mode: screen;
 }
 
 .drip-layer {

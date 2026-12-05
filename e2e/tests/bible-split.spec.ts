@@ -770,15 +770,18 @@ for (const engine of ["chromium", "webkit"] as const) {
       await page.keyboard.press("Escape");
       await expect(toolbar).toBeHidden();
       const scroll = page.locator(".bible-reader-pane.active .bible-pane-scroll");
+      // WebKit exposes the thumb through its pseudo-element.
+      const thumbColor = () => scroll.evaluate(element =>
+        getComputedStyle(element).scrollbarColor ?? getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor);
       await page.locator(".chat-head").click();
-      await expect.poll(() => scroll.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("rgba(0, 0, 0, 0)");
+      await expect.poll(thumbColor).toContain("rgba(0, 0, 0, 0)");
       await scroll.evaluate(element => { element.scrollTop += 120; });
       await expect(scroll).toHaveAttribute("data-scroll-active", "");
-      await expect.poll(() => scroll.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("168, 148, 119");
+      await expect.poll(thumbColor).toContain("168, 148, 119");
       await expect(scroll).not.toHaveAttribute("data-scroll-active", "");
-      await expect.poll(() => scroll.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("rgba(0, 0, 0, 0)");
+      await expect.poll(thumbColor).toContain("rgba(0, 0, 0, 0)");
       await scroll.hover();
-      await expect.poll(() => scroll.evaluate(element => getComputedStyle(element).scrollbarColor)).toContain("168, 148, 119");
+      await expect.poll(thumbColor).toContain("168, 148, 119");
     } finally { await context.close(); await owned?.close(); }
   });
 }
