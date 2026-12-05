@@ -1,0 +1,96 @@
+/* Seasonal surfaces are scoped to the built-in skin; personal channel colours
+   and custom themes retain their own palette. */
+.app-shell[data-skin="@christmas"] .composer {
+  color: #fff3d6;
+  background: linear-gradient(180deg, #284e43db, #193f34f2);
+  border-top: 1px solid #dbc69a66;
+  box-shadow: 0 -6px 20px #173b3020;
+  backdrop-filter: blur(16px);
+}
+.app-shell[data-skin="@christmas"] .composer-main { gap: 3px; }
+.app-shell[data-skin="@christmas"] .composer-main .composer-edge-btn {
+  width: 36px; min-width: 36px; flex-basis: 36px; height: 40px;
+  border-radius: 10px; color: #fff0d3;
+}
+.app-shell[data-skin="@christmas"] .composer-main .composer-edge-btn:hover,
+.app-shell[data-skin="@christmas"] .composer-main .composer-edge-btn.active { background: #ffedbd1a; }
+.app-shell[data-skin="@christmas"] .composer-main .composer-send-btn { background: var(--accent); }
+.app-shell[data-skin="@christmas"] .composer textarea {
+  background-color: #fff9e9f2;
+  border-color: #e0cda659;
+  box-shadow: inset 0 1px 3px #6251390d;
+}
+.app-shell[data-skin="@christmas"] .composer-prompt-overlay {
+  left: 53px; color: #7d806e;
+}
+.app-shell[data-skin="@christmas"] .message-row.mine .bubble:has(> .message-text):not([data-message-effect]) {
+  background-image: linear-gradient(145deg, #b94750, #a43743 58%, #902e3a);
+  box-shadow: inset 0 1px 0 #ffe0be24, 0 3px 8px #142a2826;
+}
+/* A quiet champagne gradient leaves the sculpted snow silhouettes in focus. */
+.app-shell[data-skin="@christmas"] .message-row:not(.mine) .bubble:has(> .message-text):not([data-message-effect]) {
+  color: #443a2b;
+  background-color: #ddc8a6;
+  background-image: linear-gradient(145deg, #ece0c9, #ddc8a6 58%, #ceb28b);
+  border: 1px solid #cdb996;
+  box-shadow: inset 0 1px 0 #fff7e680, 0 3px 8px #142a2826;
+}
+.app-shell[data-skin="@christmas"] .channel-pane {
+  background: linear-gradient(165deg, #fcf6e8, var(--skin-channels) 65%, #ebe4ce);
+  border-right-color: #c2ad7866;
+}
+.app-shell[data-skin="@christmas"] .channel-pane > .pane-head {
+  color: #fff3d6; background: var(--skin-header);
+  border-bottom: 1px solid #c9ac6a80;
+}
+.app-shell[data-skin="@christmas"] .channel-pane > .pane-head .icon-btn { color: inherit; }
+.app-shell[data-skin="@christmas"] .channel-list { padding: 10px 8px; }
+.app-shell[data-skin="@christmas"] .channel-row-wrap {
+  margin: 3px 0; border: 1px solid transparent; border-radius: 12px;
+}
+.app-shell[data-skin="@christmas"] .channel-row {
+  padding-inline: 10px; border-bottom: 0; border-radius: 11px;
+}
+.app-shell[data-skin="@christmas"] .channel-row-wrap.active {
+  background: #e4e9d9; border-color: #a7b79d;
+  box-shadow: inset 3px 0 #a43743, 0 2px 5px #294b3810;
+}
+.app-shell[data-skin="@christmas"] .channel-row-wrap:not(.has-list-color) > .channel-row.active { background: transparent; }
+.app-shell[data-skin="@christmas"] .channel-row-wrap:not(.active):hover { background: #e7dfca66; }
+.app-shell[data-skin="@christmas"] .channel-row-label b { font-weight: 600; }
+.app-shell[data-skin="@christmas"] .channel-icon:not(.prayer-icon) {
+  background: #dfe7d6; border: 1px solid #bdc6ac;
+  box-shadow: 0 2px 5px #304b3210;
+}
+.app-shell[data-skin="@christmas"] .channel-icon-glyph {
+  background: linear-gradient(145deg, #e5eddd, #c6d6be); color: #35543c;
+}
+.app-shell[data-skin="@christmas"] .channel-row-wrap.active .channel-icon-glyph {
+  color: #fff4db; background: linear-gradient(145deg, #b34b52, #903340);
+}
+.app-shell[data-skin="@christmas"] .channel-subrow {
+  width: calc(100% - 16px); margin: 2px 0 4px 16px;
+  padding-left: 12px; border-left: 1px solid #d3c49d;
+  border-radius: 0 10px 10px 0; color: #58644e;
+}
+.app-shell[data-skin="@christmas"] .channel-subrow.active {
+  background: #e4e9d9; border-left: 3px solid #a43743;
+}
+.app-shell[data-skin="@christmas"] .channel-icon.prayer-icon {
+  color: #9c4547; background: #f2e2d1;
+}
+.app-shell[data-skin="@christmas"] .channel-row-action { color: #56654c; }
+.app-shell[data-skin="@christmas"] .favorites-entry {
+  color: #6f463d; background: #f4e9d4; border-top-color: #d6c69e;
+  box-shadow: none;
+}
+.app-shell[data-skin="@christmas"] .favorites-icon { color: #a43743; background: #eedbd0; }
+.app-shell[data-skin="@christmas"] .profile-row {
+  background: #e9e3cf; border-top-color: #cbb88780;
+}
+.app-shell[data-skin="@christmas"] .channel-pane button:focus-visible {
+  outline: 2px solid #a43743; outline-offset: -3px;
+}
+@media (max-width: 760px) {
+  .chat-pane.winter-wallpaper { --wallpaper-position: center; }
+}

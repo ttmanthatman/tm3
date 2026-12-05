@@ -1,0 +1,88 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
+import { observeDecorationVisibility } from "../../components/decorations/decorationVisibility";
+import { beijingClockTime, createBeijingClock } from "./beijingClock";
+import type { WinterScene } from "./winterScenes";
+import WinterTowerClock from "./WinterTowerClock.vue";
+
+defineProps<{ scene: WinterScene; frameStyle: CSSProperties; lightsEnabled: boolean }>();
+const host = ref<HTMLElement | null>(null);
+const visible = ref(false);
+const time = ref(beijingClockTime(Date.now()));
+const clock = createBeijingClock(value => { time.value = value; });
+let stopVisibility: (() => void) | undefined;
+onMounted(() => {
+  if (host.value) stopVisibility = observeDecorationVisibility(host.value, value => {
+    visible.value = value;
+    clock.setActive(value);
+  });
+});
+onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
+</script>
+
+<template>
+  <div ref="host" class="winter-wallpaper-motion" aria-hidden="true" :data-orientation="scene.orientation" :data-symbol="scene.symbol">
+    <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
+      <template v-if="lightsEnabled">
+        <i v-for="({ x, y, tree }, index) in scene.lights" :key="index" class="winter-tree-light" :data-tree="tree"
+          :style="{ left: `${x}px`, top: `${y}px`, '--light-delay': `${-index * .73}s`, '--light-duration': `${5.6 + (index % 4) * .6}s` }">
+          <i class="winter-light-red"></i><i class="winter-light-green"></i>
+        </i>
+      </template>
+      <svg class="winter-tower-symbol" viewBox="0 0 100 100" :data-symbol="scene.symbol"
+        :style="{ left: `${scene.towerTip.x}px`, top: `${scene.towerTip.y}px`, width: `${scene.towerTip.width}px`, height: `${scene.towerTip.height}px` }">
+        <path v-if="scene.symbol === 'cross'" d="M50 12 V92 M20 40 H80" fill="none" stroke="#d84a43" stroke-width="11" stroke-linecap="round" />
+        <polygon v-else points="50,5 61,37 95,39 68,60 78,93 50,73 22,93 32,60 5,39 39,37" fill="#862632" stroke="#68202a" stroke-width="2" />
+      </svg>
+      <WinterTowerClock v-for="(face, index) in scene.clocks" :key="index" :face="face" :time="time" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.winter-wallpaper-motion {
+  position: absolute; grid-area: 1 / 1 / -1 / -1; inset: 0;
+  overflow: hidden; pointer-events: none; z-index: 0; contain: strict;
+}
+.winter-scene-plane {
+  position: absolute; transform-origin: 0 0;
+}
+.winter-tower-symbol {
+  position: absolute; overflow: visible; transform: translate(-50%, -100%);
+}
+.winter-tower-symbol[data-symbol="cross"] { filter: drop-shadow(0 0 2px #e9414170); }
+.winter-tree-light {
+  position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  animation: winter-tree-glimmer var(--light-duration) ease-in-out var(--light-delay) infinite;
+}
+.winter-tree-light > i {
+  position: absolute; inset: 0; border-radius: inherit;
+  animation: var(--light-duration) ease-in-out var(--light-delay) infinite;
+}
+.winter-tree-light > .winter-light-red {
+  background: radial-gradient(circle, #fff0e7 0 3%, #ff4038 10%, #fa2523d9 18%, #e72a3470 35%, #e5283420 55%, transparent 72%);
+  animation-name: winter-light-red;
+}
+.winter-tree-light > .winter-light-green {
+  background: radial-gradient(circle, #e9ffe4 0 3%, #56ff72 10%, #25e951d9 18%, #17ce5570 35%, #17ce5520 55%, transparent 72%);
+  animation-name: winter-light-green;
+}
+@keyframes winter-tree-glimmer {
+  0%, 100% { opacity: .05; transform: scale(.7); }
+  25%, 38%, 65%, 78% { opacity: 1; transform: scale(1.15); }
+  48%, 90% { opacity: .2; transform: scale(.8); }
+}
+@keyframes winter-light-red {
+  0%, 38%, 100% { opacity: 1; }
+  48%, 90% { opacity: 0; }
+}
+@keyframes winter-light-green {
+  0%, 38%, 100% { opacity: 0; }
+  48%, 90% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winter-tree-light { display: none; }
+  .winter-tree-light, .winter-tree-light > i { animation: none; }
+}
+</style>

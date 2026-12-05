@@ -1,0 +1,29 @@
+Built-in imagegen edit of public/images/winter-park.webp. Original wallpaper retained.
+
+Use case: compositing / lighting-weather.
+Asset: Christmas-in-Zhengzhou chat wallpaper, landscape 3:2.
+Preserve the original winter park composition, snow-covered bench at lower right, curving stone path, large bare tree at left, lamp posts, snowy evergreens, deep forest-green textured sky and hand-painted storybook / gouache look.
+Add Zhengzhou's Erqi Memorial Tower in the distant lower-middle right background above the snowy horizon: connected twin pagoda clock towers, stacked upturned eaves, red star finials, softly warmly lit and modest in scale.
+Add warm amber fairy lights along a few existing branches and the existing lower-right evergreen, small dark red Christmas ribbons and ornaments, a gentle warm halo over the horizon and lamp light reflected on the path.
+Mood: welcoming, cozy, snowy Christmas evening, retaining the teal-green palette and snow.
+Keep quiet negative space across the top and center for chat messages.
+No text, logos, UI, watermark, people or large new foreground objects. Preserve framing and painterly texture.
+
+Revision: clear-sky background for animated snow (built-in imagegen edit).
+Edit target: public/images/winter-zhengzhou.webp.
+Remove ALL airborne white/gray snow flecks, dots and flakes from the entire sky and foreground air. Reconstruct clean deep teal gouache texture.
+Preserve the composition, Erqi tower, clock faces, stars, Christmas tree, ornaments, attached amber bulbs and strings, lanterns, golden glow, bench, path, and ALL settled snow on branches, bench and ground.
+No new objects; same 3:2 landscape framing and colours. Animated snow is rendered separately by the application.
+Final asset: public/images/winter-zhengzhou-clear-sky.webp.
+
+Revision: Erqi Tower architecture and red cross (built-in imagegen edits).
+Reference: user-supplied photograph of Zhengzhou Erqi Memorial Tower.
+Correct the distant landmark to the photo's connected polygonal tower mass, closely stacked pale-walled floors, green upturned eaves, square windows and connected twin clock chambers. Preserve the painterly Christmas park and existing light locations. Omit the reference photo's flag, adjacent flagpole and surrounding buildings. Replace the tower's stars with one small luminous Latin cross on the central mast. A second localized edit changes only the cross light and halo to scarlet/coral red, matching the previous red star lighting; keep the tower and landscape unchanged. No airborne snow dots, text or watermark.
+Final asset remains public/images/winter-zhengzhou-clear-sky.webp. Red/green light cycles on both trees are rendered separately by WinterWallpaperMotion.vue.
+
+Revision: optional red star and dedicated portrait compositions (built-in imagegen edits).
+The existing landscape cross wallpaper is retained unchanged. Generate a landscape sibling by replacing ONLY the small red cross with a red five-pointed star, preserving all clock faces, light locations and scenery.
+For the portrait companion, recompose the same painterly Christmas park at 1024x1536: sycamore along the left margin, seedpods and lights above, connected Erqi Tower below the central message area, snowy bench in the lower right, festive pine to the right, ample clean teal sky. Keep recognizable green eaves and clock chambers, red cross, warm lamps, settled snow; no flags, airborne flakes, people or text. Derive the portrait star sibling with a localized red cross-to-star edit only.
+Assets: winter-zhengzhou-star.webp, winter-zhengzhou-portrait-cross.webp, winter-zhengzhou-portrait-star.webp. Convert to WebP quality 88 without modifying composition. The app selects orientation from the measured chat pane; winterScenes.ts records native clock/light coordinates. Live clock dials cover the painted hands and show China Standard Time.
+
+Final star correction: dim both star variants to deep saturated ruby/scarlet, approximately one quarter of the initial brightness, with no white/pink/yellow hot core and a barely visible red halo. Preserve star silhouette, mast, clock positions and the rest of each landscape.

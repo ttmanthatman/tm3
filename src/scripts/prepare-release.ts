@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateReleaseReview, writeReleaseReviewTemplate } from "./release-review.js";
 import {
   checkReleaseConsistency,
   formatReleaseViolation,
@@ -30,6 +31,7 @@ export interface PrepareReleaseOptions {
   dryRun?: boolean;
   date?: string;
   runCheckRelease?: boolean;
+  reviewFile?: string;
 }
 
 export interface PrepareReleaseResult {
@@ -214,6 +216,7 @@ export function prepareRelease(targetVersion: string, options: PrepareReleaseOpt
 
   const unreleased = readUnreleasedSection(originals["CHANGELOG.md"]);
   if (!unreleased.notes.length) throw new Error("CHANGELOG.md: Unreleased must contain at least one release note");
+  validateReleaseReview(root, targetVersion, options.reviewFile);
 
   const packagePreviews = updatePackagePreviews(
     originals["package.json"],
@@ -274,21 +277,40 @@ export function prepareRelease(targetVersion: string, options: PrepareReleaseOpt
 }
 
 function usage() {
-  return "Usage: npm run release:prepare -- <version> [--dry-run]";
+  return "Usage: npm run release:prepare -- <version> [--review-template <ignored-or-external-file> | --review <file> [--dry-run]]";
 }
 
 function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
-  const positional = args.filter((arg) => arg !== "--dry-run");
-  if (positional.length !== 1 || args.some((arg) => arg.startsWith("--") && arg !== "--dry-run")) {
-    console.error(usage());
-    process.exitCode = 1;
-    return;
-  }
-
   try {
-    const result = prepareRelease(positional[0], { dryRun });
+    const positional: string[] = [];
+    let reviewFile: string | undefined;
+    let templateFile: string | undefined;
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      if (arg === "--dry-run") continue;
+      if (arg === "--review" || arg === "--review-template") {
+        const value = args[++index];
+        if (!value || value.startsWith("--")) throw new Error(usage());
+        if (arg === "--review") {
+          if (reviewFile) throw new Error(usage());
+          reviewFile = value;
+        } else {
+          if (templateFile) throw new Error(usage());
+          templateFile = value;
+        }
+      } else if (arg.startsWith("--")) throw new Error(usage());
+      else positional.push(arg);
+    }
+    if (positional.length !== 1 || (templateFile && (reviewFile || dryRun))) throw new Error(usage());
+    if (!parseSemVer(positional[0])) throw new Error(`target version is not valid SemVer: ${positional[0]}`);
+    if (templateFile) {
+      const review = writeReleaseReviewTemplate(process.cwd(), positional[0], templateFile);
+      console.log(`Review template written: ${review.commits.length} commits since ${review.currentVersion}.`);
+      return;
+    }
+    const result = prepareRelease(positional[0], { dryRun, reviewFile });
     const action = result.dryRun ? "Dry run passed" : "Release preparation completed";
     console.log(
       `${action}: ${result.currentVersion} -> ${result.targetVersion} (${result.date}, ${result.notes.length} notes).`

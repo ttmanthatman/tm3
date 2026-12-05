@@ -95,7 +95,7 @@ watch(pickerOpen, (open, _previous, onCleanup) => {
 </template>
 
 <style scoped>
-.emoji-picker { flex: 0 0 auto; }
+.emoji-picker { flex: 0 0 auto; display: flex; align-items: center; }
 .emoji-picker-panel {
   position: absolute;
   bottom: calc(100% + 8px);

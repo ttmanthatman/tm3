@@ -1,4 +1,4 @@
-import { themeProperties, winterWallpaper } from "../themes/presentation";
+import { themeProperties } from "../themes/presentation";
 import { builtInThemes, defaultPalette, surfaceDefaults } from "@shared/themes";
 import { cleanRainbowOrbit } from "@shared/rainbowOrbit";
 import { computed, ref, type Ref } from "vue";
@@ -157,6 +157,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const composerPromptDisappearEdit = ref(DEFAULT_COMPOSER_PROMPT_DISAPPEAR);
   const composerPromptGapEdit = ref(DEFAULT_COMPOSER_PROMPT_GAP);
   const defaultThemeDraft = ref("wechat");
+  const winterTowerSymbolDraft = ref<"cross" | "star">("cross");
   const customThemesDraft = ref<ThemeDTO[]>([]);
   const customThemeEdit = ref<ThemeDTO>({ id: "", name: "我的主题", font: "system", wallpaper: "shared", palette: editorPalette(defaultPalette) });
   const parallaxLayerInput = ref<HTMLInputElement | null>(null);
@@ -221,9 +222,6 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     "--skin-font": "system-ui, sans-serif",
     ...themeProperties({ ...previewTheme.value, palette: editorPalette(previewTheme.value.palette) })
   }));
-  const previewWallpaperStyle = computed(() => previewTheme.value.wallpaper === "winter"
-    ? { backgroundImage: `url("${winterWallpaper}")`, backgroundSize: "cover", backgroundPosition: "center" }
-    : appearancePreviewChatStyle.value);
   const customThemeDraftIds = computed(() => new Set(customThemesDraft.value.map((theme) => theme.id)));
   const appearanceAdvancedColorFields = computed(() => colorFields.filter((field) => !primaryColorFieldKeys.has(field.key)));
   const appearanceSavePayload = computed(() => ({
@@ -253,6 +251,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     prayerBubbleOtherColor: loginAppearanceEdit.value.prayerBubbleOtherColor,
     flashEffect: options.cleanFlashEffectSettings(flashEffectEdit.value),
     defaultTheme: defaultThemeDraft.value,
+    winterTowerSymbol: winterTowerSymbolDraft.value,
     customThemes: customThemesDraft.value.map((theme) => ({ ...theme, palette: { ...theme.palette } })),
     rainbowOrbit: cleanRainbowOrbit(rainbowOrbitEdit.value),
     composerPrompts: cleanComposerPrompts(composerPromptsText.value.split("\n")),
@@ -288,6 +287,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     prayerBubbleOtherColor: store.appearance.prayerBubbleOtherColor || "#fffaf0",
     flashEffect: options.cleanFlashEffectSettings(store.appearance.flashEffect),
     defaultTheme: store.appearance.defaultTheme || "wechat",
+    winterTowerSymbol: store.appearance.winterTowerSymbol || "cross",
     customThemes: (store.appearance.customThemes || []).map((theme) => ({ ...theme, palette: { ...theme.palette } })),
     rainbowOrbit: cleanRainbowOrbit(store.appearance.rainbowOrbit),
     composerPrompts: cleanComposerPrompts(store.appearance.composerPrompts || []),
@@ -470,13 +470,14 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     const local = preserveDraft ? changedFields(baseline) : {};
     baseline = currentAppearancePayload.value;
     const {
-      flashEffect, defaultTheme, customThemes, rainbowOrbit, composerPrompts,
+      flashEffect, defaultTheme, winterTowerSymbol, customThemes, rainbowOrbit, composerPrompts,
       composerPromptIntervalSeconds, composerPromptAppearSeconds, composerPromptDisappearSeconds, composerPromptGapSeconds,
       ...login
     } = { ...baseline, ...local };
     loginAppearanceEdit.value = { ...login, parallaxKits: cleanParallaxKits(login.parallaxKits) };
     flashEffectEdit.value = { ...flashEffect, colors: [...flashEffect.colors] };
     defaultThemeDraft.value = defaultTheme;
+    winterTowerSymbolDraft.value = winterTowerSymbol;
     customThemesDraft.value = customThemes.map(theme => ({ ...theme, palette: { ...theme.palette } }));
     rainbowOrbitEdit.value = cleanRainbowOrbit(rainbowOrbit);
     if (!preserveDraft || JSON.stringify(cleanComposerPrompts(composerPromptsText.value.split("\n"))) !== JSON.stringify(composerPrompts)) {
@@ -580,6 +581,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     composerPromptDisappearEdit,
     composerPromptGapEdit,
     defaultThemeDraft,
+    winterTowerSymbolDraft,
     customThemesDraft,
     customThemeEdit,
     parallaxLayerInput,
@@ -602,7 +604,6 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     appearancePreviewFlashColor,
     appearancePreviewFlashStyle,
     appearanceThemePreviewStyle,
-    previewWallpaperStyle,
     previewTheme,
     selectedDefaultTheme,
     themeEditorOpen,

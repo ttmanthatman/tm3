@@ -1199,6 +1199,7 @@ export interface AppearanceDTO {
   prayerBubbleMineColor: string;
   prayerBubbleOtherColor: string;
   flashEffect: FlashEffectSettingsDTO;
+  winterTowerSymbol?: "cross" | "star";
   defaultTheme?: string;
   customThemes: ThemeDTO[];
   rainbowOrbit?: RainbowOrbitSettings;

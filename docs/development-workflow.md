@@ -60,6 +60,10 @@ Git 只同步源码和公开说明。`.env*`、`AGENTS.local.md`、`.codex/`、�
 
 ## 验证选择
 
+版本准备先运行 `npm run release:prepare -- <version> --review-template output/release-review.json`，由执行者核对当前版本引入提交之后的全部提交。为每条提交填写与 `Unreleased` 完全一致的说明，或写明具体的不记入说明的原因；核对文件保存在忽略目录或仓库外。
+
+提交和说明确定后，将同一份核对文件依次传给 `npm run release:prepare -- <version> --dry-run --review output/release-review.json` 和 `npm run release:prepare -- <version> --review output/release-review.json`。提交、目标版本或说明变化后必须重新生成并核对；实际准备还要求干净工作树。脚本统一修改版本文件，不创建提交、标签、推送或部署。
+
 | 改动类型 | 本地完成要求 |
 | --- | --- |
 | 纯文档、开发说明 | `check:public-tree`、检查修改的链接和 `git diff --check`；README 等受管理文件还需 `check:release` |

@@ -106,7 +106,7 @@
   }
 
   .composer {
-    padding: 4px 2px var(--composer-bottom-gap);
+    padding-inline: 2px;
   }
 
   .modal-shell {

@@ -57,6 +57,7 @@ const previewPlaying = defineModel<boolean>("previewPlaying", { required: true }
 const previewAudioEl = defineModel<HTMLAudioElement | null>("previewAudioEl", { required: true });
 
 const props = defineProps<{
+  inputRadius: number;
   channelId: number;
   onBottleReading: (active: boolean) => void;
   openSocial: (mode: "poll" | "bottle") => void;
@@ -192,8 +193,8 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
     <div class="composer-input-shell">
       <div class="composer-main" :class="{ raised: composerPanel }">
         <button v-if="!studyRoom" class="icon-btn composer-edge-btn" :class="{ active: composerPanel === 'voice' }" data-voice-toggle @click="toggleVoicePanel" :disabled="recordingBusy || voiceSending" aria-label="语音消息"><Mic :size="22" /></button>
-        <div class="composer-glow-shell">
-          <MessageBoxDecoration kind="rainbow-orbit" :active="composerFocused" :settings="appearanceStore.appearance.rainbowOrbit" />
+        <div class="composer-glow-shell" :style="{ '--composer-input-radius': `${inputRadius}px` }">
+          <MessageBoxDecoration kind="rainbow-orbit" :radius="inputRadius" :active="composerFocused" :settings="appearanceStore.appearance.rainbowOrbit" />
           <textarea
             ref="composerInput"
             v-model="input"

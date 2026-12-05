@@ -4,13 +4,21 @@ import { Globe2, Monitor, Smartphone, Music2 } from "lucide-vue-next";
 import type { AdminTools } from "./useAdminTools";
 import ParallaxBackground from "../../components/ParallaxBackground.vue";
 import BubbleSnowCap from "../themes/BubbleSnowCap.vue";
+import { useWinterScene } from "../themes/useWinterScene";
+import WinterWallpaperMotion from "../themes/WinterWallpaperMotion.vue";
 import ThemeSnowfall from "../themes/ThemeSnowfall.vue";
 import { cleanMusicPanelFontSize } from "@shared/musicPlayback";
 
 const props = defineProps<{ tools: AdminTools }>();
 const { appearanceSection: section, appearanceDraftIcon, appearanceDraftLoginIcon, loginAppearanceEdit: draft,
-  appearancePreviewLoginStyle, composerPromptsText, previewTheme, appearanceThemePreviewStyle, previewWallpaperStyle,
+  appearancePreviewLoginStyle, composerPromptsText, previewTheme, appearanceThemePreviewStyle, appearancePreviewChatStyle, winterTowerSymbolDraft,
   appearancePreviewFlashStyle, draftParallaxKit } = props.tools;
+const historyPane = ref<HTMLElement | null>(null);
+const winterActive = computed(() => previewTheme.value.wallpaper === "winter");
+const { scene, frameStyle } = useWinterScene(historyPane, winterActive, winterTowerSymbolDraft);
+const previewWallpaperStyle = computed(() => winterActive.value
+  ? { backgroundImage: `url("${scene.value.url}")`, backgroundSize: "cover", backgroundPosition: "center" }
+  : appearancePreviewChatStyle.value);
 const mobile = ref(false);
 const offset = ref(74);
 const brand = computed(() => draft.value.appTitle.trim() || "Team Chat");
@@ -43,7 +51,8 @@ const prompt = computed(() => composerPromptsText.value.split("\n").map(line => 
         </div>
         <div v-else class="mock-chat" :class="{ 'snow-caps': previewTheme.snowCaps }" :style="appearanceThemePreviewStyle">
           <b class="mock-title"><Globe2 :size="15" />主聊天室</b>
-          <div class="mock-history" :style="previewWallpaperStyle">
+          <div ref="historyPane" class="mock-history" :style="previewWallpaperStyle">
+            <WinterWallpaperMotion v-if="winterActive" :scene="scene" :frame-style="frameStyle" :lights-enabled="!!previewTheme.snowfall" />
             <ParallaxBackground v-if="section === 'parallax'" :kit="draftParallaxKit" :offset="offset * draft.parallaxSpeed" preview />
             <ThemeSnowfall v-if="section === 'themes' && previewTheme.snowfall" />
             <template v-if="section === 'chat'">

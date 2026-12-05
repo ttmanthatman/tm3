@@ -5,6 +5,7 @@ import type { ThemeDTO } from "@shared/types";
 import { parallaxAssetUrl } from "../../parallax";
 import ParallaxBackground from "../../components/ParallaxBackground.vue";
 import RainbowOrbitControls from "../../components/decorations/RainbowOrbitControls.vue";
+import WinterWallpaperControls from "../themes/WinterWallpaperControls.vue";
 import AppearancePreview from "./AppearancePreview.vue";
 import HandwritingFontSettings from "./HandwritingFontSettings.vue";
 import { loginBackgroundFitOptions, loginPositionOptions, primaryColorFields } from "./useAppearanceSettings";
@@ -16,7 +17,7 @@ const {
   appearanceSection, appearancePreviewOpen, appearanceThemeAdvancedOpen, loginAppearanceEdit,
   flashEffectEdit, rainbowOrbitEdit, composerPromptsText, composerPromptIntervalEdit,
   composerPromptAppearEdit, composerPromptDisappearEdit, composerPromptGapEdit, customThemeEdit,
-  defaultThemeDraft, parallaxLayerInput, parallaxLayerUploadBusy, appearanceDraftIcon, appearanceDraftLoginIcon,
+  defaultThemeDraft, winterTowerSymbolDraft, parallaxLayerInput, parallaxLayerUploadBusy, appearanceDraftIcon, appearanceDraftLoginIcon,
   appearancePreviewLoginStyle, parallaxKitOptions, draftParallaxKit, parallaxSpeedLabel, appearanceThemeOptions,
   customThemeDraftIds, appearanceAdvancedColorFields, openAppearanceImagePicker, createParallaxKit,
   deleteParallaxKit, restoreBuiltInParallaxKit, moveParallaxLayer, removeParallaxLayer, pickParallaxLayer,
@@ -98,6 +99,11 @@ const {
 
         <button class="mini-btn secondary" @click="$emit('wallpaper')">设置聊天室壁纸</button>
         <p class="settings-note">壁纸在独立页面保存，可为自己或全站设置。</p>
+
+        <WinterWallpaperControls
+          v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX"
+          v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed"
+        />
 
         <label>圣经滑动切换</label>
         <label class="check-row"><input v-model="loginAppearanceEdit.bibleSwipeEnabled" type="checkbox" role="switch" /> 左右滑动切换聊天室与圣经</label>
@@ -233,6 +239,17 @@ const {
           </select>
         </label>
         <small>保存后，跟随全站主题的成员会同步切换。</small>
+        <label>冬夜公园 · 塔顶灯饰
+          <select v-model="winterTowerSymbolDraft">
+            <option value="cross">红灯十字架</option>
+            <option value="star">红灯五角星</option>
+          </select>
+        </label>
+        <small>两版均自动适配横竖屏；二七塔的双钟显示北京时间。</small>
+        <WinterWallpaperControls
+          v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX"
+          v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed"
+        />
         <template v-if="themeEditorOpen">
           <div class="theme-editor-head">
             <input v-model="customThemeEdit.name" maxlength="24" placeholder="主题名称" aria-label="主题名称" />

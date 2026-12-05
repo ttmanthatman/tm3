@@ -1,0 +1,6 @@
+Painterly snow drifts for message bubble tops
+
+Created with the built-in imagegen tool. Six independent transparent raster illustrations.
+Prompt: Six separated horizontal snow accumulations, one per row. Refined painterly storybook snow, luminous ivory-white upper surfaces and subtle cool blue-gray undersides. Uneven asymmetrical low mounds, occasional gaps and detached islands. Natural rounded curved tips on both ends, no straight vertical cuts, no fading ends. No repeating scallops, rectangular strips, dripping icing, icicles, text, objects, backdrop or external cast shadows. Generous transparent space around each variation.
+
+Postprocessing: crop each isolated row with transparent padding and convert to WebP, preserving alpha. No gradient mask or repeated texture. The component assigns illustration, coverage, position, height and mirroring deterministically from message ID. Coverage varies from 48 to 94 percent, capped at 460px; short and long bubbles retain rounded snow ends.

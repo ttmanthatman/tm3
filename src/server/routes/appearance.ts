@@ -159,6 +159,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
             "flashEffect",
             "customThemes",
             "defaultTheme",
+            "winterTowerSymbol",
             "rainbowOrbit",
             "composerPrompts",
             "composerPromptIntervalSeconds",
@@ -209,6 +210,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
       flashEffect: cleanFlashEffect(parseJsonField(settings.get("flashEffect"), DEFAULT_FLASH_EFFECT)),
       handwritingSettings: normalizeHandwritingGlobalSettings(parseJsonField(settings.get("handwritingSettings"), null)),
       customThemes,
+      winterTowerSymbol: settings.get("winterTowerSymbol") === "star" ? "star" : "cross",
       defaultTheme: THEMES.has(defaultTheme) || customThemes.some(theme => theme.id === defaultTheme) ? defaultTheme : "wechat",
       rainbowOrbit: cleanRainbowOrbit(parseJsonField(settings.get("rainbowOrbit"), null)),
       composerPrompts: settings.has("composerPrompts")
@@ -418,6 +420,7 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
         prayerBubbleMineColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         prayerBubbleOtherColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         flashEffect: z.unknown().optional(),
+        winterTowerSymbol: z.enum(["cross", "star"]).optional(),
         defaultTheme: z.string().min(1).max(32).optional(),
         customThemes: z.array(z.unknown()).max(24).optional(),
         rainbowOrbit: z.object({
@@ -471,6 +474,7 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
     if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleMineColor")) await setSetting("prayerBubbleMineColor", cleanHexColor(body.prayerBubbleMineColor, "#f0fbf1"));
     if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleOtherColor")) await setSetting("prayerBubbleOtherColor", cleanHexColor(body.prayerBubbleOtherColor, "#fffaf0"));
     if (Object.prototype.hasOwnProperty.call(body, "flashEffect")) await setSetting("flashEffect", JSON.stringify(cleanFlashEffect(body.flashEffect)));
+    if (body.winterTowerSymbol !== undefined) await setSetting("winterTowerSymbol", body.winterTowerSymbol);
     await saveThemes(custom, body.defaultTheme);
     if (body.rainbowOrbit) await setSetting("rainbowOrbit", JSON.stringify(cleanRainbowOrbit(body.rainbowOrbit)));
     if (Object.prototype.hasOwnProperty.call(body, "composerPrompts")) await setSetting("composerPrompts", JSON.stringify(cleanComposerPrompts(body.composerPrompts)));

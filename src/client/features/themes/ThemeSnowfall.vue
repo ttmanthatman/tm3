@@ -33,15 +33,15 @@ onBeforeUnmount(() => stopObserving?.());
   animation: park-snow var(--duration) linear infinite;
   will-change: transform;
 }
-.snow-near { --tile-width: 371px; --tile-height: 247px; --duration: 4.8s; --sway: 12px; opacity: .83; }
-.snow-far { --tile-width: 257px; --tile-height: 183px; --duration: 7.8s; --sway: -9px; opacity: .46; animation-delay: -3.6s; }
+.snow-near { --tile-width: 295px; --tile-height: 196px; --duration: 7.5s; --sway: 16px; opacity: .75; }
+.snow-far { --tile-width: 223px; --tile-height: 149px; --duration: 12s; --sway: -12px; opacity: .42; animation-delay: -7s; }
 @keyframes park-snow {
   from { transform: translate3d(0, 0, 0); }
   48% { transform: translate3d(var(--sway), calc(var(--tile-height) * .48), 0); }
   to { transform: translate3d(0, var(--tile-height), 0); }
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .snow-far { display: none; animation: none; will-change: auto; }
+  .snow-far { will-change: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-pane > .skin-snowfall { display: none; }

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { checkReleaseConsistency, parseReleaseMetadata } from "./check-release-consistency.js";
 import { prepareRelease } from "./prepare-release.js";
+import { createReleaseReview, validateReleaseReview, writeReleaseReviewTemplate } from "./release-review.js";
 
 const CURRENT_VERSION = "1.5.6";
 const CURRENT_DATE = "2026-07-17";
@@ -131,6 +133,20 @@ function snapshot(root: string) {
   );
 }
 
+function approvedReview(root: string) {
+  const review = createReleaseReview(root, "1.5.7");
+  for (const commit of review.commits) commit.notes = [review.unreleasedNotes[0]];
+  const file = path.join(root, ".git", "release-review.json");
+  fs.writeFileSync(file, JSON.stringify(review));
+  return file;
+}
+
+function commitFile(root: string, file: string, contents: string) {
+  write(root, file, contents);
+  execFileSync("git", ["add", "--", file], { cwd: root });
+  execFileSync("git", ["commit", "-qm", file], { cwd: root });
+}
+
 test("release preparation rejects an invalid target version", (t) => {
   const root = makeFixture(t);
   assert.throws(
@@ -158,7 +174,7 @@ test("release preparation rejects an empty Unreleased section", (t) => {
 test("release preparation dry-run does not write files", (t) => {
   const root = makeFixture(t);
   const before = snapshot(root);
-  const result = prepareRelease("1.5.7", { root, dryRun: true, date: "2026-07-18" });
+  const result = prepareRelease("1.5.7", { root, dryRun: true, date: "2026-07-18", reviewFile: approvedReview(root) });
   assert.equal(result.dryRun, true);
   assert.deepEqual(snapshot(root), before);
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }), "");
@@ -171,7 +187,8 @@ test("release preparation updates all release files without committing or taggin
   prepareRelease("1.5.7", {
     root,
     date: "2026-07-18",
-    runCheckRelease: false
+    runCheckRelease: false,
+    reviewFile: approvedReview(root)
   });
 
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
@@ -193,6 +210,68 @@ test("release preparation updates all release files without committing or taggin
   assert.deepEqual(checkReleaseConsistency(root), []);
   assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), commitBefore);
   assert.equal(execFileSync("git", ["tag", "--list"], { cwd: root, encoding: "utf8" }), "");
+});
+
+test("release preparation requires a review even for a dry run", (t) => {
+  const root = makeFixture(t);
+  assert.throws(() => prepareRelease("1.5.7", { root, dryRun: true }), /release review is required/);
+});
+
+test("release review covers all commits and accepts exact notes or a specific omission", (t) => {
+  const root = makeFixture(t);
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  commitFile(root, "feature.txt", "visible feature");
+  commitFile(root, "checks.txt", "test evidence");
+  const review = createReleaseReview(root, "1.5.7");
+  assert.equal(review.baseCommit, base);
+  assert.equal(review.commits.length, 2);
+  const file = path.join(root, ".git", "release-review.json");
+  const save = () => fs.writeFileSync(file, JSON.stringify(review));
+  save();
+  assert.throws(() => validateReleaseReview(root, "1.5.7", file), /specific omission reason/);
+  review.commits[0].notes = [review.unreleasedNotes[0]];
+  review.commits[1].omissionReason = "Only regression checks; no additional user-visible behavior.";
+  save();
+  assert.equal(validateReleaseReview(root, "1.5.7", file).commits.length, 2);
+  review.commits[0].notes = ["An invented note"];
+  save();
+  assert.throws(() => validateReleaseReview(root, "1.5.7", file), /exact Unreleased note/);
+  review.commits[0].notes = [review.unreleasedNotes[0]];
+  const omitted = review.commits.pop()!;
+  save();
+  assert.throws(() => validateReleaseReview(root, "1.5.7", file), /every commit exactly once/);
+  review.commits.push(omitted);
+  save();
+  commitFile(root, "later.txt", "later feature");
+  assert.throws(() => validateReleaseReview(root, "1.5.7", file), /stale \(headCommit\)/);
+});
+
+test("release review invalidates changed notes and targets before writing version files", (t) => {
+  const root = makeFixture(t);
+  const file = approvedReview(root);
+  assert.throws(() => validateReleaseReview(root, "1.5.8", file), /stale \(targetVersion\)/);
+  write(root, "CHANGELOG.md", changelogSource("- Changed feature note."));
+  const before = snapshot(root);
+  assert.throws(() => prepareRelease("1.5.7", { root, dryRun: true, reviewFile: file }), /stale \(unreleasedNotes\)/);
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("release review templates stay outside the public tree and CLI consumes them", (t) => {
+  const root = makeFixture(t);
+  assert.throws(() => writeReleaseReviewTemplate(root, "1.5.7", "review.json"), /ignored directory or outside/);
+  write(root, ".gitignore", "output/\n");
+  const file = path.join(root, "output", "review.json");
+  const script = new URL("./prepare-release.ts", import.meta.url);
+  const invoke = (args: string[]) => spawnSync(process.execPath,
+    ["--import", import.meta.resolve("tsx"), fileURLToPath(script), "1.5.7", ...args], { cwd: root, encoding: "utf8" });
+  const template = invoke(["--review-template", file]);
+  assert.equal(template.status, 0, template.stderr);
+  const before = snapshot(root);
+  const preview = invoke(["--dry-run", "--review", file]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Dry run passed/);
+  assert.equal(invoke(["--review"]).status, 1);
+  assert.deepEqual(snapshot(root), before);
 });
 
 test("consistency check reports every inconsistent file group", (t) => {
