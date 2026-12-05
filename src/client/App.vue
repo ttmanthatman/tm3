@@ -738,7 +738,6 @@ const adminTools = useAdminTools({
   replaceChannelSnapshot,
   authMode,
   activeTheme: () => activeThemeConfig.value,
-  flashEffect: () => flashEffect.value,
   flashEffectStep,
   wallpaperUrl,
   wallpaperFitStyle,
@@ -2295,7 +2294,7 @@ const appearanceStyle = computed(() => ({
 watch(
   () => store.appearance,
   () => {
-    syncLoginAppearanceEdit();
+    syncLoginAppearanceEdit(showAdmin.value && adminAppearancePages.has(adminPage.value));
     applyAppChrome();
   },
   { deep: true, immediate: true }
@@ -2672,8 +2671,8 @@ watch(
   { immediate: true }
 );
 watch(
-  () => [showAdmin.value, adminPage.value, appearanceSection.value, appearancePreviewOpen.value] as const,
-  () => syncFlashEffectTimer()
+  flashPreviewVisible,
+  () => syncFlashEffectTimer(true)
 );
 const notificationSupported = computed(() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
 const notificationPermissionLabel = computed(() => {
@@ -4910,7 +4909,8 @@ function stopFlashEffectTimer(resetStep = false) {
 }
 
 function flashPreviewVisible() {
-  return showAdmin.value && adminAppearancePages.has(adminPage.value) && appearanceSection.value === "flash";
+  return showAdmin.value && adminAppearancePages.has(adminPage.value) && appearanceSection.value === "flash"
+    && (viewportWidth.value > 760 || appearancePreviewOpen.value);
 }
 
 function syncFlashEffectTimer(forceRestart = false) {

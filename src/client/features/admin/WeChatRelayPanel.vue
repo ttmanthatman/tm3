@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
 .relay-status-pill { margin-left: auto; padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--muted); background: var(--bg); }
 .online .relay-status-pill { color: var(--accent-dark); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .relay-warning, .relay-message, .relay-last-action { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #f59e0b 12%, var(--panel)); display: flex; gap: 8px; align-items: center; }
-.relay-section-card { display: grid; gap: 13px; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 92%, var(--bg)); }
+.relay-section-card { display: grid; gap: 13px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .relay-section-heading { display: flex; align-items: center; gap: 12px; }
 .relay-section-heading > span:last-child { display: grid; gap: 3px; min-width: 0; }
 .relay-section-heading small, .relay-help, .relay-template-grid small { color: var(--muted); }

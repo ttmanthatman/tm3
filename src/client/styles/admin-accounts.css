@@ -25,10 +25,6 @@
   gap: 9px;
 }
 
-.admin-accounts-title strong {
-  font-size: 17px;
-}
-
 .admin-accounts-title span {
   color: var(--muted);
   font-size: 12px;
@@ -277,17 +273,15 @@
 
 .admin-account-section {
   min-width: 0;
-  padding: 14px;
+  padding: 14px 0;
   display: grid;
   gap: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
+  border-top: 1px solid var(--line);
 }
 
 .admin-account-section.danger {
   border-color: #f2c3bf;
-  background: #fffafa;
+
 }
 
 .admin-account-section-heading {
@@ -569,7 +563,7 @@
   }
 
   .admin-account-section {
-    padding: 12px;
+    padding: 12px 0;
   }
 
   .admin-account-action-bar {

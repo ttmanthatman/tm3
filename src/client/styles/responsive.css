@@ -3,15 +3,6 @@
     grid-template-columns: 248px minmax(0, 1fr);
   }
 
-  .appearance-admin-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .appearance-preview-panel {
-    grid-column: 1 / -1;
-    position: static;
-  }
-
   .app-shell.channels-collapsed,
   .app-shell.channels-collapsed.members-collapsed {
     grid-template-columns: 0 minmax(0, 1fr);
@@ -274,10 +265,7 @@
   .data-toolbar,
   .data-toolbar-compact,
   .admin-inline-card,
-  .appearance-preview-grid,
-  .theme-editor-head,
-  .color-row,
-  .theme-admin-row {
+  .theme-editor-head {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -319,9 +307,7 @@
     padding: 0;
   }
 
-  .admin-hub,
-  .admin-page-section,
-  .appearance-admin-layout {
+  .admin-page-section {
     padding: 16px 12px;
   }
 
@@ -336,80 +322,6 @@
   .direct-history-row > .mini-btn {
     grid-column: 2;
     width: max-content;
-  }
-
-  .appearance-admin-layout {
-    grid-template-columns: minmax(0, 1fr);
-    padding-bottom: 76px;
-  }
-
-  .appearance-save-bar,
-  .appearance-preview-panel header,
-  .appearance-image-control {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .appearance-save-bar {
-    order: 3;
-    position: sticky;
-    bottom: -12px;
-    z-index: 5;
-    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.08);
-  }
-
-  .appearance-editor-panel {
-    order: 1;
-  }
-
-  .appearance-preview-panel {
-    display: none;
-  }
-
-  .appearance-preview-panel.open {
-    position: fixed;
-    inset: 0;
-    z-index: 46;
-    padding: calc(var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px);
-    display: grid;
-    align-content: start;
-    overflow: auto;
-    background: rgba(255, 255, 255, 0.96);
-  }
-
-  .appearance-save-bar,
-  .appearance-preview-panel header {
-    display: grid;
-    align-items: stretch;
-  }
-
-  .appearance-preview-panel header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-  }
-
-  .appearance-preview-panel header > div {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .appearance-preview-panel header > .appearance-preview-close {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .appearance-preview-panel header > span {
-    grid-column: 1 / -1;
-    width: max-content;
-  }
-
-  .appearance-save-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .appearance-mobile-preview-btn,
-  .appearance-preview-close {
-    display: grid;
   }
 
   .appearance-image-control {
@@ -429,12 +341,7 @@
   }
 
   .appearance-image-control .mini-btn,
-  .appearance-image-control select,
-  .appearance-save-bar .primary-btn {
-    width: 100%;
-  }
-
-  .appearance-device.mobile {
+  .appearance-image-control select {
     width: 100%;
   }
 

@@ -118,7 +118,7 @@ test("a custom skin saves its surfaces and effects together with the global sele
     await page.getByLabel("聊天室飘雪").uncheck();
     await page.getByRole("button", { name: "更多颜色" }).click();
     await page.getByLabel(/书架底色/).fill("#e1d8cb");
-    await page.getByRole("button", { name: "加入 / 更新主题草稿" }).click();
+    await page.getByRole("button", { name: "完成编辑" }).click();
     await page.getByLabel("全站默认主题").selectOption("park-dusk");
     const saved = page.waitForResponse(response => response.url().endsWith("/api/admin/appearance") && response.request().method() === "POST");
     await page.getByRole("button", { name: "保存外观" }).click();
@@ -138,5 +138,72 @@ test("a custom skin saves its surfaces and effects together with the global sele
     await page.request.post("/api/admin/appearance", {
       headers, data: { defaultTheme: previous.defaultTheme, customThemes: previous.customThemes }
     });
+  }
+});
+
+test("appearance drafts preview across sections and survive a failed save and an unrelated broadcast", async ({ page }) => {
+  const headers = await login(page, E2E_ADMIN);
+  const previous = await (await page.request.get("/api/settings/appearance")).json();
+  const title = "周六读书会";
+  const loginTitle = "欢迎回来";
+  const admin = page.getByRole("dialog", { name: "管理面板" });
+  const preview = admin.getByRole("complementary", { name: "实时预览" });
+  const save = admin.getByRole("button", { name: "保存外观" });
+  try {
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
+    await page.getByRole("menuitem", { name: "系统设置" }).click();
+    await admin.locator(".admin-modal").screenshot({ path: "output/e2e/admin-directory.png" });
+    await admin.getByRole("button", { name: /外观与体验/ }).click();
+    await expect(save).toBeDisabled();
+    await admin.getByLabel("浏览器标签页标题").fill(title);
+    await expect(preview.locator(".preview-browser-bar")).toHaveText(title);
+    await admin.getByRole("button", { name: "登录页", exact: true }).click();
+    await admin.getByLabel("登录页标题").fill(loginTitle);
+    await expect(preview.locator(".appearance-login-card b")).toHaveText(loginTitle);
+
+    const posted = await page.request.post("/api/admin/appearance", { headers, data: { musicPanelFontSize: 27 } });
+    expect(posted.ok()).toBeTruthy();
+    await admin.getByRole("button", { name: "聊天室外观" }).click();
+    await expect(preview.locator(".music-sample")).toHaveCSS("font-size", "27px");
+    await admin.getByRole("button", { name: "品牌与标签页" }).click();
+    await expect(admin.getByLabel("浏览器标签页标题")).toHaveValue(title);
+
+    await admin.getByRole("button", { name: "主题皮肤" }).click();
+    await admin.getByLabel("全站默认主题").selectOption(CHRISTMAS_THEME);
+    await expect(preview.locator(".mock-history")).toHaveCSS("background-image", /winter-park.webp/);
+    await expect(preview.locator(".bubble-snow-cap")).toHaveCount(2);
+    await admin.locator(".admin-modal").screenshot({ path: "output/e2e/admin-themes.png" });
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await admin.getByRole("button", { name: "查看预览" }).click();
+      await expect(preview).toBeInViewport();
+      await preview.getByRole("button", { name: "手机预览" }).click();
+      await expect(preview.locator(".preview-window")).toHaveClass(/phone/);
+      expect(await admin.locator(".admin-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+      await admin.locator(".admin-modal").screenshot({ path: `output/e2e/admin-preview-${width}.png` });
+      await admin.getByRole("button", { name: "返回编辑" }).click();
+      await expect(admin.getByLabel("全站默认主题")).toHaveValue(CHRISTMAS_THEME);
+    }
+    page.once("dialog", dialog => dialog.dismiss());
+    await admin.getByRole("button", { name: "返回上一级" }).click();
+    await expect(admin.getByRole("navigation", { name: "外观设置分区" })).toBeVisible();
+
+    await page.route("**/api/admin/appearance", route => route.fulfill({
+      status: 503, json: { message: "暂时无法保存" }
+    }), { times: 1 });
+    await save.click();
+    await expect(admin.getByRole("status")).toContainText("暂时无法保存");
+    const saving = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/api/admin/appearance"));
+    await save.click();
+    expect((await saving).postDataJSON()).toEqual({ appTitle: title, loginTitle, defaultTheme: CHRISTMAS_THEME });
+    await expect(save).toBeDisabled();
+    const current = await (await page.request.get("/api/settings/appearance")).json();
+    expect(current).toMatchObject({ appTitle: title, loginTitle, defaultTheme: CHRISTMAS_THEME, musicPanelFontSize: 27 });
+  } finally {
+    await page.request.post("/api/admin/appearance", { headers, data: {
+      appTitle: previous.appTitle, loginTitle: previous.loginTitle, defaultTheme: previous.defaultTheme,
+      musicPanelFontSize: previous.musicPanelFontSize
+    } });
   }
 });

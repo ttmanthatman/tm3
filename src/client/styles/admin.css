@@ -34,7 +34,7 @@
 
 .admin-modal > .admin-body {
   padding: 0;
-  background: #f5f6f7;
+  background: #fff;
 }
 
 .admin-page-head {
@@ -54,100 +54,22 @@
   gap: 2px;
 }
 
-.admin-page-heading strong,
-.admin-page-heading small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-page-heading strong {
-  font-size: 17px;
-}
-
-.admin-page-heading small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.admin-hub,
-.admin-page-section,
-.appearance-admin-layout {
+.admin-page-section {
   width: min(780px, 100%);
   margin: 0 auto;
   padding: 24px;
 }
 
-.admin-hub {
-  display: grid;
-  gap: 22px;
-}
-
-.admin-hub.compact {
-  padding-top: 30px;
-}
-
-.admin-hub-intro {
-  display: grid;
-  gap: 5px;
-}
-
-.admin-hub-intro strong {
-  font-size: 21px;
-}
-
-.admin-hub-intro small,
-.admin-hub-group > label,
 .admin-section-heading small {
   color: var(--muted);
 }
 
-.admin-hub-group {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-}
-
-.admin-hub-group > label {
-  display: block;
-  padding: 11px 14px 7px;
-  background: #f8f9fa;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.admin-entry-row {
-  width: 100%;
-  min-height: 66px;
-  padding: 10px 14px;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 11px;
-  color: var(--text);
-  text-align: left;
-  background: #fff;
-}
-
-.admin-entry-row + .admin-entry-row {
-  border-top: 1px solid var(--line);
-}
-
-.admin-entry-row:hover,
-.admin-entry-row:focus-visible {
-  background: #f7f8f8;
-}
-
-.admin-entry-row > span:nth-child(2),
 .admin-object-main {
   min-width: 0;
   display: grid;
   gap: 3px;
 }
 
-.admin-entry-row b,
-.admin-entry-row small,
 .admin-object-main b,
 .admin-object-main small {
   overflow: hidden;
@@ -155,13 +77,11 @@
   white-space: nowrap;
 }
 
-.admin-entry-row small,
 .admin-object-main small {
   color: var(--muted);
   font-size: 12px;
 }
 
-.admin-entry-row > svg,
 .admin-object-row > svg {
   color: #a4a9ae;
 }
@@ -224,8 +144,7 @@
 
 .admin-object-list {
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border-block: 1px solid var(--line);
   background: #fff;
 }
 

@@ -206,10 +206,6 @@
 .skin-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 12px; }
 .skin-options label:has([type="checkbox"]) { display: flex; align-items: center; gap: 6px; }
 .skin-options input[type="checkbox"] { width: auto; }
-.theme-preview { font-family: var(--skin-font, inherit); }
-.theme-preview .appearance-chat-main { background: var(--skin-preview-image) center / cover, var(--chat-bg); }
-.theme-preview .appearance-chat-top { color: var(--skin-header-text, var(--text)); background: var(--skin-header, var(--panel)); }
-.skin-preview-composer { padding: 7px 10px; font-size: 12px; color: var(--text); background: var(--skin-composer, var(--panel)); border-radius: 5px; }
 .snow-caps .preview-message { position: relative; }
 .theme-tile.winter-tile {
   grid-column: 1 / -1;

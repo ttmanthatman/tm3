@@ -292,7 +292,7 @@ onMounted(load);
 
 <style scoped>
 .admin-bible-audio { display: flex; flex-direction: column; gap: 12px; }
-.admin-bible-audio-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid rgba(0, 0, 0, .08); border-radius: 12px; background: #fff; }
+.admin-bible-audio-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); background: #fff; }
 .admin-bible-audio-card > header { display: flex; align-items: center; gap: 8px; }
 .admin-bible-audio-card > header strong { flex: 1; min-width: 0; font-size: 14px; }
 .admin-bible-audio-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }

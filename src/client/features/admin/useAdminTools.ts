@@ -6,7 +6,6 @@ import type {
   AdminLoginLogDTO,
   ChannelDTO,
   DeviceSessionDTO,
-  FlashEffectSettingsDTO,
   ThemeDTO
 } from "@shared/types";
 import type { ActivityLogCategory } from "@shared/activityLog";
@@ -30,7 +29,6 @@ import {
 } from "./adminFormat";
 import {
   useAppearanceSettings,
-  type AppearanceSection,
   type AppearanceStyleHelpers
 } from "./useAppearanceSettings";
 
@@ -61,31 +59,35 @@ export type AdminPage =
   | "demo"
   | "release";
 
-export const adminAppearancePages = new Set<AdminPage>(["appearanceBrand", "appearanceLogin", "appearanceChat", "appearanceParallax", "appearanceThemes", "appearanceFlash"]);
+export const appearancePageSections = {
+  appearanceBrand: "brand", appearanceLogin: "login", appearanceChat: "chat",
+  appearanceParallax: "parallax", appearanceThemes: "themes", appearanceFlash: "flash"
+} as const;
+export const adminAppearancePages = new Set<AdminPage>(Object.keys(appearancePageSections) as Array<keyof typeof appearancePageSections>);
 
 export const adminDirectPageSize = 30;
 
 export const adminPageMeta: Record<AdminPage, { title: string; description: string }> = {
-  home: { title: "管理中心", description: "按功能进入独立管理页面" },
+  home: { title: "管理中心", description: "聊天室管理" },
   pin: { title: "置顶公告", description: "管理当前频道顶部公告" },
   users: { title: "用户与权限", description: "新增用户、修改资料与管理权限" },
-  channels: { title: "频道与私聊历史", description: "正式频道和历史会话分别管理" },
-  reception: { title: "会客厅", description: "查看创建者、期限和用量，不读取聊天内容" },
+  channels: { title: "频道与私聊历史", description: "频道成员、资料与私聊历史" },
+  reception: { title: "会客厅", description: "创建者、有效期和用量" },
   channelDetail: { title: "频道详情", description: "修改频道资料、成员和访问权限" },
-  appearance: { title: "外观与体验", description: "每项外观配置都在独立页面完成" },
+  appearance: { title: "外观与体验", description: "品牌、登录页、聊天室与主题" },
   appearanceBrand: { title: "品牌与标签页", description: "浏览器标题、收藏图标和应用入口" },
   appearanceLogin: { title: "登录页", description: "登录内容、背景、位置与注册入口" },
   appearanceChat: { title: "聊天室外观", description: "聊天区壁纸和显示方式" },
   appearanceParallax: { title: "卷轴背景", description: "选择多层卷轴套件并调整相对移动速度" },
   appearanceThemes: { title: "主题皮肤", description: "管理全站主题、配色与节日效果" },
   appearanceFlash: { title: "消息闪动特效", description: "配置闪动消息的颜色和节奏" },
-  data: { title: "数据与系统", description: "备份、聊天记录、资源和审计记录" },
+  data: { title: "数据与系统", description: "备份与迁移、聊天记录和附件" },
   backups: { title: "备份与迁移", description: "完整备份及聊天、用户数据导入导出" },
   messages: { title: "聊天记录", description: "按频道选择或清理聊天消息" },
   resources: { title: "资源管理", description: "查看、筛选、压缩和删除附件" },
   books: { title: "图书", description: "上传 EPUB 图书，管理图书室藏书" },
   bibleAudio: { title: "有声圣经", description: "上传卷包、查看覆盖进度并启用朗读" },
-  zoom: { title: "Zoom 会议", description: "配置顶栏会议链接，长按图标设置会议状态" },
+  zoom: { title: "Zoom 会议", description: "会议链接与顶栏入口" },
   wechatRelay: { title: "微信通知转发", description: "连接 NAS 微信、选择来源频道并测试发送" },
   demo: { title: "演示模式", description: "从 GitHub 载入或复位标准演示数据" },
   release: { title: "版本与更新", description: "当前版本、更新状态和发布记录" }
@@ -103,7 +105,6 @@ interface UseAdminToolsOptions extends AppearanceStyleHelpers {
   replaceChannelSnapshot: (channel: ChannelDTO) => void;
   authMode: Ref<"login" | "register" | "reception">;
   activeTheme: () => ThemeDTO;
-  flashEffect: () => FlashEffectSettingsDTO;
   flashEffectStep: Ref<number>;
 }
 
@@ -166,7 +167,6 @@ export function useAdminTools(options: UseAdminToolsOptions) {
     loadAdminAttachments,
     authMode: options.authMode,
     activeTheme: options.activeTheme,
-    flashEffect: options.flashEffect,
     flashEffectStep: options.flashEffectStep,
     wallpaperUrl: options.wallpaperUrl,
     wallpaperFitStyle: options.wallpaperFitStyle,
@@ -218,35 +218,25 @@ export function useAdminTools(options: UseAdminToolsOptions) {
     syncChannelEdits();
   }
 
+  let navigationId = 0;
   async function openAdminPage(page: AdminPage) {
-    const wasAppearancePage = adminAppearancePages.has(adminPage.value);
-    const nextIsAppearancePage = adminAppearancePages.has(page);
-    if (wasAppearancePage && !nextIsAppearancePage && page !== "appearance") {
-      appearance.abandonAppearanceDraft();
-      appearance.appearancePreviewOpen.value = false;
-    }
+    if (page === "appearance") page = "appearanceBrand";
+    if (adminAppearancePages.has(adminPage.value) && !adminAppearancePages.has(page) && !leaveAppearance()) return;
+    const requestId = ++navigationId;
     adminPage.value = page;
     adminPageError.value = "";
     adminMsg.value = "";
-    const sectionByPage: Partial<Record<AdminPage, AppearanceSection>> = {
-      appearanceBrand: "brand",
-      appearanceLogin: "login",
-      appearanceChat: "chat",
-      appearanceParallax: "parallax",
-      appearanceThemes: "themes",
-      appearanceFlash: "flash"
-    };
-    if (sectionByPage[page]) appearance.appearanceSection.value = sectionByPage[page]!;
+    if (page in appearancePageSections) appearance.appearanceSection.value = appearancePageSections[page as keyof typeof appearancePageSections];
     adminPageLoading.value = true;
     try {
       if (page === "channels") await loadAdminChannels();
-      if (nextIsAppearancePage || page === "resources") await loadAdminAttachments();
+      if (page === "resources") await loadAdminAttachments();
       if (page === "backups") await loadAdminBackups();
       if (page === "release") await Promise.all([options.checkForUpdates(), options.ensureReleaseHistory()]);
     } catch (error) {
-      adminPageError.value = error instanceof Error ? error.message : "页面加载失败，请稍后重试";
+      if (requestId === navigationId) adminPageError.value = error instanceof Error ? error.message : "页面加载失败，请稍后重试";
     } finally {
-      adminPageLoading.value = false;
+      if (requestId === navigationId) adminPageLoading.value = false;
     }
   }
 
@@ -258,10 +248,6 @@ export function useAdminTools(options: UseAdminToolsOptions) {
   function returnFromAdminPage() {
     if (adminPage.value === "channelDetail") {
       void openAdminPage("channels");
-      return;
-    }
-    if (adminAppearancePages.has(adminPage.value)) {
-      void openAdminPage("appearance");
       return;
     }
     if (["backups", "messages", "resources", "demo"].includes(adminPage.value)) {
@@ -465,8 +451,18 @@ export function useAdminTools(options: UseAdminToolsOptions) {
     adminMsg.value = "导入完成";
   }
 
+  function leaveAppearance() {
+    if (appearance.appearanceSaveBusy.value) return false;
+    if (appearance.appearanceHasDraftChanges.value && !confirm("放弃尚未保存的外观更改？")) return false;
+    appearance.abandonAppearanceDraft();
+    appearance.appearancePreviewOpen.value = false;
+    return true;
+  }
+
   async function closeAdminPanel() {
-    if (adminAppearancePages.has(adminPage.value)) appearance.abandonAppearanceDraft();
+    if (adminAppearancePages.has(adminPage.value) && !leaveAppearance()) return;
+    navigationId++;
+    adminPageLoading.value = false;
     options.showAdmin.value = false;
     appearance.appearancePreviewOpen.value = false;
     await options.restoreChatSurface();
@@ -583,6 +579,7 @@ export function useAdminTools(options: UseAdminToolsOptions) {
     cancelAdminDownload,
     importAdminFile,
     closeAdminPanel,
+    leaveAppearance,
     updateChannel,
     uploadChannelIcon,
     deleteChannel,

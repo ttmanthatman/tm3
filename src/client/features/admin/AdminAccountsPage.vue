@@ -182,7 +182,6 @@ onMounted(loadAccounts);
   >
     <header class="admin-accounts-toolbar">
       <div class="admin-accounts-title">
-        <strong>用户与权限</strong>
         <span>{{ accounts.length }} 位用户</span>
       </div>
       <label class="admin-account-search">

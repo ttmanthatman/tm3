@@ -442,12 +442,14 @@ test("admin chat appearance contains the global font controls on mobile and desk
     createApp({ setup() {
       const store = useChatStore(); store.account = { id: 1, isAdmin: true } as typeof store.account;
       const open = ref(true), noop = () => {}, done = async () => {};
-      const tools = useAdminTools({ showAdmin: open, showSettings: ref(false), showChatToolsMenu: ref(false), saveReadPosition: noop, restoreChatSurface: done, checkForUpdates: done, ensureReleaseHistory: done, pinnedNoticeText: () => "", replaceChannelSnapshot: noop, authMode: ref("login"), activeTheme: () => builtInThemes[0], flashEffect: () => store.appearance.flashEffect, flashEffectStep: ref(0), wallpaperUrl: value => value || "", wallpaperFitStyle: () => ({ size: "cover", repeat: "no-repeat" }), readableTextColor: () => "#000", cleanFlashEffectSettings: () => store.appearance.flashEffect });
+      const tools = useAdminTools({ showAdmin: open, showSettings: ref(false), showChatToolsMenu: ref(false), saveReadPosition: noop, restoreChatSurface: done, checkForUpdates: done, ensureReleaseHistory: done, pinnedNoticeText: () => "", replaceChannelSnapshot: noop, authMode: ref("login"), activeTheme: () => builtInThemes[0], flashEffectStep: ref(0), wallpaperUrl: value => value || "", wallpaperFitStyle: () => ({ size: "cover", repeat: "no-repeat" }), readableTextColor: () => "#000", cleanFlashEffectSettings: () => store.appearance.flashEffect });
+      tools.syncLoginAppearanceEdit();
       tools.adminPage.value = "appearanceChat"; tools.appearanceSection.value = "chat";
       const release = { serverVersion: ref(null), updateCheck: ref(null), updateStatus: ref(null), updateBusy: ref(false), selectedUpdateBranch: ref("main"), selectedUpdateCommit: ref(""), checkForUpdates: done, startServerUpdate: done, releaseHistory: ref([]), releaseDeveloper: ref("") };
       return () => open.value ? h(Admin, { tools, release, actions: { startMessageSelectionMode: done, openAdminChannelMembers: done, wallpaperUrl: () => "", themeSwatchStyle: () => ({ background: "" }) } }) : null;
     } }).use(createPinia()).mount(host);
   });
+  await page.getByText("手写字体 · 上传后立即生效", { exact: true }).click();
   for (const width of [360, 390, 1280]) {
     await page.setViewportSize({ width, height: 702 });
     const upload = page.getByRole("button", { name: "上传手写字体", exact: true });

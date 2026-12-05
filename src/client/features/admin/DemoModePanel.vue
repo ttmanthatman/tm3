@@ -125,10 +125,8 @@ onMounted(loadStatus);
 .demo-summary,
 .demo-explanation,
 .demo-manifest {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 6%);
-  padding: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
 }
 
 .demo-summary {

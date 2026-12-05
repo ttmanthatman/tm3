@@ -184,9 +184,8 @@ onMounted(loadBooks);
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(0, 0, 0, .08);
-  border-radius: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
   background: #fff;
 }
 .admin-books-cover {

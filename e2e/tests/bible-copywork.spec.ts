@@ -142,7 +142,7 @@ test("admin swipe switches persist and protect copywork dragging and writing in 
       await master.setChecked(enabled);
       if (!enabled) await expect(protection).toBeDisabled();
       await admin.getByRole("button", { name: "保存外观", exact: false }).click();
-      await expect(admin.getByText("所有外观设置都已保存。", { exact: true })).toBeVisible();
+      await expect(admin.getByRole("status").filter({ hasText: /^已保存$/ })).toBeVisible();
       await admin.getByRole("button", { name: "关闭管理", exact: true }).click();
     }
     await settings(false, true, true);

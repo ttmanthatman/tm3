@@ -95,15 +95,6 @@ export const loginPositionOptions: Array<{ value: LoginFormPosition; label: stri
   { value: "middle", label: "中" },
   { value: "bottom", label: "下" }
 ];
-export const appearanceSections: Array<{ id: AppearanceSection; label: string; description: string }> = [
-  { id: "brand", label: "品牌与标签页", description: "浏览器标题和站点图标" },
-  { id: "login", label: "登录页", description: "登录内容、背景和入口" },
-  { id: "chat", label: "聊天室", description: "聊天壁纸和显示方式" },
-  { id: "parallax", label: "卷轴背景", description: "随消息阅读方向横向移动的多层景色" },
-  { id: "themes", label: "主题皮肤", description: "成员可选的自定义主题" },
-  { id: "flash", label: "闪动特效", description: "/闪动 消息的颜色节奏" }
-];
-
 export interface AppearanceStyleHelpers {
   wallpaperUrl: (path?: string | null) => string;
   wallpaperFitStyle: (fit?: WallpaperFit | null) => { size: string; repeat: string };
@@ -117,7 +108,6 @@ interface UseAppearanceSettingsOptions extends AppearanceStyleHelpers {
   loadAdminAttachments: () => Promise<void>;
   authMode: Ref<"login" | "register" | "reception">;
   activeTheme: () => ThemeDTO;
-  flashEffect: () => FlashEffectSettingsDTO;
   flashEffectStep: Ref<number>;
 }
 
@@ -173,11 +163,9 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const parallaxLayerUploadBusy = ref(false);
 
   const backgroundAttachmentOptions = computed(() => options.adminAttachments.value.filter((item) => item.kind === "background" && item.exists && item.url));
-  const activeAppearanceSection = computed(() => appearanceSections.find((section) => section.id === appearanceSection.value) || appearanceSections[0]);
   const appearanceDraftIcon = computed(() => loginAppearanceEdit.value.appIconPath ? options.wallpaperUrl(loginAppearanceEdit.value.appIconPath) : "/images/icon-192.svg");
   const appearanceDraftLoginIcon = computed(() => loginAppearanceEdit.value.loginIconPath ? options.wallpaperUrl(loginAppearanceEdit.value.loginIconPath) : "/images/icon-192.svg");
   const appearanceDraftLoginBackground = computed(() => loginAppearanceEdit.value.loginBackgroundPath);
-  const appearanceDraftWallpaper = computed(() => loginAppearanceEdit.value.wallpaperPath);
   const appearanceImagePickerSelection = computed(() => {
     const picker = appearanceImagePicker.value;
     return picker ? loginAppearanceEdit.value[picker.field] : null;
@@ -196,9 +184,10 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     };
   });
   const appearancePreviewChatStyle = computed(() => {
-    const fit = options.wallpaperFitStyle(loginAppearanceEdit.value.wallpaperFit);
+    const wallpaper = store.wallpaper?.shared || loginAppearanceEdit.value;
+    const fit = options.wallpaperFitStyle(wallpaper.wallpaperFit);
     return {
-      backgroundImage: appearanceDraftWallpaper.value ? `url(${options.wallpaperUrl(appearanceDraftWallpaper.value)})` : "none",
+      backgroundImage: wallpaper.wallpaperPath ? `url("${options.wallpaperUrl(wallpaper.wallpaperPath)}")` : "none",
       backgroundSize: fit.size,
       backgroundRepeat: fit.repeat,
       backgroundPosition: "center"
@@ -222,11 +211,19 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       transition: appearancePreviewFlash.value.transitionMode === "smooth" ? `background ${interval} linear, color ${interval} linear` : "none"
     };
   });
-  const appearanceThemePreviewStyle = computed(() => ({
-    ...themeProperties(customThemeEdit.value),
-    "--skin-preview-image": customThemeEdit.value.wallpaper === "winter" ? `url("${winterWallpaper}")` : "none"
-  }));
   const appearanceThemeOptions = computed<ThemeDTO[]>(() => [...builtInThemes, ...customThemesDraft.value]);
+  const themeEditorOpen = ref(false);
+  const themeEditorBaseline = ref("");
+  const themeEditorDirty = computed(() => themeEditorOpen.value && JSON.stringify(customThemeEdit.value) !== themeEditorBaseline.value);
+  const selectedDefaultTheme = computed(() => appearanceThemeOptions.value.find(theme => theme.id === defaultThemeDraft.value) || builtInThemes[0]);
+  const previewTheme = computed(() => appearanceSection.value === "themes" && themeEditorOpen.value ? customThemeEdit.value : selectedDefaultTheme.value);
+  const appearanceThemePreviewStyle = computed(() => ({
+    "--skin-font": "system-ui, sans-serif",
+    ...themeProperties({ ...previewTheme.value, palette: editorPalette(previewTheme.value.palette) })
+  }));
+  const previewWallpaperStyle = computed(() => previewTheme.value.wallpaper === "winter"
+    ? { backgroundImage: `url("${winterWallpaper}")`, backgroundSize: "cover", backgroundPosition: "center" }
+    : appearancePreviewChatStyle.value);
   const customThemeDraftIds = computed(() => new Set(customThemesDraft.value.map((theme) => theme.id)));
   const appearanceAdvancedColorFields = computed(() => colorFields.filter((field) => !primaryColorFieldKeys.has(field.key)));
   const appearanceSavePayload = computed(() => ({
@@ -299,7 +296,16 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     composerPromptDisappearSeconds: cleanComposerPromptDisappearSeconds(store.appearance.composerPromptDisappearSeconds),
     composerPromptGapSeconds: cleanComposerPromptGapSeconds(store.appearance.composerPromptGapSeconds)
   }));
-  const appearanceHasDraftChanges = computed(() => JSON.stringify(appearanceSavePayload.value) !== JSON.stringify(currentAppearancePayload.value));
+  type AppearancePayload = typeof currentAppearancePayload.value;
+  let baseline: AppearancePayload | undefined;
+  function changedFields(saved: AppearancePayload | undefined): Partial<AppearancePayload> {
+    if (!saved) return {};
+    const draft = appearanceSavePayload.value;
+    return Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+      JSON.stringify(value) !== JSON.stringify(saved[key as keyof AppearancePayload])));
+  }
+  const appearanceHasDraftChanges = computed(() => themeEditorDirty.value || Object.keys(changedFields(currentAppearancePayload.value)).length > 0);
+  const appearanceSaveBusy = ref(false);
 
   function setAppearanceDraftImage(field: AppearanceImageField, fileName: string | null, message: string) {
     loginAppearanceEdit.value[field] = fileName;
@@ -449,57 +455,38 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   }
 
   function resetThemeEditor() {
+    themeEditorOpen.value = true;
     customThemeEdit.value = { font: "system", wallpaper: "shared", ...options.activeTheme(), id: "", name: "我的主题", palette: editorPalette(options.activeTheme().palette) };
+    themeEditorBaseline.value = JSON.stringify(customThemeEdit.value);
   }
 
   function abandonAppearanceDraft() {
     syncLoginAppearanceEdit();
-    resetThemeEditor();
+    themeEditorOpen.value = false;
     appearanceImagePicker.value = null;
   }
 
-  function syncLoginAppearanceEdit() {
-    const flashEffect = options.flashEffect();
-    loginAppearanceEdit.value = {
-      appTitle: store.appearance.appTitle || "Team Chat",
-      appIconPath: store.appearance.appIconPath || null,
-      loginTitle: store.appearance.loginTitle || "Team Chat",
-      loginSubtitle: store.appearance.loginSubtitle || "",
-      loginIconPath: store.appearance.loginIconPath || null,
-      loginShowIcon: store.appearance.loginShowIcon !== false,
-      loginShowSubtitle: store.appearance.loginShowSubtitle !== false,
-      loginBackgroundPath: store.appearance.loginBackgroundPath || null,
-      loginFormPosition: store.appearance.loginFormPosition || "middle",
-      loginBackgroundFit: store.appearance.loginBackgroundFit || "cover",
-      wallpaperPath: store.appearance.wallpaperPath || null,
-      wallpaperFit: store.appearance.wallpaperFit || "cover",
-      wallpaperPanFocusX: cleanWallpaperPanFocusX(store.appearance.wallpaperPanFocusX),
-      wallpaperPanDirection: cleanWallpaperPanDirection(store.appearance.wallpaperPanDirection),
-      wallpaperPanSpeed: cleanWallpaperPanSpeed(store.appearance.wallpaperPanSpeed),
-      parallaxKit: store.appearance.parallaxKit || "none",
-      parallaxSpeed: cleanParallaxSpeed(store.appearance.parallaxSpeed),
-      parallaxKits: cleanParallaxKits(store.appearance.parallaxKits),
-      registrationEnabled: !!store.appearance.registrationEnabled,
-      bibleSwipeEnabled: store.appearance.bibleSwipeEnabled !== false,
-      bibleSwipeProtectInteractions: store.appearance.bibleSwipeProtectInteractions !== false,
-      musicPanelFontSize: cleanMusicPanelFontSize(store.appearance.musicPanelFontSize),
-      prayerBubbleMineColor: store.appearance.prayerBubbleMineColor || "#f0fbf1",
-      prayerBubbleOtherColor: store.appearance.prayerBubbleOtherColor || "#fffaf0"
-    };
-    flashEffectEdit.value = {
-      colors: [...flashEffect.colors],
-      intervalSeconds: flashEffect.intervalSeconds,
-      transitionMode: flashEffect.transitionMode
-    };
-    defaultThemeDraft.value = store.appearance.defaultTheme || "wechat";
-    customThemesDraft.value = (store.appearance.customThemes || []).map((theme) => ({ ...theme, palette: { ...theme.palette } }));
-    rainbowOrbitEdit.value = cleanRainbowOrbit(store.appearance.rainbowOrbit);
-    composerPromptsText.value = cleanComposerPrompts(store.appearance.composerPrompts || []).join("\n");
-    composerPromptIntervalEdit.value = cleanComposerPromptIntervalSeconds(store.appearance.composerPromptIntervalSeconds);
-    composerPromptAppearEdit.value = cleanComposerPromptAppearSeconds(store.appearance.composerPromptAppearSeconds);
-    composerPromptDisappearEdit.value = cleanComposerPromptDisappearSeconds(store.appearance.composerPromptDisappearSeconds);
-    composerPromptGapEdit.value = cleanComposerPromptGapSeconds(store.appearance.composerPromptGapSeconds);
-    if (customThemeEdit.value.id && !customThemesDraft.value.some((theme) => theme.id === customThemeEdit.value.id)) resetThemeEditor();
+  function syncLoginAppearanceEdit(preserveDraft = false) {
+    const local = preserveDraft ? changedFields(baseline) : {};
+    baseline = currentAppearancePayload.value;
+    const {
+      flashEffect, defaultTheme, customThemes, rainbowOrbit, composerPrompts,
+      composerPromptIntervalSeconds, composerPromptAppearSeconds, composerPromptDisappearSeconds, composerPromptGapSeconds,
+      ...login
+    } = { ...baseline, ...local };
+    loginAppearanceEdit.value = { ...login, parallaxKits: cleanParallaxKits(login.parallaxKits) };
+    flashEffectEdit.value = { ...flashEffect, colors: [...flashEffect.colors] };
+    defaultThemeDraft.value = defaultTheme;
+    customThemesDraft.value = customThemes.map(theme => ({ ...theme, palette: { ...theme.palette } }));
+    rainbowOrbitEdit.value = cleanRainbowOrbit(rainbowOrbit);
+    if (!preserveDraft || JSON.stringify(cleanComposerPrompts(composerPromptsText.value.split("\n"))) !== JSON.stringify(composerPrompts)) {
+      composerPromptsText.value = composerPrompts.join("\n");
+    }
+    composerPromptIntervalEdit.value = composerPromptIntervalSeconds;
+    composerPromptAppearEdit.value = composerPromptAppearSeconds;
+    composerPromptDisappearEdit.value = composerPromptDisappearSeconds;
+    composerPromptGapEdit.value = composerPromptGapSeconds;
+    if (customThemeEdit.value.id && !customThemesDraft.value.some((theme) => theme.id === customThemeEdit.value.id)) themeEditorOpen.value = false;
     if (!store.appearance.registrationEnabled && options.authMode.value === "register") options.authMode.value = "login";
   }
 
@@ -514,14 +501,24 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   }
 
   async function saveLoginAppearance() {
-    const result = await api<{ appearance: AppearanceDTO }>("/api/admin/appearance", {
-      method: "POST",
-      body: JSON.stringify(appearanceSavePayload.value)
-    });
-    store.appearance = result.appearance;
-    syncLoginAppearanceEdit();
-    await options.loadAdminAttachments().catch(() => undefined);
-    adminMsg.value = "外观设置已保存并生效";
+    if (appearanceSaveBusy.value) return;
+    if (themeEditorDirty.value && !saveCustomTheme()) return;
+    const changes = changedFields(currentAppearancePayload.value);
+    if (!Object.keys(changes).length) return;
+    appearanceSaveBusy.value = true;
+    adminMsg.value = "";
+    try {
+      const result = await api<{ appearance: AppearanceDTO }>("/api/admin/appearance", {
+        method: "POST", body: JSON.stringify(changes)
+      });
+      store.appearance = result.appearance;
+      syncLoginAppearanceEdit();
+      adminMsg.value = "";
+    } catch (error) {
+      adminMsg.value = error instanceof Error ? error.message : "保存失败，请重试";
+    } finally {
+      appearanceSaveBusy.value = false;
+    }
   }
 
   function editTheme(theme: ThemeDTO) {
@@ -532,6 +529,8 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       name: isBuiltIn ? `${theme.name}副本` : theme.name,
       palette: editorPalette(theme.palette)
     };
+    themeEditorBaseline.value = JSON.stringify(customThemeEdit.value);
+    themeEditorOpen.value = true;
     adminMsg.value = isBuiltIn ? "已用内置主题填充草稿，可另存为自定义主题" : "正在编辑自定义主题草稿";
   }
 
@@ -554,14 +553,16 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     const existing = customThemesDraft.value;
     customThemesDraft.value = existing.some((item) => item.id === id) ? existing.map((item) => (item.id === id ? theme : item)) : [...existing, theme];
     customThemeEdit.value = { ...theme, palette: { ...theme.palette } };
-    adminMsg.value = "主题已更新到草稿，保存外观后生效";
+    themeEditorOpen.value = false;
+    adminMsg.value = "主题已加入草稿";
+    return true;
   }
 
   function deleteCustomTheme(theme: ThemeDTO) {
     if (!confirm(`删除主题“${theme.name}”的草稿？保存外观后，使用该主题的成员会回到默认主题。`)) return;
     customThemesDraft.value = customThemesDraft.value.filter((item) => item.id !== theme.id);
     if (defaultThemeDraft.value === theme.id) defaultThemeDraft.value = "wechat";
-    if (customThemeEdit.value.id === theme.id) resetThemeEditor();
+    if (customThemeEdit.value.id === theme.id) themeEditorOpen.value = false;
     adminMsg.value = "主题已从草稿移除，保存外观后生效";
   }
 
@@ -584,11 +585,9 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     parallaxLayerInput,
     parallaxLayerUploadBusy,
     backgroundAttachmentOptions,
-    activeAppearanceSection,
     appearanceDraftIcon,
     appearanceDraftLoginIcon,
     appearanceDraftLoginBackground,
-    appearanceDraftWallpaper,
     appearanceImagePickerSelection,
     appearanceImagePickerFit,
     appearanceImagePickerFitOptions,
@@ -603,6 +602,11 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     appearancePreviewFlashColor,
     appearancePreviewFlashStyle,
     appearanceThemePreviewStyle,
+    previewWallpaperStyle,
+    previewTheme,
+    selectedDefaultTheme,
+    themeEditorOpen,
+    appearanceSaveBusy,
     appearanceThemeOptions,
     customThemeDraftIds,
     appearanceAdvancedColorFields,
