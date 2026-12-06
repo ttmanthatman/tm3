@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
+import { getAppViewportHeight, readAppViewport, subscribeAppViewport } from "../../viewport";
 
 export type ReadingPanel = "bible" | "study" | "book" | "chat";
 export type ReadingArrangement = "grid" | "columns" | "rows";
@@ -47,7 +48,7 @@ export function useReadingWorkspaceLayout(options: {
   const arrangement = ref<ReadingArrangement>("grid");
   const columnRatio = ref(.5), rowRatio = ref(.5);
   const fullscreen = ref<ReadingPanel | null>(null), mobilePanel = ref<ReadingPanel>("chat");
-  const height = ref(window.visualViewport?.height ?? window.innerHeight);
+  const height = ref(getAppViewportHeight(readAppViewport()));
   const panels = computed(() => READING_PANELS.map(panel => panel.id).filter(panel => isOpen(panel)));
   const active = computed(() => options.bookOpen.value || studyOpen.value || !chatOpen.value || arrangement.value !== "grid" || fullscreen.value === "chat");
   const single = computed(() => fullscreen.value || (!options.splitAvailable.value ? mobilePanel.value : null));
@@ -74,6 +75,7 @@ export function useReadingWorkspaceLayout(options: {
     return active.value && chat ? { '--chat-left': `${chat.left}px`, '--chat-top': `${chat.top}px`, '--chat-width': `${chat.width}px`, '--chat-height': `${chat.height}px` } : {};
   });
   function focus(panel: ReadingPanel) { fullscreen.value = null; mobilePanel.value = panel; }
+  function revealChat() { chatOpen.value = true; focus("chat"); }
   function toggleFullscreen(panel: ReadingPanel) { fullscreen.value = fullscreen.value === panel ? null : panel; }
   function close(panel: ReadingPanel) {
     if (panel === "bible") options.bibleOpen.value = false;
@@ -89,13 +91,8 @@ export function useReadingWorkspaceLayout(options: {
     const min = Math.max(.2, Math.min(.4, (axis === "column" ? 280 : 180) / Math.max(1, extent)));
     (axis === "column" ? columnRatio : rowRatio).value = Math.max(min, Math.min(1 - min, ratio));
   }
-  const resizeWindow = () => { height.value = window.visualViewport?.height ?? window.innerHeight; };
-  window.addEventListener("resize", resizeWindow);
-  window.visualViewport?.addEventListener("resize", resizeWindow);
-  onScopeDispose(() => {
-    window.removeEventListener("resize", resizeWindow);
-    window.visualViewport?.removeEventListener("resize", resizeWindow);
-  });
+  const resizeWindow = () => { height.value = getAppViewportHeight(readAppViewport()); };
+  onScopeDispose(subscribeAppViewport(resizeWindow));
   watch(options.accountId, id => {
     fullscreen.value = null; mobilePanel.value = "chat";
     studyOpen.value = false; options.bookOpen.value = false; chatOpen.value = true;
@@ -115,9 +112,10 @@ export function useReadingWorkspaceLayout(options: {
     } catch { /* An unavailable or outdated local preference uses the defaults. */ }
   }, { immediate: true });
   watch(panels, current => {
+    if (!current.length) { revealChat(); return; }
     if (!current.includes(mobilePanel.value)) mobilePanel.value = current.at(-1) ?? "chat";
     if (fullscreen.value && !current.includes(fullscreen.value)) fullscreen.value = null;
-  });
+  }, { immediate: true });
   watch([panels, arrangement, columnRatio, rowRatio], () => {
     const id = options.accountId();
     if (!id) return;
@@ -128,5 +126,5 @@ export function useReadingWorkspaceLayout(options: {
     } catch { /* The current layout remains usable when local storage is unavailable. */ }
   });
   return { studyOpen, chatOpen, arrangement, columnRatio, rowRatio, fullscreen, mobilePanel, panels, active, multiple,
-    height, rects, shellStyle, isOpen, visible, panelStyle, focus, toggleFullscreen, close, resize };
+    height, rects, shellStyle, isOpen, visible, panelStyle, focus, revealChat, toggleFullscreen, close, resize };
 }

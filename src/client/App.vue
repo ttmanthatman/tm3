@@ -1033,6 +1033,11 @@ function closeReadingPanel(panel: ReadingPanel) {
   if (panel === "bible") closeBibleWorkspace();
   readingLayout.close(panel);
 }
+function revealChatWorkspace() {
+  closeBibleWorkspace();
+  sermonWorkspaceOpen.value = false;
+  readingLayout.revealChat();
+}
 const { start: handleBibleSwipeStart, end: handleBibleSwipeEnd, cancel: cancelBibleSwipe } = createBibleSwipeNavigation({
   appearance: () => store.appearance,
   blocked: () => bibleOpen.value || sermonWorkspaceOpen.value || bookWorkspaceOpen.value || showAdmin.value || showSettings.value || !!previewMessage.value,
@@ -1538,18 +1543,10 @@ function reloadApplication() {
 
 // 安卓返回键与网页 Escape 共用的浮层关闭级联；
 // 返回 False 表示当前没有可关闭的浮层（原生侧将退出应用）。
-function closeTopmostOverlay(): boolean {
+function closeTopmostOverlay(origin: EventTarget | null = null): boolean {
   if (sharedModalStack().requestCloseTop()) return true;
   if (showChatToolsMenu.value) {
     showChatToolsMenu.value = false;
-    return true;
-  }
-  if (bibleOpen.value) {
-    closeBibleWorkspace();
-    return true;
-  }
-  if (sermonWorkspaceOpen.value) {
-    sermonWorkspaceOpen.value = false;
     return true;
   }
   if (previewMessage.value) {
@@ -1589,6 +1586,14 @@ function closeTopmostOverlay(): boolean {
     void closeAdminPanel();
     return true;
   }
+  if (sermonWorkspaceOpen.value) {
+    sermonWorkspaceOpen.value = false;
+    return true;
+  }
+  if (bibleWorkspaceVisible.value && !(origin instanceof Element && origin.closest(".book-workspace"))) {
+    closeBibleWorkspace();
+    return true;
+  }
   return false;
 }
 
@@ -1601,7 +1606,7 @@ function handleGlobalEscape(event: KeyboardEvent) {
     }
   }
   if (event.key !== "Escape") return;
-  closeTopmostOverlay();
+  closeTopmostOverlay(event.target);
 }
 
 watch(
@@ -5714,8 +5719,8 @@ const messageRowBindings = {
       :column="readingColumnRatio" :row="readingRowRatio"
       @open="openReadingPanel" @close="closeReadingPanel" @focus="readingLayout.focus" @fullscreen="readingLayout.toggleFullscreen"
       @arrangement="readingArrangement = $event" @resize="readingLayout.resize" />
-    <NoteViewerHost @chat="closeBibleWorkspace" />
-    <CopyworkViewerHost @chat="closeBibleWorkspace" />
+    <NoteViewerHost @chat="revealChatWorkspace" />
+    <CopyworkViewerHost @chat="revealChatWorkspace" />
     <BibleWorkspace
       ref="bibleWorkspace"
       v-show="!readingLayoutActive || readingLayout.visible('bible')"
@@ -5756,6 +5761,7 @@ const messageRowBindings = {
       :active-channel-id="bibleTargetChannelId"
       :readers="bookReaders"
       :split="bookSplit"
+      :active="readingLayout.visible('book') && !sermonWorkspaceOpen"
       :split-available="bibleSplitAvailable"
       @toggle-fullscreen="readingLayout.toggleFullscreen('book')"
       @close="closeBookWorkspace"

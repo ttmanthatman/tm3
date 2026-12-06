@@ -35,6 +35,9 @@ for (const engine of ["chromium", "webkit"] as const) {
         version: 1, bible: true, book: true, study: false, chat: true, arrangement: "grid", column: .5, row: .5
       })), accountId);
       await page.reload();
+      await expect(page.getByRole("button", { name: "打开圣经", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".bible-workspace")).toHaveClass(/\bopen\b/);
       for (const width of [390, 360]) {
         await page.setViewportSize({ width, height: 844 });
         await page.getByRole("button", { name: "打开圣经", exact: true }).click();
@@ -43,6 +46,13 @@ for (const engine of ["chromium", "webkit"] as const) {
         await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
         await expect(page.locator(".chat-pane")).toBeVisible();
       }
+      await page.getByRole("button", { name: "打开圣经", exact: true }).click();
+      await page.locator(".reading-toolbar-reveal").hover();
+      await page.getByRole("button", { name: "关闭聊天面板", exact: true }).click();
+      await page.locator(".reading-toolbar-reveal").hover();
+      await page.getByRole("button", { name: "关闭书架面板", exact: true }).click();
+      await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
+      await expect(page.locator(".chat-pane")).toBeVisible();
     } finally { await context.close(); await owned?.close(); }
   });
 }

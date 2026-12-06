@@ -31,6 +31,13 @@ for (const scenario of [
       await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+      const auth = await page.request.post("/api/auth/login", { data: E2E_ADMIN });
+      const { account } = await auth.json() as { account: { id: number } };
+      await page.evaluate(id => localStorage.setItem(`team-chat-reading-layout:${id}`, JSON.stringify({
+        version: 1, bible: false, book: true, study: false, chat: true, arrangement: "grid", column: .5, row: .5
+      })), account.id);
+      await page.reload();
+      await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
       const appHeight = () => page.locator(".app-shell").evaluate(element => element.getBoundingClientRect().height);
       await expect.poll(appHeight).toBe(scenario.height);
       const input = page.locator(".composer textarea");

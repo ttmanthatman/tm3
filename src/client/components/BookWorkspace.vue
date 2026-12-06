@@ -52,7 +52,7 @@ import { useChatStore } from "../store";
 import NotesTransfer from "../features/notes/NotesTransfer.vue";
 import type { BookLocation, BookReadingContext } from "../features/books/bookReading";
 
-const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean }>();
+const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean }>();
 const fullscreenLabel = computed(() => props.split ? "图书室全屏" : "缩小图书室，恢复分屏");
 const actions = ref<InstanceType<typeof BookReadingActions> | null>(null);
 const invitation = ref<BookLocation | null>(props.initialLocation ?? null);
@@ -690,11 +690,15 @@ function applyLayout() {
 
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 function onReaderResize() {
-  if (!view) return;
   if (resizeTimer) clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => applyLayout(), 150);
+  resizeTimer = null;
+  if (!view || !props.active) return;
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    if (view && props.active) applyLayout();
+  }, 150);
 }
-watch(() => props.split, onReaderResize, { flush: "post" });
+watch(() => [props.split, props.active], onReaderResize, { flush: "post" });
 
 function applyStyle() {
   persistStyle();
@@ -947,7 +951,7 @@ function onSliderInput(event: Event) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (!readerOpen.value || document.querySelector(".modal-shell") || (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]"))) return;
+  if (!props.active || !readerOpen.value || document.querySelector(".modal-shell") || (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]"))) return;
   if (props.split && !(event.target instanceof Node && readerElement.value?.contains(event.target))) return;
   const target = view as unknown as { goLeft?(): void; goRight?(): void } | null;
   if (event.key === "ArrowLeft") target?.goLeft?.();
@@ -960,8 +964,8 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(readerOpen, (open) => {
-  if (open) document.addEventListener("keydown", onKeydown);
+watch(() => readerOpen.value && props.active, (active) => {
+  if (active) document.addEventListener("keydown", onKeydown);
   else document.removeEventListener("keydown", onKeydown);
 });
 

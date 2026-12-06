@@ -1,4 +1,4 @@
-import { devices, expect, test, type Frame, type Page } from "@playwright/test";
+import { devices, expect, test, webkit, type Frame, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -59,6 +59,50 @@ async function login(page: Page) {
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+}
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`retained book ignores hidden keyboard input and owns focused Escape (${engine})`, async ({ browser, request, baseURL }) => {
+    test.setTimeout(60_000);
+    const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+    const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+    const title = `键盘归属-${randomUUID().slice(0, 8)}`;
+    const upload = await request.post("/api/admin/books", { headers, multipart: {
+      file: { name: "keyboard.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title) }
+    } });
+    expect(upload.ok()).toBe(true);
+    const { book } = await upload.json() as { book: { id: number } };
+    const owned = engine === "webkit" ? await webkit.launch() : null;
+    const context = await (owned ?? browser).newContext({ baseURL, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    try {
+      const page = await context.newPage();
+      await blockPublicNetwork(page);
+      await login(page);
+      await page.getByRole("button", { name: "打开图书室", exact: true }).click();
+      await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+      await page.getByRole("button", { name: `阅读《${title}》`, exact: true }).click();
+      await expect((await readingFrame(page)).locator("#tap-target")).toBeVisible();
+      await page.locator(".reading-toolbar-reveal").hover();
+      await page.getByRole("button", { name: "打开聊天面板", exact: true }).click();
+      await expect(page.locator(".book-workspace")).toBeHidden();
+      await page.locator(".chat-pane").evaluate(element => { element.tabIndex = -1; element.focus(); });
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Escape");
+      await page.locator(".reading-toolbar-reveal").hover();
+      await page.getByRole("button", { name: "打开书架面板", exact: true }).click();
+      await expect(page.locator(".book-reader")).toBeVisible();
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.getByRole("button", { name: "打开圣经", exact: true }).click();
+      await expect(page.locator(".bible-workspace")).toBeVisible();
+      await page.locator(".book-reader").evaluate(element => { element.tabIndex = -1; element.focus(); });
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".book-shelf")).toBeVisible();
+      await expect(page.locator(".bible-workspace")).toBeVisible();
+    } finally {
+      await context.close(); await owned?.close();
+      await request.delete(`/api/admin/books/${book.id}`, { headers });
+    }
+  });
 }
 
 test("书架长按下载、独立缓存、笔记下拉及共读进度可用", async ({ page, request, browserName }, info) => {

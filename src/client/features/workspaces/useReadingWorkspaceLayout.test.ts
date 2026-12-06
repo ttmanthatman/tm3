@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { effectScope, nextTick, ref } from "vue";
 import { readingPanelRects, useReadingWorkspaceLayout } from "./useReadingWorkspaceLayout";
+import { installViewportEnvironment } from "../../testSupport/viewportEnvironment";
 
 test("four panels tile the viewport without gaps and three panels fill the released area", () => {
   const panels = ["bible", "study", "book", "chat"] as const;
@@ -19,11 +20,7 @@ test("four panels tile the viewport without gaps and three panels fill the relea
 });
 
 test("account scoped layouts restore open panels and sizing without restoring temporary fullscreen", async () => {
-  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  const storage = new Map<string, string>();
-  Object.defineProperty(globalThis, "window", { configurable: true, value: Object.assign(new EventTarget(), { innerHeight: 900 }) });
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) } });
+  const environment = installViewportEnvironment(900, 900, false);
   let scope = effectScope();
   const account = ref<number | undefined>(1);
   const create = () => scope.run(() => useReadingWorkspaceLayout({ accountId: () => account.value,
@@ -51,7 +48,77 @@ test("account scoped layouts restore open panels and sizing without restoring te
     assert.equal(layout.chatOpen.value, true);
   } finally {
     scope.stop();
-    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow); else Reflect.deleteProperty(globalThis, "window");
-    if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage); else Reflect.deleteProperty(globalThis, "localStorage");
+    environment.restore();
   }
+});
+
+test("restored phone workspaces share PWA geometry through keyboard, pan and page restoration", () => {
+  const environment = installViewportEnvironment();
+  environment.storage.set("team-chat-reading-layout:1", JSON.stringify({ version: 1, book: true, chat: true }));
+  const scope = effectScope();
+  try {
+    const layout = scope.run(() => useReadingWorkspaceLayout({ accountId: () => 1, bibleOpen: ref(false),
+      bookOpen: ref(false), studyOpen: ref(false), splitAvailable: ref(false), viewportWidth: ref(390) }))!;
+    assert.equal(layout.height.value, 844);
+    assert.equal(layout.rects.value.chat?.height, 844);
+    environment.viewport.height = 480;
+    environment.focus(true);
+    assert.equal(layout.height.value, 480);
+    environment.viewport.offsetTop = 36;
+    environment.viewport.dispatchEvent(new Event("scroll"));
+    assert.equal(layout.height.value, 516);
+    environment.focus(false);
+    assert.equal(layout.height.value, 844);
+    environment.window.innerHeight = environment.document.documentElement.clientHeight = 900;
+    environment.window.dispatchEvent(new Event("pageshow"));
+    assert.equal(layout.height.value, 900);
+    scope.stop();
+    environment.viewport.height = 300;
+    environment.focus(true);
+    environment.viewport.dispatchEvent(new Event("resize"));
+    environment.viewport.dispatchEvent(new Event("scroll"));
+    environment.window.dispatchEvent(new Event("resize"));
+    environment.window.dispatchEvent(new Event("pageshow"));
+    assert.equal(layout.height.value, 900);
+  } finally { scope.stop(); environment.restore(); }
+});
+
+test("directly closing the last Bible, book or study panel always restores chat", async () => {
+  const environment = installViewportEnvironment();
+  try {
+    for (const panel of ["bible", "book", "study"] as const) {
+      const scope = effectScope();
+      try {
+        const open = { bible: ref(false), book: ref(false), study: ref(false) };
+        const layout = scope.run(() => useReadingWorkspaceLayout({ accountId: () => undefined, bibleOpen: open.bible,
+          bookOpen: open.book, studyOpen: open.study, splitAvailable: ref(false), viewportWidth: ref(390) }))!;
+        open[panel].value = true;
+        layout.focus(panel);
+        layout.close("chat");
+        layout.toggleFullscreen(panel);
+        await nextTick();
+        open[panel].value = false;
+        await nextTick();
+        assert.deepEqual(layout.panels.value, ["chat"]);
+        assert.equal(layout.visible("chat"), true);
+        assert.equal(layout.fullscreen.value, null);
+      } finally { scope.stop(); }
+    }
+  } finally { environment.restore(); }
+});
+
+test("a restored closed chat selects an open reader and explicit return reveals chat without closing it", () => {
+  const environment = installViewportEnvironment();
+  environment.storage.set("team-chat-reading-layout:1", JSON.stringify({ version: 1, book: true, chat: false }));
+  const scope = effectScope();
+  try {
+    const layout = scope.run(() => useReadingWorkspaceLayout({ accountId: () => 1, bibleOpen: ref(false), bookOpen: ref(false),
+      studyOpen: ref(false), splitAvailable: ref(false), viewportWidth: ref(390) }))!;
+    assert.equal(layout.visible("book"), true);
+    layout.toggleFullscreen("book");
+    layout.revealChat();
+    assert.equal(layout.visible("chat"), true);
+    assert.equal(layout.isOpen("book"), true);
+    assert.equal(layout.fullscreen.value, null);
+  } finally { scope.stop(); environment.restore(); }
 });
