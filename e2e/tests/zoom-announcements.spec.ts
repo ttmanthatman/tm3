@@ -97,7 +97,9 @@ test("Zoom events create durable centered notices in every public chat, deduplic
     // History remains available after reload and when changing to another public channel.
     await page.reload(); await expect(page.getByTestId("active-channel-name")).toBeVisible(); await focusChat(page);
     await expect(start).toHaveCount(1); await expect(ended).toHaveCount(1);
-    await page.getByRole("button", { name: new RegExp(`${E2E_CHANNELS.secondary}$`) }).click();
+    await page.locator(".channel-row-wrap > .channel-row").filter({
+      has: page.getByText(E2E_CHANNELS.secondary, { exact: true })
+    }).click();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
     await expect(start).toBeVisible(); await expect(ended).toBeVisible();
     const history = await request.get(`/api/messages?channelId=${secondary.id}`, { headers });

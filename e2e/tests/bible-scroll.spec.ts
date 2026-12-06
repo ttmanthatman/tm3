@@ -1,5 +1,6 @@
 import { ensureBibleOpen, openBibleHome } from "../helpers/bible.js";
-import { expect, test, webkit, type Page } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 
@@ -166,14 +167,14 @@ for (const engine of ["chromium", "webkit"] as const) {
         await prependScenario(page, moveWhileLoading);
         return;
       }
-      const browser = await webkit.launch();
+      const { browser, close } = await launchWebKitServer();
       // Desktop WebKit at a phone viewport supports real native wheel input;
       // Playwright's mobile WebKit exposes taps but no native drag/wheel API.
-      const context = await browser.newContext({ baseURL, viewport: { width: 360, height: 780 }, hasTouch: true, serviceWorkers: "block" });
       try {
-        await prependScenario(await context.newPage(), moveWhileLoading);
+        const touchPage = await browser.newPage({ baseURL, viewport: { width: 360, height: 780 }, hasTouch: true, serviceWorkers: "block" });
+        await prependScenario(touchPage, moveWhileLoading);
       } finally {
-        await browser.close();
+        await close();
       }
     });
   }

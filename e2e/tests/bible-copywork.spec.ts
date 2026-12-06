@@ -1,5 +1,6 @@
 import { ensureBibleOpen, openBibleHome } from "../helpers/bible.js";
-import { test, expect, type APIRequestContext, type Locator, type Page, webkit } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
+import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
@@ -93,7 +94,7 @@ async function swipe(target: Locator, direction: "left" | "right") {
   }, direction === "right" ? 1 : -1);
 }
 
-test("admin swipe switches persist and protect copywork dragging and writing in both browsers", async ({ page, request }) => {
+test("admin swipe switches persist and protect copywork dragging and writing in both browsers", async ({ page, request, baseURL }) => {
   test.setTimeout(120000);
   const headers = { Authorization: `Bearer ${await token(request)}` };
   const id = randomUUID();
@@ -196,24 +197,27 @@ test("admin swipe switches persist and protect copywork dragging and writing in 
     expect(pageErrors).toEqual([]);
   }
   await scenario(page, "chromium");
-  const browser = await webkit.launch();
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL: "http://127.0.0.1:4173" });
-  try { await scenario(await context.newPage(), "webkit"); }
-  finally { await context.close(); await browser.close(); }
+  const { browser, close } = await launchWebKitServer();
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL });
+    await scenario(await context.newPage(), "webkit");
+  } finally {
+    await close();
+  }
 });
 
-test("WebKit reload keeps music state writes alive without interface errors", async () => {
-  const browser = await webkit.launch();
-  const page = await browser.newPage({ baseURL: "http://127.0.0.1:4173" });
-  const musicErrors: string[] = [];
-  let stateWrites = 0;
-  page.on("request", (request) => {
-    if (request.url().endsWith("/api/music/playback-state") && request.method() === "PUT") stateWrites++;
-  });
-  page.on("pageerror", (error) => {
-    if (error.message.includes("/api/music/")) musicErrors.push(error.message);
-  });
+test("WebKit reload keeps music state writes alive without interface errors", async ({ baseURL }) => {
+  const { browser, close } = await launchWebKitServer();
   try {
+    const page = await browser.newPage({ baseURL });
+    const musicErrors: string[] = [];
+    let stateWrites = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/music/playback-state") && request.method() === "PUT") stateWrites++;
+    });
+    page.on("pageerror", (error) => {
+      if (error.message.includes("/api/music/")) musicErrors.push(error.message);
+    });
     await login(page);
     for (let i = 0; i < 3; i++) {
       await page.waitForLoadState("networkidle");
@@ -224,7 +228,9 @@ test("WebKit reload keeps music state writes alive without interface errors", as
     }
     expect(stateWrites).toBeGreaterThanOrEqual(3);
     expect(musicErrors).toEqual([]);
-  } finally { await browser.close(); }
+  } finally {
+    await close();
+  }
 });
 
 test("copywork lifecycle isolates private ink, retries saves and shares, publishes and recalls", async ({
@@ -400,7 +406,6 @@ test("guided copywork writes, resumes an unfinished glyph, frames, saves and mar
   await dialog.getByRole("button", { name: "下次继续写" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
-  await ensureBibleOpen(page);
   await openBibleHome(page);
   await page.getByRole("tab", { name: "我的抄写", exact: true }).click();
   await page
@@ -643,7 +648,6 @@ test("skipped slots survive draft reload and can be filled before completion", a
   await expect(dialog.locator(".writing-heading")).toContainText("2 / 5");
   await dialog.getByRole("button", { name: "下次继续写", exact: true }).click();
   await page.reload();
-  await ensureBibleOpen(page);
   await openBibleHome(page);
   await page.getByRole("tab", { name: "我的抄写", exact: true }).click();
   await page.getByRole("button", { name: /本机草稿/ }).first().click();
@@ -658,16 +662,11 @@ test("skipped slots survive draft reload and can be filled before completion", a
   await dialog.getByRole("button", { name: "存入我的圣经", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "抄写册页", exact: true }).locator(".copywork-paper")).toBeVisible();
 });
-test("WebKit touch input retains unfinished ink and shows natural narrow glyph bounds", async () => {
+test("WebKit touch input retains unfinished ink and shows natural narrow glyph bounds", async ({ baseURL }) => {
   test.setTimeout(60000);
-  const browser = await webkit.launch();
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    baseURL: "http://127.0.0.1:4173"
-  });
-  const page = await context.newPage();
+  const { browser, close } = await launchWebKitServer();
   try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL });
     await login(page);
     await openVerse(page);
     const canvas = page.getByLabel("经文抄写手写板");
@@ -703,12 +702,11 @@ test("WebKit touch input retains unfinished ink and shows natural narrow glyph b
     await expect(page.getByRole("button", { name: /重写第 2 字/ })).toBeVisible();
     await page.getByRole("button", { name: "下次继续写" }).click();
   } finally {
-    await context.close();
-    await browser.close();
+    await close();
   }
 });
 
-test("minimal copywork bubbles replay in place, link context, and show all legacy pages without pagination", async ({ page, request }) => {
+test("minimal copywork bubbles replay in place, link context, and show all legacy pages without pagination", async ({ page, request, baseURL }) => {
   test.setTimeout(120000);
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -850,11 +848,10 @@ test("minimal copywork bubbles replay in place, link context, and show all legac
   const adminHeaders = { Authorization: `Bearer ${await token(request)}` };
   const readerAccount = await request.post("/api/admin/accounts", { headers: adminHeaders, data: { username, password, displayName: "抄写读者" } });
   expect(readerAccount.ok(), await readerAccount.text()).toBeTruthy();
-  const browser = await webkit.launch();
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL: "http://127.0.0.1:4173" });
-  const receiver = await context.newPage();
-  receiver.on("pageerror", (error) => pageErrors.push(error.message));
+  const { browser, close } = await launchWebKitServer();
   try {
+    const receiver = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL });
+    receiver.on("pageerror", (error) => pageErrors.push(error.message));
     await login(receiver, username, password);
     const receivedCard = receiver.locator(".copywork-card.message").last();
     const receivedPaper = receivedCard.locator(".copywork-paper");
@@ -903,5 +900,7 @@ test("minimal copywork bubbles replay in place, link context, and show all legac
     await receivedViewer.getByRole("button", { name: "作品详情", exact: true }).click();
     await expect(receivedViewer.locator(".viewer-details")).toContainText("已公开 · 站内可见");
     expect(pageErrors).toEqual([]);
-  } finally { await context.close(); await browser.close(); }
+  } finally {
+    await close();
+  }
 });

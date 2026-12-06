@@ -2,11 +2,10 @@ import { expect, type Page } from "@playwright/test";
 
 export async function ensureBibleOpen(page: Page) {
   const workspace = page.locator(".bible-workspace");
-  if (!await workspace.isVisible()) {
-    const toggle = page.locator(".bible-header-trigger");
-    await expect(toggle).toBeVisible();
-    if (await toggle.getAttribute("aria-pressed") === "false") await toggle.click();
-  }
+  const opener = page.locator('.bible-header-trigger[aria-pressed="false"]:enabled');
+  // A restored mobile reader can become visible without mounting the chat header.
+  await expect(workspace.or(opener).filter({ visible: true }).first()).toBeVisible();
+  if (!await workspace.isVisible()) await opener.click();
   await expect(workspace).toBeVisible();
 }
 

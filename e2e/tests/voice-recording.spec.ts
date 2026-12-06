@@ -1,19 +1,60 @@
-import { test, expect, chromium, webkit } from "@playwright/test";
+import { test, expect, chromium, type BrowserContext } from "@playwright/test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
+import { launchWebKitServer } from "../helpers/webkit.js";
+
+function installVoiceRecorderFixture(bytes: number[]) {
+  if (window.MediaRecorder) return;
+
+  // Linux Playwright WebKit can capture a test stream but is built without
+  // MediaRecorder. Supply asynchronous recorder events and a known audio blob.
+  class FixtureRecorder {
+    readonly mimeType = "audio/mp4";
+    state: RecordingState = "inactive";
+    onstart?: () => void;
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+
+    constructor(readonly stream: MediaStream) {}
+
+    static isTypeSupported(type: string) { return type === "audio/mp4"; }
+
+    start() {
+      if (!this.stream.active) throw new DOMException("The test stream is inactive", "InvalidStateError");
+      this.state = "recording";
+      window.setTimeout(() => this.onstart?.(), 0);
+    }
+
+    stop() {
+      this.state = "inactive";
+      const data = new Blob([Uint8Array.from(bytes)], { type: this.mimeType });
+      window.setTimeout(() => {
+        this.ondataavailable?.({ data });
+        this.onstop?.();
+      }, 0);
+    }
+  }
+
+  Object.defineProperty(window, "MediaRecorder", { value: FixtureRecorder, configurable: true });
+}
 
 for (const browserName of ["chromium", "webkit"] as const) {
   for (const width of [360, 390, 1280]) {
-    test(`voice lifecycle and single retained draft ${browserName} ${width}`, async () => {
-      const browser = await (browserName === "webkit" ? webkit : chromium).launch();
-      const context = await browser.newContext({ viewport: { width, height: 900 }, baseURL: "http://127.0.0.1:4173" });
-      const page = await context.newPage();
+    test(`voice lifecycle and single retained draft ${browserName} ${width}`, async ({ baseURL }, info) => {
+      test.setTimeout(60_000);
       const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "voice-recording-e2e-"));
+      let context: BrowserContext | undefined;
+      let closeBrowser: (() => Promise<void>) | undefined;
       try {
+        const owned = browserName === "webkit" ? await launchWebKitServer() : null;
+        const browser = owned?.browser ?? await chromium.launch();
+        closeBrowser = owned?.close ?? (() => browser.close());
+        context = await browser.newContext({ viewport: { width, height: 900 }, baseURL });
+        const page = await context.newPage();
         await context.addInitScript(() => {
           let requests = 0;
           let holdNext = false;
@@ -38,7 +79,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
             // WebKit replaces the early MediaDevices wrapper as the document loads.
             Object.defineProperty(MediaDevices.prototype, "getUserMedia", { configurable: true, value: getTestStream });
           } });
-          // Real MediaRecorder and IndexedDB; only the microphone source is synthetic.
+          // Supply a synthetic microphone to the native recorder when available.
           const getTestStream = async () => {
             requests++;
             if (holdNext) { holdNext = false; await new Promise<void>((resolve) => { releaseHeld = resolve; }); }
@@ -91,6 +132,27 @@ for (const browserName of ["chromium", "webkit"] as const) {
 
         await page.evaluate(() => (window as Window & { prepareVoiceTestSource: () => Promise<void> }).prepareVoiceTestSource());
         await expect(mic).toBeEnabled();
+        if (!await page.evaluate(() => typeof window.MediaRecorder === "function")) {
+          expect(browserName).toBe("webkit");
+          const [notice] = await Promise.all([
+            page.waitForEvent("dialog", { timeout: 5000 }).then(async dialog => {
+              const message = dialog.message();
+              await dialog.dismiss();
+              return message;
+            }),
+            mic.click()
+          ]);
+          expect(notice).toBe("当前浏览器不支持录音");
+          await mic.click();
+          await expect(drawer).toBeHidden();
+
+          info.annotations.push({ type: "fixture", description: "This WebKit build has no MediaRecorder; using synthetic recorder events and audio bytes." });
+          const file = path.join(scratch, "fixture.m4a");
+          await promisify(execFile)("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "aac", file], { timeout: 10_000 });
+          const bytes = Array.from(await fs.readFile(file));
+          await context.addInitScript(installVoiceRecorderFixture, bytes);
+          await page.evaluate(installVoiceRecorderFixture, bytes);
+        }
         await page.evaluate(() => (window as Window & { holdVoiceTestSource: () => void }).holdVoiceTestSource());
         await mic.click();
         await expect(drawer).toContainText("正在申请麦克风");
@@ -176,7 +238,17 @@ for (const browserName of ["chromium", "webkit"] as const) {
         await page.reload();
         await expect(outside).toBeVisible();
         await expect(drawer).toBeHidden();
-      } finally { await context.close(); await browser.close(); await fs.rm(scratch, { recursive: true, force: true }); }
+      } finally {
+        try {
+          await context?.close();
+        } finally {
+          try {
+            await closeBrowser?.();
+          } finally {
+            await fs.rm(scratch, { recursive: true, force: true });
+          }
+        }
+      }
     });
   }
 }
