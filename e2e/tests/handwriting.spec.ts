@@ -1,7 +1,8 @@
-import { expect, test, webkit, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 import { HANDWRITING_DEFAULT_BRUSH_ALGORITHM } from "../../src/shared/handwriting.js";
 import { focusChat } from "../helpers/chat.js";
+import { launchWebKitServer } from "../helpers/webkit.js";
 
 type Account = { username: string; password: string };
 
@@ -450,11 +451,13 @@ test("毛笔算法和颜色保存后保持选择并在刷新后恢复", async ({
   }
 });
 
-test("真迹壹在 Chromium 与 WebKit 保存参数、鼠标触摸书写并发送持久化", async ({ page }) => {
+test("真迹壹在 Chromium 与 WebKit 保存参数、鼠标触摸书写并发送持久化", async ({ baseURL, page }) => {
   test.setTimeout(90000);
-  const safari = await webkit.launch();
-  const safariPage = await safari.newPage();
+  const { browser: safari, close } = await launchWebKitServer();
+  let safariContext: BrowserContext | undefined;
   try {
+    safariContext = await safari.newContext({ baseURL });
+    const safariPage = await safariContext.newPage();
     for (const [name, target] of [["chromium", page], ["webkit", safariPage]] as const) {
       const threshold = name === "chromium" ? "240" : "260";
       const scale = name === "chromium" ? "0.07" : "0.08";
@@ -526,7 +529,7 @@ test("真迹壹在 Chromium 与 WebKit 保存参数、鼠标触摸书写并发�
       expect((await latestHandwriting(target))!.payload).toMatchObject(expected);
     }
   } finally {
-    await safari.close();
+    await close(safariContext);
   }
 });
 
