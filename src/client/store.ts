@@ -56,6 +56,7 @@ type MessageWindowCache = {
   prefetchedOlder: MessageDTO[];
 };
 type ChannelReadSync = { channelId: number; lastReadMessageId: number; unreadCount: number };
+type ReactionNotificationChanges = { likes: Set<number>; favorites: Set<number> };
 const MESSAGE_PAGE_SIZE = 80;
 const MESSAGE_WINDOW_LIMIT = 480;
 const MESSAGE_CACHE_KEY_LIMIT = 24;
@@ -175,6 +176,7 @@ export const useChatStore = defineStore("chat", {
     readNotificationKeys: [] as string[],
     notificationReadError: "",
     notificationReadsReady: false,
+    reactionNotificationChanges: null as ReactionNotificationChanges | null,
     likeNotifications: [] as LikeNotificationDTO[],
     favoriteNotifications: [] as FavoriteNotificationDTO[],
     storyActivity: { hasUnreadStories: false, notifications: [] } as StoryActivityDTO,
@@ -336,6 +338,7 @@ export const useChatStore = defineStore("chat", {
           this.readNotificationKeys = [];
           this.notificationReadError = "";
           this.notificationReadsReady = false;
+          this.reactionNotificationChanges = null;
         }
         this.account = me.account;
         void this.loadWallpaper();
@@ -371,6 +374,7 @@ export const useChatStore = defineStore("chat", {
       this.readNotificationKeys = [];
       this.notificationReadError = "";
       this.notificationReadsReady = false;
+      this.reactionNotificationChanges = null;
       if (this.account?.id !== account.id) { this.wallpaper = null; this.wallpaperRequest++; }
       this.account = account;
       rememberMsgwinAccount(account.id);
@@ -394,6 +398,7 @@ export const useChatStore = defineStore("chat", {
       this.readNotificationKeys = [];
       this.notificationReadError = "";
       this.notificationReadsReady = false;
+      this.reactionNotificationChanges = null;
       resetSermonState();
       this.likeNotifications = [];
       this.favoriteNotifications = [];
@@ -483,6 +488,9 @@ export const useChatStore = defineStore("chat", {
         // A failed write remains in durable storage for the next reconnect.
         await this.syncNotificationReads(accountId, pending).catch(() => { /* Error is exposed above; pending writes remain durable. */ });
       }
+      if ((this.account?.id || 0) !== accountId) return;
+      const changes = markRaw({ likes: new Set<number>(), favorites: new Set<number>() });
+      this.reactionNotificationChanges = changes;
       const [result, mentions] = await Promise.all([
         api<{ notifications: LikeNotificationDTO[]; favoriteNotifications?: FavoriteNotificationDTO[] }>("/api/like-notifications").catch(() => null),
         accountId ? api<{ ids: number[] }>("/api/notifications/mentions/read").catch(() => null) : null
@@ -490,9 +498,19 @@ export const useChatStore = defineStore("chat", {
       if ((this.account?.id || 0) !== accountId) return;
       for (const id of mentions?.ids || []) this.applyNotificationRead({ kind: "mention", id });
       if (mentions) this.notificationReadsReady = true;
+      if (this.reactionNotificationChanges !== changes) return;
+      this.reactionNotificationChanges = null;
       if (result) {
-        this.likeNotifications = result.notifications.filter((row) => !this.readNotificationKeys.includes(`like:${row.id}`));
-        this.favoriteNotifications = (result.favoriteNotifications || []).filter((row) => !this.readNotificationKeys.includes(`favorite:${row.id}`));
+        // Realtime events that arrived during this request take precedence over
+        // the older snapshot, including removed favorites absent from the live list.
+        this.likeNotifications = [
+          ...this.likeNotifications.filter((row) => changes.likes.has(row.id)),
+          ...result.notifications.filter((row) => !changes.likes.has(row.id))
+        ].filter((row) => !this.readNotificationKeys.includes(`like:${row.id}`)).slice(0, 20);
+        this.favoriteNotifications = [
+          ...this.favoriteNotifications.filter((row) => changes.favorites.has(row.id)),
+          ...(result.favoriteNotifications || []).filter((row) => !changes.favorites.has(row.id))
+        ].filter((row) => !this.readNotificationKeys.includes(`favorite:${row.id}`)).slice(0, 20);
       }
     },
     async loadStoryActivity() {
@@ -978,13 +996,16 @@ export const useChatStore = defineStore("chat", {
       socket.on("notification:read", (read: NotificationRead) => this.applyNotificationRead(read));
       socket.on("message:liked", (notification: LikeNotificationDTO) => {
         if (this.readNotificationKeys.includes(`like:${notification.id}`)) return;
+        this.reactionNotificationChanges?.likes.add(notification.id);
         this.likeNotifications = [notification, ...this.likeNotifications.filter((item) => item.id !== notification.id)].slice(0, 20);
       });
       socket.on("message:favorited", (notification: FavoriteNotificationDTO) => {
         if (this.readNotificationKeys.includes(`favorite:${notification.id}`)) return;
+        this.reactionNotificationChanges?.favorites.add(notification.id);
         this.favoriteNotifications = [notification, ...this.favoriteNotifications.filter((item) => item.id !== notification.id)].slice(0, 20);
       });
       socket.on("message:favorite-removed", (event: { id: number }) => {
+        this.reactionNotificationChanges?.favorites.add(event.id);
         this.favoriteNotifications = this.favoriteNotifications.filter((item) => item.id !== event.id);
       });
       socket.on("story:new", () => {

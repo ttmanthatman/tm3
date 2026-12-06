@@ -3,9 +3,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { createPinia, setActivePinia } from "pinia";
-import { Server as SocketIOServer } from "socket.io";
+import { Server as SocketIOServer, type Socket as ServerSocket } from "socket.io";
 import { toRaw } from "vue";
 import type { ChannelDTO, MessageDTO, PinnedDTO } from "../shared/types";
+import { HANDWRITING_DEFAULT_PREFERENCES } from "../shared/handwriting";
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>();
@@ -144,6 +145,58 @@ test("initial message load preserves realtime messages received while the reques
   }
 });
 
+
+test("a reaction snapshot preserves live favorites and removals received while it is pending", async (context) => {
+  const httpServer = createServer();
+  const ioServer = new SocketIOServer(httpServer);
+  let serverSocket: ServerSocket | undefined;
+  ioServer.on("connection", (socket) => { serverSocket = socket; });
+  await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const port = (httpServer.address() as AddressInfo).port;
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { protocol: "http:", host: `127.0.0.1:${port}`, hostname: "127.0.0.1", port: String(port) }
+  });
+
+  storage.clear();
+  storage.setItem("team-chat-token", "test-token");
+  setActivePinia(createPinia());
+  const { useChatStore } = await import("./store");
+  const store = useChatStore();
+  store.account = {
+    id: 1, username: "reader", displayName: "Reader", avatarPath: null, isAdmin: false, canPinMessages: false,
+    actorId: 1, theme: "default", handwritingPreferences: HANDWRITING_DEFAULT_PREFERENCES,
+    biblePreferences: {
+      outputFormat: "referenceVerseLines", referenceLabelMode: "normalizedFull",
+      combinedPassageMode: "compactEllipsis", quotationStyle: "fullWidth"
+    }
+  };
+  const removed = { id: 1, channelId: 1, messageId: 3, senderName: "Reader", favoriterName: "Friend", createdAt: "2026-10-14T00:00:00Z" };
+  const live = { ...removed, id: 2, messageId: 4 };
+  store.favoriteNotifications = [removed];
+  const originalFetch = globalThis.fetch;
+  let releaseSnapshot: ((value: Response) => void) | undefined;
+  globalThis.fetch = async (url) => String(url).endsWith("/api/like-notifications")
+    ? new Promise<Response>((resolve) => { releaseSnapshot = resolve; })
+    : Response.json({ ids: [] });
+  context.after(async () => {
+    store.socket?.disconnect();
+    globalThis.fetch = originalFetch;
+    await new Promise<void>((resolve) => ioServer.close(() => resolve()));
+    httpServer.close();
+  });
+
+  store.connectSocket();
+  await waitFor(() => Boolean(serverSocket && store.socket?.connected), "transport connection");
+  const loading = store.loadLikeNotifications();
+  await waitFor(() => Boolean(releaseSnapshot), "pending reaction snapshot");
+  serverSocket!.emit("message:favorited", live);
+  serverSocket!.emit("message:favorite-removed", { id: removed.id });
+  await waitFor(() => store.favoriteNotifications.length === 1 && store.favoriteNotifications[0].id === live.id, "both live events");
+  releaseSnapshot!(Response.json({ notifications: [], favoriteNotifications: [removed] }));
+  await loading;
+  assert.deepEqual(store.favoriteNotifications, [live]);
+});
 
 test("pinned:updated applies only to its own channel", async (context) => {
   const httpServer = createServer();
