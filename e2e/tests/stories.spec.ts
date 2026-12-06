@@ -156,7 +156,11 @@ test("故事发布、录音、称呼、权限、重试与响应式浏览", { tag
   for (const [gender, label] of [["unspecified", "TA的故事"], ["female", "她的故事"], ["male", "他的故事"]]) {
     expect((await request.patch("/api/me/profile", { headers: readerHeaders, data: { displayName: "故事读者", gender } })).ok()).toBeTruthy();
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
-    await page.getByRole("menuitem", { name: "成员列表", exact: true }).click();
+    await Promise.all([
+      page.waitForResponse(response => response.ok() && response.request().method() === "GET"
+        && /^\/api\/channels\/\d+\/members$/.test(new URL(response.url()).pathname)),
+      page.getByRole("menuitem", { name: "成员列表", exact: true }).click()
+    ]);
     await page.locator(".member-row").filter({ hasText: "故事读者" }).click();
     await page.getByRole("button", { name: label, exact: true }).click();
     await expect(page.getByRole("dialog", { name: label, exact: true })).toBeVisible();

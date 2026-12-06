@@ -73,6 +73,7 @@ export function useChannelManagement(options: UseChannelManagementOptions) {
   const memberPickerSelectedIds = ref<string[]>([]);
   const memberPickerBusy = ref(false);
   const memberManageMsg = ref("");
+  let memberPaneRefresh = 0;
   const ownerTransferOpen = ref(false);
   const ownerTransferChannel = ref<ChannelDTO | null>(null);
   const ownerTransferSuccessorId = ref<number | null>(null);
@@ -335,6 +336,15 @@ export function useChannelManagement(options: UseChannelManagementOptions) {
     memberManageMsg.value = "";
     options.membersCollapsed.value = false;
     options.showMembers.value = !options.showMembers.value;
+
+    const channelId = options.currentChannel.value?.id;
+    if (!options.showMembers.value || !channelId) return;
+    const refresh = ++memberPaneRefresh;
+    void store.loadMembers(channelId).catch((error: unknown) => {
+      if (refresh !== memberPaneRefresh || !options.showMembers.value || memberPaneChannelOverride.value) return;
+      if (options.currentChannel.value?.id !== channelId) return;
+      memberManageMsg.value = error instanceof Error ? error.message : "频道成员加载失败";
+    });
   }
 
   async function refreshMembersForChannel(channelId: number) {
