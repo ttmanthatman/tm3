@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { errors, expect, type Page } from "@playwright/test";
 
 // 2026-10 起桌面/iPad 登录后默认「圣经+聊天」分屏且频道列表折叠（见 bible-split 布局）。
 // 9 月前写下的聊天优先用例（smoke、弹窗、频道切换等）登录后调用 focusChat
@@ -12,7 +12,13 @@ export async function closeBibleWorkspace(page: Page) {
   if (!await bible.isVisible()) return;
   // Let the floating reading toolbar hide before using the Bible's own top bar.
   await page.mouse.move(10, 100);
-  await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
+  if (!await bible.isVisible()) return;
+  try {
+    await bible.getByRole("button", { name: "关闭圣经", exact: true }).click({ timeout: 10_000 });
+  } catch (error) {
+    // Responsive layout can hide the workspace while Playwright waits to click.
+    if (!(error instanceof errors.TimeoutError) || await bible.isVisible()) throw error;
+  }
   await expect(bible).toBeHidden();
 }
 

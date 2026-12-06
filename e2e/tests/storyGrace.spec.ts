@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { closeBibleWorkspace } from "../helpers/chat.js";
 import type { ChannelDTO, GracePayload, MessageDTO } from "../../src/shared/types.js";
 import type { StoryDTO, StoryPageDTO } from "../../src/shared/stories.js";
 
@@ -21,7 +21,6 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toBeVisible();
-  await focusChat(page);
   const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
   const headers = { Authorization: `Bearer ${token}` };
   const me = (await (await request.get("/api/auth/me", { headers })).json()).account;
@@ -50,6 +49,9 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     const voiceOnly = await publish("", 0, true);
     const stories = async () => (await (await request.get(`/api/stories?actorId=${me.actorId}`, { headers })).json()) as StoryPageDTO;
     const before = await stories();
+    // Close the restored reader just before opening the story from chat.
+    await closeBibleWorkspace(page);
+    await expect(page.locator(".scrim")).toBeHidden();
     await page.locator(".story-header-trigger").click();
     await page.getByRole("button", { name: "我们的故事，点击切换" }).click();
     const own = page.getByRole("dialog", { name: "我的故事", exact: true });
@@ -118,7 +120,7 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     expect((await request.get(voiceUrl, { headers, maxRedirects: 0 })).status()).toBe(200);
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toBeVisible();
-    await focusChat(page);
+    await closeBibleWorkspace(page);
     await expect(rendered.getByRole("button", { name: "播放恩典语音" })).toBeVisible();
     await rendered.getByRole("button", { name: "编辑卡片" }).click();
     const editor = page.getByRole("dialog", { name: "编辑恩典卡片", exact: true });
@@ -153,7 +155,8 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     await page.evaluate((readerToken: string) => localStorage.setItem("team-chat-token", readerToken), reader.token);
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toBeVisible();
-    await focusChat(page);
+    await closeBibleWorkspace(page);
+    await expect(page.locator(".scrim")).toBeHidden();
     await page.locator(".story-header-trigger").click();
     const feed = page.getByRole("dialog", { name: "我们的故事", exact: true });
     await expect(feed.locator(".story-moment").first()).toBeVisible();
