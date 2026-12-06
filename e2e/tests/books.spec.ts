@@ -652,6 +652,8 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
       await expect.poll(async () => Math.abs(Number(await page.getByRole("slider", { name: "阅读进度" }).inputValue()) - sharedFraction)).toBeLessThan(.04);
       await page.goto(sharedUrl.href);
+      // The cold link restores the account and bookshelf before mounting the reader.
+      await expect(page.locator(".book-workspace .book-reader")).toBeVisible();
       await readingFrame(page);
       await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
       await expect.poll(async () => Math.abs(Number(await page.getByRole("slider", { name: "阅读进度" }).inputValue()) - sharedFraction)).toBeLessThan(.04);
