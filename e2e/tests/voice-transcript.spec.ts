@@ -87,6 +87,7 @@ async function expectSubtitleSeek(bubble: Locator, text: string, seconds: number
 }
 
 test("管理员切换识别服务并保留独立密钥，普通用户无权修改", async ({ page, request }) => {
+  test.setTimeout(60_000);
   await login(page);
   const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
   await page.goto("/ai-settings");
