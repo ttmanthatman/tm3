@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { AiSettingsDTO, ChannelDTO, MessageDTO } from "../../src/shared/types.js";
 import type { AssistantToolsSettingsDTO } from "../../src/shared/assistantTools.js";
 import { QUESTION_ASSISTANT_MEDIA_PROTOCOL } from "../../src/shared/virtualCharacters.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { focusChat } from "../helpers/chat.js";
+import { serverIntegrationTest } from "../helpers/server-integration.js";
 
+const test = serverIntegrationTest("virtual-role-conversations");
 test.use({ serviceWorkers: "block" });
 test.setTimeout(120_000);
 
