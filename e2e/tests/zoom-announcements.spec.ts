@@ -29,13 +29,17 @@ test("Zoom events create durable centered notices in every public chat, deduplic
   const headers = { Authorization: `Bearer ${token}` };
   expect((await request.put("/api/admin/zoom/link", { headers, data: { url: meetingUrl } })).ok()).toBe(true);
   const prisma = new PrismaClient();
+  const fixtureChannelIds: number[] = [];
   try {
-    const excluded = await prisma.channel.create({ data: { name: "Zoom E2E private", isPrivate: true } });
-    const direct = await prisma.channel.create({ data: { name: "Zoom E2E direct", kind: "direct", isPrivate: true } });
+    const uuid = randomUUID();
+    const [secondary, excluded, direct] = await prisma.$transaction([
+      prisma.channel.create({ data: { name: `Zoom E2E public ${uuid.slice(0, 8)}`, kind: "standard", isPrivate: false } }),
+      prisma.channel.create({ data: { name: "Zoom E2E private", isPrivate: true } }),
+      prisma.channel.create({ data: { name: "Zoom E2E direct", kind: "direct", isPrivate: true } })
+    ]);
+    fixtureChannelIds.push(secondary.id, excluded.id, direct.id);
     const publicChannels = await prisma.channel.findMany({ where: { kind: "standard", isPrivate: false }, select: { id: true, name: true } });
     const current = publicChannels.find(channel => channel.name === E2E_CHANNELS.default)!;
-    const secondary = publicChannels.find(channel => channel.name === E2E_CHANNELS.secondary)!;
-    const uuid = randomUUID();
     const eventTs = Date.now();
     async function notify(event: string, time = eventTs, instance = uuid, signatureSecret = secret) {
       const timestamp = String(Math.floor(Date.now() / 1000));
@@ -98,9 +102,9 @@ test("Zoom events create durable centered notices in every public chat, deduplic
     await page.reload(); await expect(page.getByTestId("active-channel-name")).toBeVisible(); await focusChat(page);
     await expect(start).toHaveCount(1); await expect(ended).toHaveCount(1);
     await page.locator(".channel-row-wrap > .channel-row").filter({
-      has: page.getByText(E2E_CHANNELS.secondary, { exact: true })
+      has: page.getByText(secondary.name, { exact: true })
     }).click();
-    await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
+    await expect(page.getByTestId("active-channel-name")).toHaveText(secondary.name);
     await expect(start).toBeVisible(); await expect(ended).toBeVisible();
     const history = await request.get(`/api/messages?channelId=${secondary.id}`, { headers });
     expect(history.ok()).toBe(true);
@@ -149,5 +153,11 @@ test("Zoom events create durable centered notices in every public chat, deduplic
       await expect(observer.locator(".chat-activity-ticker").filter({ hasText: exploring })).toHaveCount(0);
     } finally { await observer.close(); }
     expect(errors).toEqual([]);
-  } finally { await prisma.$disconnect(); }
+  } finally {
+    try {
+      await prisma.channel.deleteMany({ where: { id: { in: fixtureChannelIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  }
 });

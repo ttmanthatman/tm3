@@ -39,7 +39,9 @@ test("把照片拖进故事窗口直接开始发布，发布窗内还能继续�
   const png: DragFile = { name: `拖入发布窗-${randomUUID()}.png`, base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", mime: "image/png" };
 
   await page.locator(".story-header-trigger").click();
-  await expect(page.getByRole("dialog", { name: "我们的故事" })).toBeVisible();
+  const feed = page.getByRole("dialog", { name: "我们的故事", exact: true });
+  await expect(feed).toBeVisible();
+  await expect(feed.getByRole("button", { name: "发布", exact: true })).toBeVisible();
 
   await dispatchDrag(page, ".story-scroll", "dragenter", null);
   await expect(page.locator(".story-drop-mask")).toBeHidden();
