@@ -92,10 +92,10 @@ test("管理员切换识别服务并保留独立密钥，普通用户无权修�
 });
 
 for (const browserName of ["chromium", "webkit"] as const) {
-  test(`${browserName}：共享字幕随播放、暂停、跳转和重播显示，全文可折叠`, async ({ request }) => {
+  test(`${browserName}：共享字幕随播放、暂停、跳转和重播显示，全文可折叠`, async ({ baseURL, request }) => {
     test.setTimeout(90_000);
     const browser = await (browserName === "webkit" ? webkit : chromium).launch();
-    const context = await browser.newContext({ baseURL: "http://127.0.0.1:4173", viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     await observeAudio(page);
     const prisma = new PrismaClient();
@@ -174,7 +174,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
       expect(reused.ok()).toBe(true);
       expect(await reused.json()).toMatchObject({ cached: true, transcriptWords: words });
       // A separate browser context verifies another user's persisted message view.
-      const memberContext = await browser.newContext({ baseURL: "http://127.0.0.1:4173", viewport: { width: 390, height: 844 } });
+      const memberContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
       try {
         const memberPage = await memberContext.newPage();
         await observeAudio(memberPage);
@@ -182,12 +182,22 @@ for (const browserName of ["chromium", "webkit"] as const) {
         const memberRow = memberPage.locator(`.message-row[data-message-id="${message.id}"]`);
         await memberRow.getByRole("button", { name: "查看全文", exact: true }).click();
         await expect(memberRow.locator(".voice-transcript-bubble")).toHaveText("第一句，第二句，最后一句。");
-        await expectSubtitleSeek(memberPage, memberRow.locator(".voice-transcript-bubble"), "最后一句。", 4.5);
+        const unread = memberRow.locator(".voice-unread-dot");
+        await expect(unread).toHaveCount(1);
+        // Wait for the actual playback start before pausing the optimistic playing state.
+        const [listened] = await Promise.all([
+          memberPage.waitForRequest(request =>
+            request.method() === "POST" && new URL(request.url()).pathname === `/api/messages/${message.id}/voice-listened`
+          ),
+          expectSubtitleSeek(memberPage, memberRow.locator(".voice-transcript-bubble"), "最后一句。", 4.5)
+        ]);
         await memberRow.getByRole("button", { name: "暂停语音", exact: true }).click();
-        await expect(memberRow.locator(".voice-unread-dot")).toHaveCount(0);
+        expect((await listened.response())?.ok()).toBe(true);
+        await expect(unread).toHaveCount(0);
         await memberPage.reload();
         await memberRow.getByRole("button", { name: "查看全文", exact: true }).click();
         await expect(memberRow.locator(".voice-transcript-word")).toHaveCount(3);
+        await expect(unread).toHaveCount(0);
       } finally { await memberContext.close(); }
     } finally {
       await prisma.$disconnect();
