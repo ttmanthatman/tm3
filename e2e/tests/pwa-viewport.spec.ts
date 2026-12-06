@@ -38,6 +38,7 @@ for (const scenario of [
       })), account.id);
       await page.reload();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+      await page.addStyleTag({ content: ":root { --safe-bottom: 34px; }" });
       const appHeight = () => page.locator(".app-shell").evaluate(element => element.getBoundingClientRect().height);
       await expect.poll(appHeight).toBe(scenario.height);
       const input = page.locator(".composer textarea");
@@ -59,6 +60,7 @@ for (const scenario of [
       await expect.poll(appHeight).toBe(scenario.height - 300);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
       await expect(page.locator("html")).toHaveAttribute("data-keyboard-open", "");
+      await expect(page.locator(".composer")).toHaveCSS("padding-bottom", "8px");
       const inputBox = (await input.boundingBox())!;
       expect(inputBox.y).toBeGreaterThanOrEqual(0);
       expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(scenario.height - 300);
@@ -73,7 +75,6 @@ for (const scenario of [
       expect(composer.y + composer.height).toBeCloseTo(scenario.height, 0);
       // Preserve the complete Home-indicator inset, even on engines where the
       // native env() value is zero. The editor must finish above that region.
-      await page.addStyleTag({ content: ":root { --safe-bottom: 34px; }" });
       const safeInputBox = (await input.boundingBox())!;
       expect(scenario.height - safeInputBox.y - safeInputBox.height).toBeGreaterThanOrEqual(34);
       await page.screenshot({ path: test.info().outputPath("pwa-viewport.png") });

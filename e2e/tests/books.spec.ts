@@ -89,6 +89,7 @@ for (const engine of ["chromium", "webkit"] as const) {
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Escape");
       await page.locator(".reading-toolbar-reveal").focus();
+      await expect(page.getByRole("button", { name: "打开书架面板", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "打开书架面板", exact: true }).click();
       await expect(page.locator(".book-reader")).toBeVisible();
       await page.setViewportSize({ width: 1280, height: 900 });
