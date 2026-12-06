@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { offsetDateTimeSchema } from "@shared/validation";
 import { BIBLE_NOTE_TEXT_MAX, type BibleNoteDTO, type BibleNoteSelection } from "@shared/bibleNotes";
 import { bookNoteInputV2Schema, type BookNoteDTO, type BookNoteInput } from "@shared/bookNotes";
 
@@ -6,7 +7,7 @@ export const NOTES_BACKUP_MAX_BYTES = 10 * 1024 * 1024;
 export const NOTES_BACKUP_MAX_COUNT = 5000;
 export type NotesDomain = "bible" | "books";
 const integer = z.number().int().positive().safe();
-const date = z.string().datetime({ offset: true });
+const date = offsetDateTimeSchema;
 const sourceSchema = z.object({
   translation: z.string().min(1).max(30), translationName: z.string().max(200),
   copyright: z.string().max(2000), bookCode: z.string().length(3), chapter: integer,
@@ -14,12 +15,12 @@ const sourceSchema = z.object({
   text: z.string().min(1).max(BIBLE_NOTE_TEXT_MAX)
 }).strict().refine((source) => source.verseStart === source.verseEnd, "只支持单节经文笔记");
 const bibleNoteSchema = z.object({
-  id: z.string().uuid().transform((id) => id.toLowerCase()), source: sourceSchema,
+  id: z.guid().transform((id) => id.toLowerCase()), source: sourceSchema,
   text: z.string().trim().min(1).max(BIBLE_NOTE_TEXT_MAX), createdAt: date, updatedAt: date,
   publishedAt: date.nullable()
 }).strict();
 const bookNoteSchema = bookNoteInputV2Schema.extend({
-  id: z.string().uuid().transform((id) => id.toLowerCase()), bookId: integer,
+  id: z.guid().transform((id) => id.toLowerCase()), bookId: integer,
   bookTitle: z.string().min(1).max(200), bookAuthor: z.string().max(120), createdAt: date, updatedAt: date
 }).strict();
 const header = { format: z.literal("team-chat-notes"), version: z.literal(1), accountId: integer, exportedAt: date };
@@ -148,7 +149,7 @@ export async function importNotesBackup(value: NotesBackup, accountId: number, c
       else {
         active();
         try {
-          const id = z.string().uuid().parse(newId());
+          const id = z.guid().parse(newId());
           if (ids.has(id)) throw new Error("导入编号冲突，请重试");
           const { translation, bookCode, chapter, verseStart: verse } = note.source;
           const saved = await client.createBible(id, { translation, bookCode, chapter, verse }, note.text);
@@ -186,7 +187,7 @@ export async function importNotesBackup(value: NotesBackup, accountId: number, c
       else {
         active();
         try {
-          const id = z.string().uuid().parse(newId());
+          const id = z.guid().parse(newId());
           if (inventory.ids.has(id)) throw new Error("导入编号冲突，请重试");
           const input = { quote: note.quote, text: note.text, chapter: note.chapter, fraction: note.fraction, ...(note.handwriting !== undefined ? { handwriting: note.handwriting } : {}), ...(note.color ? { color: note.color } : {}), ...(note.draft !== undefined ? { draft: note.draft } : {}), ...(note.locator && note.locator.bookId === book.id ? { locator: note.locator } : {}) };
           const saved = await client.createBook(book.id, id, input);

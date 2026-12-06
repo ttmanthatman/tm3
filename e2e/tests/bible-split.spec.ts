@@ -87,19 +87,24 @@ test("pinned viewer stays within chat in both split orders and narrow layouts", 
       await page.setViewportSize({ width, height: 900 });
       for (let order = 0; order < (width >= 957 ? 2 : 1); order++) {
         if (order) await page.getByRole("button", { name: "左右交换圣经和聊天", exact: true }).click();
-        await expect.poll(async () => {
-          const chat = (await page.locator(".chat-pane").boundingBox())!;
-          const shell = (await viewer.boundingBox())!;
-          return Math.abs(chat.width - shell.width);
-        }).toBeLessThan(.5);
-        const chat = (await page.locator(".chat-pane").boundingBox())!;
-        const shell = (await viewer.boundingBox())!;
-        const modal = (await page.locator(".pinned-view-modal").boundingBox())!;
-        expect(shell.x).toBeCloseTo(chat.x, 0);
-        expect(shell.width).toBeCloseTo(chat.width, 0);
-        expect(modal.x).toBeGreaterThanOrEqual(chat.x);
-        expect(modal.x + modal.width).toBeLessThanOrEqual(chat.x + chat.width);
-        expect(modal.y + modal.height).toBeLessThanOrEqual(chat.y + chat.height);
+        await expect(async () => {
+          const { chat, shell, modal } = await viewer.evaluate(element => {
+            const readBox = (target: Element) => {
+              const { left, width, right, bottom } = target.getBoundingClientRect();
+              return { left, width, right, bottom };
+            };
+            return {
+              chat: readBox(element.closest(".chat-pane")!),
+              shell: readBox(element),
+              modal: readBox(element.querySelector(".pinned-view-modal")!)
+            };
+          });
+          expect(shell.left).toBeCloseTo(chat.left, 0);
+          expect(shell.width).toBeCloseTo(chat.width, 0);
+          expect(modal.left).toBeGreaterThanOrEqual(chat.left);
+          expect(modal.right).toBeLessThanOrEqual(chat.right);
+          expect(modal.bottom).toBeLessThanOrEqual(chat.bottom);
+        }).toPass({ timeout: 10_000 });
         await expect(viewer.getByRole("button", { name: "朕知道了" })).toBeVisible();
         expect(await page.locator(".pinned-view-body").evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
         await viewer.screenshot({ path: test.info().outputPath(`pinned-${width}-${order}.png`) });
@@ -514,23 +519,37 @@ test("structured scripture survives socket send and reload and opens its transla
 
 test("fullscreen Bible suspends chat visuals, receives messages and preserves the history position", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  const jumpNewest = page.getByRole("button", { name: "跳到最新消息", exact: true });
+  // A slow music catalogue must not reset the chat after the reader scrolls up.
+  await page.route("**/api/music/tracks", async route => {
+    await jumpNewest.waitFor({ state: "visible" });
+    await route.continue();
+  }, { times: 1 });
   const { adminToken } = await login(page);
+  const fullscreen = page.getByRole("button", { name: "圣经全屏", exact: true });
+  await expect(fullscreen).toBeVisible();
   await page.getByRole("button", { name: "展开频道", exact: true }).click();
   await page.locator(".channel-row").filter({ hasText: E2E_PERF.channel }).first().click();
   await page.getByRole("button", { name: "收起频道", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_PERF.channel);
   const scroller = page.locator(".messages-scroll");
   await expect(scroller).toContainText(E2E_PERF.messagePrefix);
+  const tracksFinished = page.waitForEvent("requestfinished", request =>
+    request.method() === "GET" && new URL(request.url()).pathname === "/api/music/tracks"
+  );
   await scroller.hover();
   await page.mouse.wheel(0, -800);
-  await expect(page.getByRole("button", { name: "跳到最新消息", exact: true })).toBeVisible();
+  await expect(jumpNewest).toBeVisible();
+  const tracksRequest = await tracksFinished;
+  expect((await tracksRequest.response())?.ok()).toBe(true);
   await page.waitForTimeout(250);
+  await expect(jumpNewest).toBeVisible();
   const anchor = await scroller.evaluate((element) => {
     const top = element.getBoundingClientRect().top;
     const message = [...element.querySelectorAll<HTMLElement>("[data-message-id]")].find((node) => node.getBoundingClientRect().bottom > top)!;
     return { id: message.dataset.messageId!, offset: message.getBoundingClientRect().top - top };
   });
-  await page.getByRole("button", { name: "圣经全屏", exact: true }).click();
+  await fullscreen.click();
   await expect(scroller).toHaveCount(0);
   const { channelId } = await chatState(page);
   const hiddenMessage = `全屏时接收消息 ${randomUUID()}`;
@@ -549,7 +568,7 @@ test("fullscreen Bible suspends chat visuals, receives messages and preserves th
     const message = page.locator(`[data-message-id="${anchor.id}"]`).first();
     return Math.abs(await message.evaluate((element) => element.getBoundingClientRect().top) - top - anchor.offset);
   }).toBeLessThan(4);
-  await page.getByRole("button", { name: "跳到最新消息", exact: true }).click();
+  await jumpNewest.click();
   await expect(scroller).toContainText(hiddenMessage);
 });
 
@@ -817,6 +836,15 @@ for (const engine of ["chromium", "webkit"] as const) {
       await expect.poll(thumbColor).toContain("rgba(0, 0, 0, 0)");
       await scroll.hover();
       await expect.poll(thumbColor).toContain("168, 148, 119");
+
+      const reveal = page.locator(".reading-toolbar-reveal");
+      await reveal.focus();
+      await toolbar.getByRole("combobox", { name: "面板排列方式", exact: true }).selectOption("rows");
+      const closeBook = toolbar.getByRole("button", { name: "关闭书架面板", exact: true });
+      await closeBook.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".book-workspace")).toBeHidden();
+      await expect(reveal).toBeFocused();
     } finally { await context.close(); await owned?.close(); }
   });
 }

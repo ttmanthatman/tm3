@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 async function blockPublicNetwork(page: Page) {
   await page.route("**/*", async (route) => {
@@ -19,11 +19,10 @@ function channelRow(page: Page, name: string) {
 }
 
 async function loginAsAdmin(page: Page) {
+  await prepareChatLogin(page, E2E_ADMIN);
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  await expect(page.locator(".connection-banner")).toHaveCount(0);
   await focusChat(page);
 }
 
@@ -164,6 +163,9 @@ test("消息加载失败后可点按错误横幅手动重试并恢复", async ({
   const errorBanner = page.locator(".message-load-banner.message-load-error");
   await expect(errorBanner).toBeVisible({ timeout: 15_000 });
 
+  const closeChannels = page.getByRole("button", { name: "收起频道", exact: true });
+  if (await closeChannels.isVisible()) await closeChannels.click();
+  await expect(page.locator(".scrim")).toBeHidden();
   // 恢复网络后点按横幅重试：横幅消失、目标频道的消息渲染出来。
   await page.unroute("**/api/*");
   await errorBanner.click();

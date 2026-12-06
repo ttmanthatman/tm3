@@ -3,6 +3,7 @@ import path from "node:path";
 import { Prisma, type Actor, type Message, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
+import { utcDateTimeSchema } from "../../shared/validation.js";
 import type { MessageDTO, MusicPlaylistDTO, MusicTrackDTO } from "../../shared/types.js";
 import { isQualifiedMusicPlay } from "../../shared/musicPlayback.js";
 import { canManageMusicAsset, canManageMusicRole, isMusicFileName } from "../music.js";
@@ -295,7 +296,7 @@ export function registerMusicRoutes(app: FastifyInstance, deps: MusicRouteDepend
         trackId: z.number().int().positive().nullable().default(null),
         progressMs: z.number().int().min(0).max(24 * 60 * 60 * 1000),
         playbackMode: z.enum(["playlist", "single", "shuffle"]),
-        knownUpdatedAt: z.string().datetime().optional()
+        knownUpdatedAt: utcDateTimeSchema.optional()
       })
       .parse(request.body);
     const current = await prisma.musicPlaybackState.findUnique({ where: { accountId: auth.accountId } });
@@ -374,7 +375,7 @@ export function registerMusicRoutes(app: FastifyInstance, deps: MusicRouteDepend
     const trackId = Number((request.params as { id: string }).id);
     const body = z
       .object({
-        playbackId: z.string().uuid(),
+        playbackId: z.guid(),
         durationMs: z.number().int().min(5_000).max(6 * 60 * 60 * 1000),
         listenedMs: z.number().int().positive().max(6 * 60 * 60 * 1000)
       })
@@ -414,7 +415,7 @@ export function registerMusicRoutes(app: FastifyInstance, deps: MusicRouteDepend
     if (!Number.isInteger(trackId) || trackId <= 0) return reply.code(400).send({ success: false, message: "歌曲参数无效" });
     const body = z
       .object({
-        playbackId: z.string().uuid(),
+        playbackId: z.guid(),
         state: z.enum(["started", "progress", "paused", "changed", "ended", "error"]),
         progressMs: z.number().int().min(0).max(6 * 60 * 60 * 1000),
         listenedMs: z.number().int().min(0).max(6 * 60 * 60 * 1000),

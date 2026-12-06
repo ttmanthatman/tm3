@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
+import { utcDateTimeSchema } from "../../shared/validation.js";
 import {
   calendarInputSchema,
   occurrenceStarts,
@@ -83,8 +84,8 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
       if (!ctx) return reply.code(404).send({ message: "群日历不存在" });
       const query = z
         .object({
-          from: z.string().datetime(),
-          to: z.string().datetime(),
+          from: utcDateTimeSchema,
+          to: utcDateTimeSchema,
           manage: z.enum(["true", "false"]).optional()
         })
         .safeParse(req.query);
@@ -201,7 +202,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
           value: calendarInputSchema,
           revision: z.number().int().positive(),
           scope: z.enum(["all", "one", "future"]).default("all"),
-          occurrenceAt: z.string().datetime().optional()
+          occurrenceAt: utcDateTimeSchema.optional()
         })
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ message: body.error.issues[0].message });
@@ -290,7 +291,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
         .object({
           revision: z.number().int().positive(),
           scope: z.enum(["all", "one", "future"]).default("all"),
-          occurrenceAt: z.string().datetime().optional()
+          occurrenceAt: utcDateTimeSchema.optional()
         })
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ message: "删除参数无效" });

@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
+import { utcDateTimeSchema } from "../../shared/validation.js";
 import type {
   BibleCatalogDTO,
   BibleChapterDTO,
@@ -61,7 +62,7 @@ export function registerBibleLookupRoutes(app: FastifyInstance, deps: BibleLooku
   app.post("/api/bible/search/history/import", { preHandler: requireAuth }, async (request) => {
     const body = z.object({ entries: z.array(z.object({
       kind: z.enum(["topic", "text"]), query: z.string().trim().min(1).max(200),
-      translation: z.string().min(1).max(30), updatedAt: z.string().datetime(), count: z.number().int().min(0).max(40000)
+      translation: z.string().min(1).max(30), updatedAt: utcDateTimeSchema, count: z.number().int().min(0).max(40000)
     }).strict()).max(20) }).strict().parse(request.body);
     return { success: true, history: await search.importHistory(accountId(request), body.entries as BibleSearchHistoryDTO[]) };
   });

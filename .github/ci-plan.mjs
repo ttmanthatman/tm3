@@ -9,11 +9,14 @@ export function plan(files, manual = false) {
   const dependencies = touches(/^(?:package(?:-lock)?\.json|vite\.config\.ts|tsconfig(?:\.server)?\.json)$/);
   const verification = touches(/^src\/scripts\/(?:run-tests|test-file-groups|verify-changed)\./);
   const migration = manual || touches(/^(?:prisma\/|scripts\/verify-prisma-migrations\.sh)/);
-  const core = touches(/^src\/(?:server\/(?:index\.ts|routes\/(?:auth|adminAccounts)|filePolicy|fileResponses|channel(?:Socket)?Membership|services\/accountDeletion|sermon\/permissions)|shared\/types\.ts)|^public\/sw\.js$/);
+  const messagePersistence = touches(/^src\/server\/(?:services\/messageSendIdempotency|messageRecall)/);
+  const core = messagePersistence || touches(/^src\/(?:server\/(?:index\.ts|routes\/(?:auth|adminAccounts)|filePolicy|fileResponses|channel(?:Socket)?Membership|services\/accountDeletion|sermon\/permissions)|shared\/types\.ts)|^public\/sw\.js$/);
   const broad = manual || release || harness;
   const full = broad || core || dependencies || migration || verification;
   const perf = manual || touches(/^e2e\/tests\/perf-baseline\.spec\.ts$|^src\/client\/(?:main\.ts|features\/(?:timeline\/|idlePreload\.ts)|messageVirtual)/);
-  const books = touches(/^(?:src\/(?:client|server)\/(?:books\/|features\/books\/|components\/Book|routes\/book)|e2e\/tests\/book)/);
+  const readingLayout = touches(/^src\/client\/features\/workspaces\/useReadingWorkspaceLayout/);
+  const bibleReading = touches(/^src\/(?:client\/(?:components\/Bible|features\/bible\/)|server\/(?:bible\/|routes\/bible)|shared\/bible)/);
+  const books = readingLayout || touches(/^(?:src\/(?:client|server)\/(?:books\/|features\/books\/|components\/Book|routes\/book)|e2e\/tests\/book)/);
   const stories = broad || touches(/stories\.spec\.ts$|^src\/(?:client\/features\/stories|server\/routes\/stories)/);
 
   const specs = new Set(files.filter(file => /^e2e\/tests\/[\w-]+\.spec\.ts$/.test(file)));
@@ -24,9 +27,10 @@ export function plan(files, manual = false) {
   if (files.includes("public/sw.js")) add("media-range-cache");
   if (books) add("books", "book-scroll-stability", "book-locator");
   if (touches(/^src\/client\/(?:features\/effects|animationPolicy|styles\/(?:messages|chat-pane|keyframes)\.css)/)) add("chat-weather");
-  if (touches(/^src\/client\/(?:App\.vue|viewport|main\.ts|styles\/(?:shell|composer|responsive)|features\/(?:composer|reception|workspaces))|^src\/server\/(?:routes\/reception|receptionGuestIdentity|receptionInvites)/)) add("pwa-viewport", "reception");
-  if (touches(/^src\/client\/(?:store\.ts|features\/(?:channels|messages)|messageWindow)|^public\/sw\.js$/)) add("smoke", "weak-network");
-  if (touches(/^src\/client\/(?:components\/Bible|features\/bible|features\/admin\/AdminPanel)/)) add("smoke");
+  if (touches(/^src\/client\/(?:App\.vue|viewport|main\.ts|styles\/(?:shell|composer|responsive|tokens\.css)|features\/(?:composer|reception|workspaces))|^src\/server\/(?:routes\/reception|receptionGuestIdentity|receptionInvites)/)) add("pwa-viewport", "reception");
+  if (messagePersistence || touches(/^src\/client\/(?:store\.ts|features\/(?:channels|messages)|messageWindow)|^public\/sw\.js$/)) add("smoke", "weak-network");
+  if (bibleReading || readingLayout) add("smoke", "bible-split");
+  if (touches(/^src\/client\/features\/(?:auth\/|admin\/(?:AdminAccountsPage|AdminDirectory|AdminPanel|useAdminAccounts))/)) add("smoke");
   if (touches(/^src\/server\/(?:filePolicy|upload|routes\/auth)/)) add("file-drop-upload", "reception");
   return { full, migration, broad, perf, books: broad || books, stories, specs: [...specs].sort() };
 }

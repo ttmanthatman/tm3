@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import { urlSchema } from "../../shared/validation.js";
 
 export interface Point {
   x: number;
@@ -50,7 +51,7 @@ export interface RelayConfig {
 }
 
 const envSchema = z.object({
-  RELAY_BASE_URL: z.string().url(),
+  RELAY_BASE_URL: urlSchema,
   RELAY_AGENT_TOKEN: z.string().default(""),
   RELAY_USERNAME: z.string().default(""),
   RELAY_PASSWORD: z.string().default(""),

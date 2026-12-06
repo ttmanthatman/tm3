@@ -4627,7 +4627,7 @@ io.on("connection", async (socket: Socket) => {
           type: z.enum(["text", "prayer", "sermon_request", "handwriting"]).default("text"),
           payload: z.unknown().optional(),
           replyToId: z.number().nullable().optional(),
-          clientRequestId: z.string().uuid().optional()
+          clientRequestId: z.guid().optional()
         })
         .parse(data);
       if (body.type !== "handwriting" && typeof body.content !== "string") {
@@ -4707,7 +4707,7 @@ io.on("connection", async (socket: Socket) => {
     try {
       const currentAuth = await refreshSocketAuth(socket);
       if (!currentAuth) return ack?.({ state: "unknown" });
-      const { clientRequestId } = z.object({ clientRequestId: z.string().uuid() }).parse(data);
+      const { clientRequestId } = z.object({ clientRequestId: z.guid() }).parse(data);
       const existing = await prisma.message.findUnique({
         where: { senderActorId_clientRequestId: { senderActorId: currentAuth.actorId, clientRequestId } },
         select: { id: true }

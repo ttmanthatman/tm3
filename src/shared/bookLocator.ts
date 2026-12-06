@@ -26,7 +26,7 @@ export type PersistedBookLocator = z.infer<typeof bookLocatorSchema>;
 export type BookLocatorV1 = Omit<PersistedBookLocator, "publicationRevision"> & BookPublication;
 export const bookProgressWriteSchema = z.object({
   fraction: z.number().finite().min(0).max(1), locator: bookLocatorSchema.nullable(),
-  baseRevision: z.number().int().min(0).max(2147483646), mutationId: z.string().uuid()
+  baseRevision: z.number().int().min(0).max(2147483646), mutationId: z.guid()
 }).strict();
 export type BookProgressWrite = z.infer<typeof bookProgressWriteSchema>;
 export type BookProgressSnapshot = {

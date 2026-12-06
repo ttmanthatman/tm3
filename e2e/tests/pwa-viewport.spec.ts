@@ -1,5 +1,6 @@
-import { expect, test, webkit } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
+import { launchWebKitServer } from "../helpers/webkit.js";
 
 for (const scenario of [
   { width: 360, height: 780, webkit: false },
@@ -7,13 +8,14 @@ for (const scenario of [
   { width: 1280, height: 900, webkit: false },
   { width: 390, height: 844, webkit: true }
 ]) {
-  test(`PWA viewport ${scenario.webkit ? "WebKit" : "Chromium"} ${scenario.width}: full height and keyboard recovery`, async ({ browser }) => {
-    const ownedBrowser = scenario.webkit ? await webkit.launch() : null;
-    const context = await (ownedBrowser || browser).newContext({
-      viewport: { width: scenario.width, height: scenario.height },
-      baseURL: "http://127.0.0.1:4173", serviceWorkers: "block"
-    });
+  test(`PWA viewport ${scenario.webkit ? "WebKit" : "Chromium"} ${scenario.width}: full height and keyboard recovery`, async ({ browser, baseURL }) => {
+    const owned = scenario.webkit ? await launchWebKitServer() : null;
+    let context: BrowserContext | undefined;
     try {
+      context = await (owned?.browser ?? browser).newContext({
+        viewport: { width: scenario.width, height: scenario.height },
+        baseURL, serviceWorkers: "block"
+      });
       // Desktop engines cannot reproduce iOS's system chrome. Replay its
       // reported geometry at the real app entry point instead.
       await context.addInitScript(() => {
@@ -29,10 +31,13 @@ for (const scenario of [
       await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "default");
       await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
       await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+      const loginResponse = page.waitForResponse(response =>
+        response.url().endsWith("/api/auth/login") && response.request().method() === "POST");
       await page.getByRole("button", { name: "登录", exact: true }).click();
-      await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-      const auth = await page.request.post("/api/auth/login", { data: E2E_ADMIN });
+      const auth = await loginResponse;
+      expect(auth.ok()).toBe(true);
       const { account } = await auth.json() as { account: { id: number } };
+      await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
       await page.evaluate(id => localStorage.setItem(`team-chat-reading-layout:${id}`, JSON.stringify({
         version: 1, bible: false, book: true, study: false, chat: true, arrangement: "grid", column: .5, row: .5
       })), account.id);
@@ -79,8 +84,11 @@ for (const scenario of [
       expect(scenario.height - safeInputBox.y - safeInputBox.height).toBeGreaterThanOrEqual(34);
       await page.screenshot({ path: test.info().outputPath("pwa-viewport.png") });
     } finally {
-      await context.close();
-      await ownedBrowser?.close();
+      try {
+        await context?.close();
+      } finally {
+        await owned?.close();
+      }
     }
   });
 }

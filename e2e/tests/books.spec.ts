@@ -383,7 +383,7 @@ async function readingFrame(page: Page): Promise<Frame> {
 
 
 for (const flow of ["scrolled", "paginated"] as const) {
-  test(`阅读摘录笔记、聊天室、故事与共读邀请（${flow}）`, async ({ browser, request }) => {
+  test(`阅读摘录笔记、聊天室、故事与共读邀请（${flow}）`, async ({ browser, browserName, request }) => {
     test.setTimeout(90_000);
     const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
     const { token, account } = await auth.json() as { token: string; account: { actorId: number } };
@@ -571,6 +571,17 @@ for (const flow of ["scrolled", "paginated"] as const) {
       storyId = (await published.json() as { story: { id: number } }).story.id;
       await expect(story).toHaveCount(0);
       await expect(page.getByRole("status").filter({ hasText: "摘录已发布到我的故事" })).toBeVisible();
+      // A WebKit service worker can serve the read outside page.route.
+      const failProgressReadOnReload = flow === "scrolled" && browserName === "chromium";
+      let progressReadFailed = false;
+      if (failProgressReadOnReload) {
+        // The EPUB and its saved note markers still load when progress sync is unavailable.
+        await page.route(`**/api/books/${book.id}/progress/v2`, (route) => {
+          if (progressReadFailed || route.request().method() !== "GET") return route.fallback();
+          progressReadFailed = true;
+          return route.abort();
+        });
+      }
       await page.reload();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
       await page.getByRole("button", { name: "打开图书室" }).click();
@@ -588,6 +599,7 @@ for (const flow of ["scrolled", "paginated"] as const) {
         }
         await expect(page.locator(".book-bottom")).not.toHaveClass(/bar-hidden/);
       }
+      if (failProgressReadOnReload) expect(progressReadFailed).toBe(true);
       await page.getByRole("button", { name: "我的阅读笔记", exact: true }).click();
       const library = page.getByRole("dialog", { name: "我的阅读笔记" });
       await expect(library).toContainText(`摘录笔记 ${flow}`);
@@ -652,6 +664,8 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
       await expect.poll(async () => Math.abs(Number(await page.getByRole("slider", { name: "阅读进度" }).inputValue()) - sharedFraction)).toBeLessThan(.04);
       await page.goto(sharedUrl.href);
+      // The cold link restores the account and bookshelf before mounting the reader.
+      await expect(page.locator(".book-workspace .book-reader")).toBeVisible();
       await readingFrame(page);
       await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
       await expect.poll(async () => Math.abs(Number(await page.getByRole("slider", { name: "阅读进度" }).inputValue()) - sharedFraction)).toBeLessThan(.04);

@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { closeBibleWorkspace } from "../helpers/chat.js";
+import { serverIntegrationTest } from "../helpers/server-integration.js";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 import type { ChannelDTO, MessageDTO } from "../../src/shared/types.js";
 import type { BibleStudyProgress, BibleStudyRecordPage } from "../../src/shared/bibleStudy.js";
 
 import { bibleStudyBranchIds } from "../../src/shared/bibleStudy.js";
 
+const test = serverIntegrationTest("bible-study-assistant");
 test.use({ serviceWorkers: "block" });
 test.setTimeout(150_000);
 

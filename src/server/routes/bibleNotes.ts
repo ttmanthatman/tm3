@@ -18,7 +18,7 @@ const selectionSchema = z.object({
   verse: z.number().int().positive()
 });
 const textSchema = z.string().trim().min(1).max(BIBLE_NOTE_TEXT_MAX);
-const createSchema = selectionSchema.extend({ id: z.string().uuid(), text: textSchema, public: z.boolean().default(true) }).strict();
+const createSchema = selectionSchema.extend({ id: z.guid(), text: textSchema, public: z.boolean().default(true) }).strict();
 const querySchema = z.object({
   scope: z.enum(["mine", "public"]).default("public"),
   translation: z.string().min(1).max(30).optional(),
@@ -135,7 +135,7 @@ export function registerBibleNoteRoutes(app: FastifyInstance, deps: BibleNoteDep
     return { success: true };
   });
   app.post<{ Params: { id: string } }>("/api/bible/notes/:id/share", { preHandler }, async (request) => {
-    const parsed = z.object({ channelId: z.number().int().positive(), clientRequestId: z.string().uuid() }).strict().safeParse(request.body);
+    const parsed = z.object({ channelId: z.number().int().positive(), clientRequestId: z.guid() }).strict().safeParse(request.body);
     if (!parsed.success) throw fail(400, "分享请求无效");
     const { accountId, actorId } = (request as unknown as AuthedBibleRequest).auth;
     const channel = await prisma.channel.findUnique({ where: { id: parsed.data.channelId }, select: { id: true, kind: true } });

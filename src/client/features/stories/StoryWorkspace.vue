@@ -207,7 +207,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); window.removeEvent
   <StoryGraceForwardDialog :forwarding="forwarding" @view-card="emit('viewGrace', $event)" />
   <StoryComposer v-if="composerOpen" ref="composerRef" :channel-id="channelId" @close="composerOpen = false" @published="published" />
   <StoryProfileEditor v-if="profileOpen && author?.own" :bio="author.bio" @close="profileOpen = false" @saved="author.bio = $event; profileOpen = false" />
-  <ConfirmDialog :open="!!deleteTarget" title="删除这段故事？" message="照片、语音和文字将一起删除，删除后无法恢复。" confirm-text="删除故事" danger :busy="deleteBusy" :error="deleteError" @close="deleteTarget = null" @confirm="confirmDelete" />
+  <ConfirmDialog class="story-confirm-shell" :open="!!deleteTarget" title="删除这段故事？" message="照片、语音和文字将一起删除，删除后无法恢复。" confirm-text="删除故事" danger :busy="deleteBusy" :error="deleteError" @close="deleteTarget = null" @confirm="confirmDelete" />
 </template>
 
 <style src="./stories.css"></style>

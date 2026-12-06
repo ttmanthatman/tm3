@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { AiSettingsDTO, ChannelDTO, MessageDTO } from "../../src/shared/types.js";
 import type { AssistantToolsSettingsDTO } from "../../src/shared/assistantTools.js";
 import { QUESTION_ASSISTANT_MEDIA_PROTOCOL } from "../../src/shared/virtualCharacters.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { focusChat } from "../helpers/chat.js";
+import { serverIntegrationTest } from "../helpers/server-integration.js";
 
+const test = serverIntegrationTest("virtual-role-conversations");
 test.use({ serviceWorkers: "block" });
 test.setTimeout(120_000);
 
@@ -139,11 +141,12 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
     await focusChat(page);
     const toolsTrigger = page.getByRole("button", { name: "更多管理功能", exact: true });
     const help = page.getByRole("dialog", { name: "使用说明", exact: true });
+    const helpIntro = help.getByText("还没写呢，你随便涂涂画画吧……", { exact: true });
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await toolsTrigger.click();
       await page.getByRole("menuitem", { name: "使用说明", exact: true }).click();
-      await expect(help.getByText("还没写呢……", { exact: true })).toBeVisible();
+      await expect(helpIntro).toBeVisible();
       await expect(page.getByRole("menu", { name: "聊天管理功能" })).toHaveCount(0);
       const window = help.locator(".chat-usage-help");
       const box = await window.boundingBox();
@@ -263,7 +266,7 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
 
     const featureButton = page.locator(`[data-message-id="${toolCard!.id}"]`).getByRole("button", { name: "打开使用说明", exact: true });
     await featureButton.click();
-    await expect(help.getByText("还没写呢……", { exact: true })).toBeVisible();
+    await expect(helpIntro).toBeVisible();
     await help.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(help).toBeHidden();
     await expect(featureButton).toBeFocused();

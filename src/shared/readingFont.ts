@@ -3,7 +3,7 @@ import { z } from "zod";
 export const READING_FONT_MAX_BYTES = 30 * 1024 * 1024;
 export const READING_FONT_SETTING = "readingHandwritingFont";
 export const readingFontSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1).max(180),
   format: z.enum(["ttf", "otf", "woff", "woff2"])
 }).strict();

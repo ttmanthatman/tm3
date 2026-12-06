@@ -43,11 +43,16 @@ for (const width of [1280, 360]) {
 test("bottle scroll stays readable beside the Bible split workspace", async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   const headers = await login(page);
-  await expect(page.locator(".app-shell.bible-split")).toBeVisible();
   await seed(request, headers, 1);
-  await page.locator(".shore-bottle").click({ force: true });
+  // Load the seeded bottle after removing bottles left by earlier tests.
+  await page.reload();
+  await expect(page.locator(".app-shell.bible-split")).toBeVisible();
+  const bottle = page.getByRole("button", { name: "打开匿名漂流瓶" });
+  await expect(bottle).toHaveCount(1);
+  await bottle.click();
   const dialog = page.getByRole("region", { name: "匿名瓶中信" });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("瓶中信 0");
   await expect.poll(() => dialog.locator(".bottle-scroll").evaluate((element) => {
     const r = element.getBoundingClientRect();
     return [r.left + 10, r.right - 10].every((x) => element.contains(document.elementFromPoint(x, r.top + r.height / 2)));

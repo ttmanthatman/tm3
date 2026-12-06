@@ -23,8 +23,8 @@ const CREDENTIAL_SETTING_KEY = "wechatRelayAgentCredential";
 const ONLINE_WINDOW_MS = 30_000;
 
 const actionSchema = z.discriminatedUnion("type", [
-  z.object({ id: z.string().uuid(), type: z.literal("calibrate"), targetGroup: z.string().trim().min(1).max(80), createdAt: z.string() }),
-  z.object({ id: z.string().uuid(), type: z.literal("test"), targetGroup: z.string().trim().min(1).max(80), text: z.string().trim().min(1).max(2000), createdAt: z.string() })
+  z.object({ id: z.guid(), type: z.literal("calibrate"), targetGroup: z.string().trim().min(1).max(80), createdAt: z.string() }),
+  z.object({ id: z.guid(), type: z.literal("test"), targetGroup: z.string().trim().min(1).max(80), text: z.string().trim().min(1).max(2000), createdAt: z.string() })
 ]);
 
 const templateLineSchema = z.string().trim().min(1).max(200)
@@ -69,7 +69,7 @@ const storedConfigSchema = z.object({
   targetGroup: z.string().trim().max(80).default(""),
   startAfterId: z.number().int().nonnegative().default(0),
   pendingAction: actionSchema.nullable().default(null),
-  templates: z.unknown().transform(storedTemplates).default(DEFAULT_WECHAT_RELAY_TEMPLATES),
+  templates: z.unknown().transform(storedTemplates).prefault(DEFAULT_WECHAT_RELAY_TEMPLATES),
   systemPrefix: z.string().trim().min(1).max(40).default("系统消息"),
   userMappings: userMappingsSchema.default([])
 });
@@ -99,7 +99,7 @@ const heartbeatSchema = z.object({
 }).strict();
 
 const actionResultSchema = z.object({
-  actionId: z.string().uuid(),
+  actionId: z.guid(),
   success: z.boolean(),
   message: z.string().trim().min(1).max(1000)
 }).strict();

@@ -1,31 +1,49 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHRISTMAS_THEME } from "../../src/shared/themes.js";
 import { E2E_ADMIN, E2E_MEMBER } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 async function login(page: Page, credentials: { username: string; password: string }) {
-  const result = await page.request.post("/api/auth/login", { data: credentials });
-  expect(result.ok()).toBeTruthy();
-  const { token } = await result.json();
-  await page.addInitScript(value => localStorage.setItem("team-chat-token", value), token);
+  const token = await prepareChatLogin(page, credentials);
   await page.goto("/");
   await expect(page.getByTestId("active-channel-name")).toBeVisible();
   await focusChat(page);
   return { Authorization: `Bearer ${token}` };
 }
 
+let restoreGlobalSkin: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  const restore = restoreGlobalSkin;
+  restoreGlobalSkin = undefined;
+  await restore?.();
+});
+
 test("global skin broadcasts, personal overrides persist and returning to follow restores winter", async ({ page, browser, baseURL }) => {
   test.setTimeout(100_000);
   const adminHeaders = await login(page, E2E_ADMIN);
+  const previous = await page.request.get("/api/settings/appearance");
+  await expect(previous).toBeOK();
+  const { defaultTheme, winterTowerSymbol } = await previous.json();
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, timezoneId: "America/New_York" });
-  const member = await context.newPage();
-  const credentials = { ...E2E_MEMBER, username: `skin-${Date.now()}` };
-  const created = await page.request.post("/api/admin/accounts", { headers: adminHeaders, data: credentials });
-  expect(created.ok()).toBeTruthy();
-  const { account } = await created.json();
-  await login(member, credentials);
-  const originalChatFont = await member.locator(".app-shell").evaluate(el => getComputedStyle(el).fontFamily);
   try {
+    const member = await context.newPage();
+    const credentials = { ...E2E_MEMBER, username: `skin-${Date.now()}` };
+    const created = await page.request.post("/api/admin/accounts", { headers: adminHeaders, data: credentials });
+    await expect(created).toBeOK();
+    const { account } = await created.json();
+    // Restore shared fixtures in the separate teardown budget, even when the browser test times out.
+    restoreGlobalSkin = async () => {
+      const results = await Promise.allSettled([
+        page.request.post("/api/admin/appearance", { headers: adminHeaders, data: { defaultTheme, winterTowerSymbol } })
+          .then(response => expect(response).toBeOK()),
+        page.request.delete(`/api/admin/accounts/${account.id}`, { headers: adminHeaders })
+          .then(response => expect(response).toBeOK())
+      ]);
+      const failures = results.filter(result => result.status === "rejected");
+      if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Theme fixture cleanup failed");
+    };
+    await login(member, credentials);
+    const originalChatFont = await member.locator(".app-shell").evaluate(el => getComputedStyle(el).fontFamily);
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
     await page.getByRole("button", { name: /外观与体验/ }).click();
@@ -43,6 +61,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await expect(chat.locator(".winter-wallpaper-motion")).toHaveAttribute("data-symbol", "star");
     expect((await (await page.request.get("/api/settings/appearance")).json()).winterTowerSymbol).toBe("star");
     await member.reload();
+    await expect(member.getByTestId("active-channel-name")).toHaveText(originalChannelName);
     await focusChat(member);
     await expect(chat.locator(".winter-wallpaper-motion")).toHaveAttribute("data-symbol", "star");
     await page.getByLabel("冬夜公园 · 塔顶灯饰").selectOption("cross");
@@ -89,6 +108,7 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await member.getByRole("button", { name: "微信绿", exact: true }).click();
     await expect(chat).not.toHaveClass(/snow-caps/);
     await member.reload();
+    await expect(member.getByTestId("active-channel-name")).toHaveText(originalChannelName);
     await focusChat(member);
     await expect(chat.locator(".chat-head")).not.toHaveCSS("background-color", "rgb(25, 63, 52)");
     await member.getByRole("button", { name: "设置", exact: true }).click();
@@ -305,8 +325,6 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await expect(member.locator(".chat-pane")).toHaveClass(/snow-caps/);
     await expect(firstCap).toHaveAttribute("style", capStyle!);
   } finally {
-    await page.request.post("/api/admin/appearance", { headers: adminHeaders, data: { defaultTheme: "wechat", winterTowerSymbol: "cross" } });
-    await page.request.delete(`/api/admin/accounts/${account.id}`, { headers: adminHeaders });
     await context.close();
   }
 });
@@ -357,6 +375,7 @@ test("appearance drafts preview across sections and survive a failed save and an
   const preview = admin.getByRole("complementary", { name: "实时预览" });
   const save = admin.getByRole("button", { name: "保存外观" });
   try {
+    await expect(await page.request.post("/api/admin/appearance", { headers, data: { defaultTheme: "wechat" } })).toBeOK();
     await page.setViewportSize({ width: 1280, height: 840 });
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
@@ -408,10 +427,10 @@ test("appearance drafts preview across sections and survive a failed save and an
     const current = await (await page.request.get("/api/settings/appearance")).json();
     expect(current).toMatchObject({ appTitle: title, loginTitle, defaultTheme: CHRISTMAS_THEME, musicPanelFontSize: 27 });
   } finally {
-    await page.request.post("/api/admin/appearance", { headers, data: {
+    await expect(await page.request.post("/api/admin/appearance", { headers, data: {
       appTitle: previous.appTitle, loginTitle: previous.loginTitle, defaultTheme: previous.defaultTheme,
       musicPanelFontSize: previous.musicPanelFontSize
-    } });
+    } })).toBeOK();
   }
 });
 

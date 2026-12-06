@@ -20,7 +20,7 @@ export function registerStoryGraceRoutes(app: FastifyInstance, deps: StoryGraceR
   const service = createStoryGraceService(deps.prisma, deps.directories);
   app.post("/api/stories/:storyId/forward-grace", { preHandler: deps.requireAuth, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
     const params = z.object({ storyId: z.coerce.number().int().positive().safe() }).safeParse(request.params);
-    const body = z.object({ channelId: z.number().int().positive().safe(), clientRequestId: z.string().uuid() }).strict().safeParse(request.body);
+    const body = z.object({ channelId: z.number().int().positive().safe(), clientRequestId: z.guid() }).strict().safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ success: false, message: "转发参数无效" });
     const auth = (request as AuthRequest).auth;
     const account = await deps.prisma.account.findUnique({ where: { id: auth.accountId }, select: { isGuest: true, actor: { select: { id: true, kind: true } } } });

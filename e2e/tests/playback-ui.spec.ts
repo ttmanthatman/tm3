@@ -1,4 +1,5 @@
 import { expect, test, webkit, type Page } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
 
 async function harness(page: Page) {
   await page.route("**/playback-ui-harness", (route) => route.fulfill({
@@ -119,7 +120,7 @@ test("dense folio seeking coalesces renders, reuses completed ink and retains po
   expect(await fills()).toBe(paused);
 });
 
-test("cached folio ink matches direct drawing at fractional placements and screen scales", async ({ page }) => {
+test("cached folio ink matches direct drawing at fractional placements and screen scales", async ({ page, baseURL }) => {
   async function scenario(page: Page) {
     await harness(page);
     for (const width of [360, 390, 1280]) {
@@ -179,13 +180,15 @@ test("cached folio ink matches direct drawing at fractional placements and scree
         }
         return comparisons;
       }, width);
-      for (const result of results) expect(result.alphaDifference, `${width}px, DPR ${result.ratio}, ${result.count} points`).toBeLessThanOrEqual(2);
+      // Allow one 8-bit alpha level per raster/copy stage: rasterizing the
+      // antialiased path, copying it into the glyph cache, and copying it back.
+      for (const result of results) expect(result.alphaDifference, `${width}px, DPR ${result.ratio}, ${result.count} points`).toBeLessThanOrEqual(3);
     }
   }
   await scenario(page);
-  const browser = await webkit.launch();
-  try { await scenario(await browser.newPage({ baseURL: "http://127.0.0.1:4173" })); }
-  finally { await browser.close(); }
+  const { browser, close } = await launchWebKitServer();
+  try { await scenario(await browser.newPage({ baseURL })); }
+  finally { await close(); }
 });
 
 test("brush playback retains visible ink while the next frame rasterizes in both browsers", async ({ page }) => {

@@ -1,4 +1,5 @@
-import { expect, test, webkit } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 
 for (const scenario of [
@@ -7,13 +8,14 @@ for (const scenario of [
   { width: 1280, height: 900, browserName: "chromium" as const },
   { width: 390, height: 844, browserName: "webkit" as const }
 ]) {
-  test(`${scenario.browserName} ${scenario.width}px: emoji selection, dismissal and persisted rendering`, async ({ browser }) => {
-    const ownedBrowser = scenario.browserName === "webkit" ? await webkit.launch() : null;
-    const context = await (ownedBrowser || browser).newContext({
-      viewport: { width: scenario.width, height: scenario.height }, baseURL: "http://127.0.0.1:4173"
-    });
-    const page = await context.newPage();
+  test(`${scenario.browserName} ${scenario.width}px: emoji selection, dismissal and persisted rendering`, async ({ browser, baseURL }) => {
+    const owned = scenario.browserName === "webkit" ? await launchWebKitServer() : null;
+    let context: BrowserContext | undefined;
     try {
+      context = await (owned?.browser ?? browser).newContext({
+        viewport: { width: scenario.width, height: scenario.height }, baseURL
+      });
+      const page = await context.newPage();
       await page.route("**/*", async (route) => {
         const host = new URL(route.request().url()).hostname;
         if (["127.0.0.1", "localhost"].includes(host)) await route.continue();
@@ -90,8 +92,11 @@ for (const scenario of [
       expect(rendered.span).toContain('[未知]&lt;script&gt;');
       expect(rendered.scripts).toBe(0);
     } finally {
-      await context.close();
-      await ownedBrowser?.close();
+      try {
+        await context?.close();
+      } finally {
+        await owned?.close();
+      }
     }
   });
 }

@@ -224,7 +224,7 @@ export function registerStoryRoutes(app: FastifyInstance, deps: {
         await fsp.unlink(input);
         media.push({ ...prepared, fileName: `${folder}/${prepared.fileName}` });
       }
-      const parsed = z.object({ requestId: z.string().uuid(), text: z.string().trim().max(STORY_LIMITS.text).default(""), channelId: positiveId.optional() }).safeParse(fields);
+      const parsed = z.object({ requestId: z.guid(), text: z.string().trim().max(STORY_LIMITS.text).default(""), channelId: positiveId.optional() }).safeParse(fields);
       if (!parsed.success) throw new StoryInputError("文字最多 2000 字，请检查后重试");
       if (!validStoryMedia(media.map((item) => item.kind))) throw new StoryInputError("请至少添加一张图片或一段语音，不能只发文字");
       lifetime.signal.throwIfAborted();
@@ -291,7 +291,7 @@ export function registerStoryRoutes(app: FastifyInstance, deps: {
     const body = z.object({
       text: z.string().trim().min(1).max(STORY_LIMITS.comment).optional(),
       handwriting: z.unknown().optional(),
-      clientRequestId: z.string().uuid().optional(),
+      clientRequestId: z.guid().optional(),
       replyToId: positiveId.optional()
     }).strict().safeParse(request.body);
     if (!id.success || !body.success || (body.data.text !== undefined) === (body.data.handwriting !== undefined)) return reply.code(400).send({ message: "请填写 1–500 字评论或手写回复" });

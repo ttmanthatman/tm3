@@ -438,7 +438,8 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
       import("foliate-js/view.js")
     ]);
     if (disposed || request !== openSequence) return;
-    locations.begin(restoreLocation?.locator, saved.publicationRevision);
+    // The catalog identifies the same EPUB even if reading progress is temporarily unavailable.
+    locations.begin(restoreLocation?.locator, saved.publicationRevision ?? book.publicationRevision ?? null);
     const bookObject = await createEpubBook(loader);
     if (disposed || request !== openSequence) { bookObject.destroy?.(); return; }
     epubBook = bookObject;

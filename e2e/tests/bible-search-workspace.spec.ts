@@ -137,7 +137,13 @@ for (const engine of ["chromium", "webkit"] as const) {
       await expect(page.locator(".bible-reader-pane")).toHaveCount(1);
       await expect(page.getByRole("button", { name: "清除经文高亮", exact: true }).locator("svg")).toHaveClass(/lucide-eraser-icon/);
       await expect(home.locator(".bible-result-card").first()).toBeVisible();
-      await expect(page.locator(".bible-pane-scroll")).toHaveCSS("scrollbar-width", "none");
+      const preferences = page.getByRole("button", { name: "圣经偏好设置", exact: true });
+      await preferences.hover();
+      await preferences.focus();
+      const scroll = page.locator(".bible-reader-pane .bible-pane-scroll");
+      await expect.poll(() => scroll.evaluate(element =>
+        getComputedStyle(element).scrollbarColor ?? getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor
+      )).toContain("rgba(0, 0, 0, 0)");
       await expect.poll(async () => {
         const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
         const me = await page.request.get("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });

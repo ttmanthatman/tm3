@@ -32,8 +32,8 @@ const messageSchema = z.object({
 }).passthrough();
 
 const actionSchema = z.discriminatedUnion("type", [
-  z.object({ id: z.string().uuid(), type: z.literal("calibrate"), targetGroup: z.string(), createdAt: z.string() }),
-  z.object({ id: z.string().uuid(), type: z.literal("test"), targetGroup: z.string(), text: z.string(), createdAt: z.string() })
+  z.object({ id: z.guid(), type: z.literal("calibrate"), targetGroup: z.string(), createdAt: z.string() }),
+  z.object({ id: z.guid(), type: z.literal("test"), targetGroup: z.string(), text: z.string(), createdAt: z.string() })
 ]);
 
 const controlSchema = z.object({

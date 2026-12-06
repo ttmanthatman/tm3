@@ -118,7 +118,7 @@ defineExpose({ addFiles });
       </footer>
     </form>
   </AppModal>
-  <ConfirmDialog :open="discardOpen" title="放弃这段故事？" message="尚未发布的文字、照片和录音将被丢弃。" confirm-text="放弃" cancel-text="继续编辑" danger @close="discardOpen = false" @confirm="emit('close')" />
+  <ConfirmDialog class="story-confirm-shell" :open="discardOpen" title="放弃这段故事？" message="尚未发布的文字、照片和录音将被丢弃。" confirm-text="放弃" cancel-text="继续编辑" danger @close="discardOpen = false" @confirm="emit('close')" />
 </template>
 <style scoped>
 .story-copywork-image { object-fit: contain; background: #fffaf0; }

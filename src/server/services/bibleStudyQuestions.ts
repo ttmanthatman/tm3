@@ -16,7 +16,7 @@ export const studyAnswerSchema = z.object({
   questionId: z.number().int().positive(),
   content: z.string().trim().min(1).max(10_000),
   mode: z.enum(["answer", "followup"]),
-  clientRequestId: z.string().uuid(),
+  clientRequestId: z.guid(),
   evidence: z.string().max(100).optional()
 }).strict();
 export const pendingAnswerSchema = studyAnswerSchema.omit({ content: true, clientRequestId: true })

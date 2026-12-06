@@ -3319,6 +3319,11 @@ async function doLogin() {
         : await login(username.value.trim(), password.value);
     if (isReceptionInviteRoute) window.history.replaceState({}, "", "/");
     await store.afterLogin(account);
+    if (!isAiSettingsRoute.value && !isLogRoute.value) {
+      await switchToLinkedChannel();
+      pendingReadPositionRestore.value = true;
+      await restoreSavedReadPosition({ forceNewest: true });
+    }
     await activateMusicAccount(account.id);
     await loadMusicPlaylists();
     await loadMusicTracks();
@@ -3333,11 +3338,7 @@ async function doLogin() {
     }
     if (isLogRoute.value) {
       if (account.isAdmin) await loadAdminLoginLogs();
-      return;
     }
-    await switchToLinkedChannel();
-    pendingReadPositionRestore.value = true;
-    await restoreSavedReadPosition({ forceNewest: true });
   } catch (error) {
     loginError.value = error instanceof Error ? error.message : authMode.value === "reception" ? "无法进入会客厅" : authMode.value === "register" ? "注册失败" : "登录失败";
   }

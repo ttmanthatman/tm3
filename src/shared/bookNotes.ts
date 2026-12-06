@@ -1,5 +1,6 @@
 import { BIBLE_FAVORITE_COLOR_PRESETS } from "./bibleFavoriteColors.js";
 import { z } from "zod";
+import { offsetDateTimeSchema } from "./validation.js";
 import { normalizeHandwritingPayload, type HandwritingPayload } from "./handwriting.js";
 import { bookLocatorSchema, type PersistedBookLocator } from "./bookLocator.js";
 
@@ -42,8 +43,8 @@ export const bookNoteInputSchema = z.object({
   draft: z.boolean().optional()
 }).strict();
 export const bookNoteSchema = bookNoteInputSchema.extend({
-  id: z.string().uuid(), bookId: z.number().int().positive().safe(), bookTitle: z.string().min(1).max(200),
-  createdAt: z.string().datetime({ offset: true }), updatedAt: z.string().datetime({ offset: true })
+  id: z.guid(), bookId: z.number().int().positive().safe(), bookTitle: z.string().min(1).max(200),
+  createdAt: offsetDateTimeSchema, updatedAt: offsetDateTimeSchema
 });
 export const bookNoteShareSchema = z.object({ kind: z.literal("book_note"), note: bookNoteSchema }).strict();
 const colorSchema = z.string().refine(value => BIBLE_FAVORITE_COLOR_PRESETS.some(preset => preset.color === value), "高亮颜色无效").optional();

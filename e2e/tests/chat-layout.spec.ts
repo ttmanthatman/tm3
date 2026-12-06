@@ -10,12 +10,16 @@ async function login(page: Page) {
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
+  await waitForChatLayout(page);
+  return { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
+}
+
+async function waitForChatLayout(page: Page) {
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
   const bible = page.locator(".bible-header-trigger");
   await expect(bible).toBeVisible();
   if (await bible.getAttribute("aria-pressed") === "true") await bible.click();
   await expect(page.locator(".bible-workspace")).toBeHidden();
-  return { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
 }
 
 test("消息菜单按实际高度留在视口内，缩小视口后所有操作仍可滚动到达", async ({ page, request }) => {
@@ -64,6 +68,9 @@ test("笔记消息气泡紧贴卡片，在手机和宽屏保持两侧等宽留�
   expect((await request.post("/api/bible/notes", { headers, data: { id, translation: "cmn-cu89s", bookCode: "JOB", chapter: 39, verse: 17, text, public: true } })).ok()).toBeTruthy();
   try {
     expect((await request.post(`/api/bible/notes/${id}/share`, { headers, data: { channelId, clientRequestId: randomUUID() } })).ok()).toBeTruthy();
+    // Load the persisted share through channel history even if Socket.IO was still joining the room.
+    await page.reload();
+    await waitForChatLayout(page);
     const card = page.locator(`.message-row [data-note-id="${id}"]`);
     await expect(card).toContainText(text);
     for (const width of [597, 360, 390, 839, 1280]) {
@@ -104,10 +111,7 @@ test("语音波形随消息气泡与转写文字宽度伸缩", async ({ page, re
       await route.fulfill({ response: result, json: body });
     });
     await page.reload();
-    const bible = page.locator(".bible-header-trigger");
-    await expect(bible).toBeVisible();
-    if (await bible.getAttribute("aria-pressed") === "true") await bible.click();
-    await expect(page.locator(".bible-workspace")).toBeHidden();
+    await waitForChatLayout(page);
     const card = page.locator(`[data-message-id="${message.id}"] .voice-card`);
     await expect(card).toBeVisible();
     for (const width of [360, 390, 1280]) {

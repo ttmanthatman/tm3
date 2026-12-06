@@ -61,6 +61,19 @@ test("precise book backups declare v2, retain verified locators and still import
   const legacy = await booksBackup(); assert.equal(legacy.version, 1);
 });
 
+test("legacy book backups preserve UUID-shaped identifiers and compact timestamp offsets", async () => {
+  const backup = await booksBackup();
+  assert.equal(backup.domain, "books");
+  const legacy = {
+    ...backup.notes[0],
+    id: "00000000-0000-1000-0000-000000000002",
+    createdAt: "2026-10-09T10:00Z",
+    updatedAt: "2026-10-09T18:00:00+0800"
+  };
+  const parsed = parseNotesBackup(JSON.stringify({ ...backup, notes: [legacy] }), "books");
+  assert.deepEqual(parsed.notes[0], legacy);
+});
+
 test("Bible export reads every own page, preserves source and content, and roundtrips JSON", async () => {
   const f = fixture();
   f.bible.push(...[1, 2, 3, 4, 5].map((id) => ({ ...bibleNote, id: uuid(id), text: `领受 ${id}` })));

@@ -1,3 +1,5 @@
+/* Keep the story dialog stack above the fullscreen reader on narrow screens. */
+.app-shell > .modal-shell:is(.story-confirm-shell, :has(> .story-surface)) { z-index: 100; }
 .story-surface { --story-paper: #faf9f6; --story-ink: #242c36; --story-sage: #678662; --story-muted: #7c817a; background: var(--story-paper) !important; color: var(--story-ink); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
 .story-surface button, .story-surface input, .story-surface textarea { font: inherit; }
 .story-surface button { cursor: pointer; }

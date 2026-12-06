@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import fs from "node:fs/promises";
+import { ensureBibleOpen } from "../helpers/bible.js";
+import { focusChat } from "../helpers/chat.js";
 import { E2E_ADMIN } from "../seed-data.js";
 
 test.use({ permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -19,6 +21,8 @@ test("故事发布、录音、称呼、权限、重试与响应式浏览", { tag
   const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
   const headers = { Authorization: `Bearer ${token}` };
   const me = (await (await request.get("/api/auth/me", { headers })).json()).account;
+  await ensureBibleOpen(page);
+  await expect(page.locator(".bible-workspace.split")).toBeVisible();
   await page.locator(".story-header-trigger").click();
   await expect(page.getByRole("dialog", { name: "我们的故事" })).toBeVisible();
   await page.getByRole("button", { name: "我们的故事，点击切换" }).click();
@@ -133,6 +137,8 @@ test("故事发布、录音、称呼、权限、重试与响应式浏览", { tag
   await expect(page.getByRole("dialog", { name: "故事详情" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "关闭故事" }).click();
+  await expect(page.locator(".bible-workspace.open")).toBeVisible();
+  await focusChat(page);
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByLabel("性别", { exact: true }).selectOption("female");
   await page.getByRole("button", { name: "保存资料", exact: true }).click();

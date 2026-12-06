@@ -659,7 +659,12 @@ test("message cards retain playback before audio availability loads and retry th
     const message = { id: 801, channelId: 11, type: "text", content: '马可福音 1:1<br>“神的儿子，耶稣基督福音的起头。”', payload: null, sender: { id: 1, kind: "human", username: "reader", displayName: "读者", avatarPath: null }, createdAt: "2026-01-01T00:00:00Z" };
     createApp({ setup() {
       const noop = () => {};
-      const integration = useBibleWorkspaceIntegration({ showChannels: ref(false), showMembers: ref(false), channelsCollapsed: ref(true), membersCollapsed: ref(true), sermonWorkspaceOpen: ref(false), bookWorkspaceOpen: ref(false), saveReadPosition: noop, currentChannelId: () => 11, isTapSuppressed: () => false, publishBibleReading: noop, publishBookReading: noop, jumpToMessageInChannel: async () => {} });
+      const integration = useBibleWorkspaceIntegration({
+        showChannels: ref(false), showMembers: ref(false), channelsCollapsed: ref(true), membersCollapsed: ref(true),
+        showFavorites: ref(false), showGraceFavorites: ref(false), showBibleFavorites: ref(false),
+        sermonWorkspaceOpen: ref(false), saveReadPosition: noop, revealBible: noop, currentChannelId: () => 11,
+        isTapSuppressed: () => false, publishBibleReading: noop, publishBookReading: noop, jumpToMessageInChannel: async () => {}
+      });
       integration.bibleWorkspace.value = { startAudioFromLookups: async lookups => { document.body.dataset.played = lookups.map(lookup => lookup.reference).join(","); return true; } } as import("../../src/client/features/bible/useBibleWorkspaceIntegration").BibleWorkspaceHandle;
       return () => h(Row, { ...defaults, message, variant: "timeline", brokenAttachmentIds: new Set(), canPlayBibleAudio: integration.canPlayBibleAudioFromMessage, playBibleAudio: integration.playBibleAudioFromMessage });
     } }).use(createPinia()).mount(document.getElementById("host")!);

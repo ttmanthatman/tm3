@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { createHmac, randomUUID } from "node:crypto";
+import { WORLD_EXPLORATION_TTL_MS } from "../../src/shared/worldExploration.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 test.use({ serviceWorkers: "block" });
 const secret = "e2e-only-zoom-announcements";
@@ -18,24 +19,25 @@ test("Zoom events create durable centered notices in every public chat, deduplic
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   await page.context().route("https://zoom.us/**", route => route.fulfill({ contentType: "text/html", body: "Zoom E2E fixture" }));
+  const token = await prepareChatLogin(page.context(), E2E_ADMIN);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-  await focusChat(page);
-  const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
+  await expect(page.locator(".connection-banner")).toHaveCount(0);
   const headers = { Authorization: `Bearer ${token}` };
   expect((await request.put("/api/admin/zoom/link", { headers, data: { url: meetingUrl } })).ok()).toBe(true);
   const prisma = new PrismaClient();
+  const fixtureChannelIds: number[] = [];
   try {
-    const excluded = await prisma.channel.create({ data: { name: "Zoom E2E private", isPrivate: true } });
-    const direct = await prisma.channel.create({ data: { name: "Zoom E2E direct", kind: "direct", isPrivate: true } });
+    const uuid = randomUUID();
+    const [secondary, excluded, direct] = await prisma.$transaction([
+      prisma.channel.create({ data: { name: `Zoom E2E public ${uuid.slice(0, 8)}`, kind: "standard", isPrivate: false } }),
+      prisma.channel.create({ data: { name: "Zoom E2E private", isPrivate: true } }),
+      prisma.channel.create({ data: { name: "Zoom E2E direct", kind: "direct", isPrivate: true } })
+    ]);
+    fixtureChannelIds.push(secondary.id, excluded.id, direct.id);
     const publicChannels = await prisma.channel.findMany({ where: { kind: "standard", isPrivate: false }, select: { id: true, name: true } });
     const current = publicChannels.find(channel => channel.name === E2E_CHANNELS.default)!;
-    const secondary = publicChannels.find(channel => channel.name === E2E_CHANNELS.secondary)!;
-    const uuid = randomUUID();
     const eventTs = Date.now();
     async function notify(event: string, time = eventTs, instance = uuid, signatureSecret = secret) {
       const timestamp = String(Math.floor(Date.now() / 1000));
@@ -62,6 +64,7 @@ test("Zoom events create durable centered notices in every public chat, deduplic
     await expect(start).toHaveCount(1);
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await expect(start).toBeVisible();
       await start.scrollIntoViewIfNeeded();
       expect(await start.evaluate(element => {
         const notice = element.getBoundingClientRect(), row = element.closest(".message-row")!.getBoundingClientRect();
@@ -97,8 +100,10 @@ test("Zoom events create durable centered notices in every public chat, deduplic
     // History remains available after reload and when changing to another public channel.
     await page.reload(); await expect(page.getByTestId("active-channel-name")).toBeVisible(); await focusChat(page);
     await expect(start).toHaveCount(1); await expect(ended).toHaveCount(1);
-    await page.getByRole("button", { name: new RegExp(`${E2E_CHANNELS.secondary}$`) }).click();
-    await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
+    await page.locator(".channel-row-wrap > .channel-row").filter({
+      has: page.getByText(secondary.name, { exact: true })
+    }).click();
+    await expect(page.getByTestId("active-channel-name")).toHaveText(secondary.name);
     await expect(start).toBeVisible(); await expect(ended).toBeVisible();
     const history = await request.get(`/api/messages?channelId=${secondary.id}`, { headers });
     expect(history.ok()).toBe(true);
@@ -106,10 +111,9 @@ test("Zoom events create durable centered notices in every public chat, deduplic
     expect(currentHistory.map(message => message.content)).toEqual(["Zoom会议开始了", "Zoom会议结束了"]);
     const observer = await page.context().newPage();
     try {
-      await observer.clock.install();
       await observer.goto("/");
       await expect(observer.getByTestId("active-channel-name")).toBeVisible();
-      await focusChat(observer);
+      await expect(observer.locator(".connection-banner")).toHaveCount(0);
       const egg = page.locator(".zoom-end-announcement");
       const profile = await prisma.account.findUniqueOrThrow({ where: { username: E2E_ADMIN.username }, select: { displayName: true } });
       const exploring = `${profile.displayName}在探索世界`;
@@ -134,18 +138,27 @@ test("Zoom events create durable centered notices in every public chat, deduplic
       expect(page.context().pages()).toHaveLength(pagesBeforeEgg);
       for (const width of [360, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
+        await expect(egg).toBeVisible();
         await egg.scrollIntoViewIfNeeded();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await egg.screenshot({ path: test.info().outputPath(`zoom-egg-${width}.png`) });
       }
-      await observer.clock.fastForward(30_001);
-      await expect(observer.locator(".chat-activity-ticker").filter({ hasText: exploring })).toHaveCount(0);
-      await page.waitForTimeout(1_100);
+      const observerExploring = observer.locator(".chat-activity-ticker").filter({ hasText: exploring });
+      // Use real time so the Socket.IO heartbeat remains synchronized with the server.
+      await expect(observerExploring).toHaveCount(0, { timeout: WORLD_EXPLORATION_TTL_MS + 5_000 });
+      await expect(page.locator(".connection-banner")).toHaveCount(0);
+      await expect(observer.locator(".connection-banner")).toHaveCount(0);
       await egg.press("Space");
       await expect(observer.locator(".chat-activity-ticker")).toContainText(exploring);
       await observer.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
-      await expect(observer.locator(".chat-activity-ticker").filter({ hasText: exploring })).toHaveCount(0);
+      await expect(observerExploring).toHaveCount(0);
     } finally { await observer.close(); }
     expect(errors).toEqual([]);
-  } finally { await prisma.$disconnect(); }
+  } finally {
+    try {
+      await prisma.channel.deleteMany({ where: { id: { in: fixtureChannelIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  }
 });

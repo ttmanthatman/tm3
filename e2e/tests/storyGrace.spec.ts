@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { closeBibleWorkspace } from "../helpers/chat.js";
 import type { ChannelDTO, GracePayload, MessageDTO } from "../../src/shared/types.js";
 import type { StoryDTO, StoryPageDTO } from "../../src/shared/stories.js";
 
@@ -16,21 +16,22 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
-  await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByTestId("active-channel-name")).toBeVisible();
-  await focusChat(page);
-  const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
-  const headers = { Authorization: `Bearer ${token}` };
-  const me = (await (await request.get("/api/auth/me", { headers })).json()).account;
-  const channels = (await (await request.get("/api/channels", { headers })).json()).channels as ChannelDTO[];
-  const current = channels.find((channel) => channel.name === E2E_CHANNELS.default)!;
-  const target = channels.find((channel) => channel.name === E2E_CHANNELS.secondary)!;
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "story-grace-e2e-"));
   const prisma = new PrismaClient();
+  let targetId: number | undefined;
   try {
+    const target = await prisma.channel.create({ data: { name: `故事转发 ${crypto.randomUUID().slice(0, 8)}` } });
+    targetId = target.id;
+    await page.goto("/");
+    await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+    await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page.getByTestId("active-channel-name")).toBeVisible();
+    const token = await page.evaluate(() => localStorage.getItem("team-chat-token"));
+    const headers = { Authorization: `Bearer ${token}` };
+    const me = (await (await request.get("/api/auth/me", { headers })).json()).account;
+    const channels = (await (await request.get("/api/channels", { headers })).json()).channels as ChannelDTO[];
+    const current = channels.find((channel) => channel.name === E2E_CHANNELS.default)!;
     const audioPath = path.join(scratch, "voice.m4a");
     await promisify(execFile)("ffmpeg", ["-nostdin", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-c:a", "aac", audioPath], { timeout: 30_000 });
     const audio = await fs.readFile(audioPath);
@@ -50,6 +51,9 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     const voiceOnly = await publish("", 0, true);
     const stories = async () => (await (await request.get(`/api/stories?actorId=${me.actorId}`, { headers })).json()) as StoryPageDTO;
     const before = await stories();
+    // Close the restored reader just before opening the story from chat.
+    await closeBibleWorkspace(page);
+    await expect(page.locator(".scrim")).toBeHidden();
     await page.locator(".story-header-trigger").click();
     await page.getByRole("button", { name: "我们的故事，点击切换" }).click();
     const own = page.getByRole("dialog", { name: "我的故事", exact: true });
@@ -118,7 +122,7 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     expect((await request.get(voiceUrl, { headers, maxRedirects: 0 })).status()).toBe(200);
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toBeVisible();
-    await focusChat(page);
+    await closeBibleWorkspace(page);
     await expect(rendered.getByRole("button", { name: "播放恩典语音" })).toBeVisible();
     await rendered.getByRole("button", { name: "编辑卡片" }).click();
     const editor = page.getByRole("dialog", { name: "编辑恩典卡片", exact: true });
@@ -153,7 +157,8 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     await page.evaluate((readerToken: string) => localStorage.setItem("team-chat-token", readerToken), reader.token);
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toBeVisible();
-    await focusChat(page);
+    await closeBibleWorkspace(page);
+    await expect(page.locator(".scrim")).toBeHidden();
     await page.locator(".story-header-trigger").click();
     const feed = page.getByRole("dialog", { name: "我们的故事", exact: true });
     await expect(feed.locator(".story-moment").first()).toBeVisible();
@@ -168,7 +173,11 @@ test("我的故事原样转发、重试去重、独立媒体与恩典卡片交�
     expect((await request.get(voiceUrl, { headers })).status()).toBe(404);
     expect(errors).toEqual([]);
   } finally {
-    await prisma.$disconnect();
-    await fs.rm(scratch, { recursive: true, force: true });
+    try {
+      if (targetId !== undefined) await prisma.channel.deleteMany({ where: { id: targetId } });
+    } finally {
+      await prisma.$disconnect();
+      await fs.rm(scratch, { recursive: true, force: true });
+    }
   }
 });

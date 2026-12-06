@@ -10,7 +10,7 @@ import {
 } from "../../shared/bibleCopywork.js";
 import { copyworkSource } from "./bibleCopyworks.js";
 const record = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   accountId: z.number().int().positive(),
   spacing: z.enum(["compact", "normal", "loose"]),
   translation: z.string().max(30),
@@ -23,7 +23,7 @@ const record = z.object({
   publishedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   glyphs: z
-    .array(z.object({ position: z.number().int().nonnegative(), ink: z.unknown() }))
+    .array(z.object({ position: z.number().int().nonnegative(), ink: z.unknown().optional() }))
     .max(COPYWORK_MAX_CHARACTERS),
   shares: z.array(z.object({ messageId: z.number().int().positive() })).default([])
 });

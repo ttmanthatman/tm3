@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, devices, expect, test, webkit, type Page } from "@playwright/test";
+import { chromium, devices, expect, test, webkit, type BrowserContext, type Page } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
 import { compileStyle, parse } from "@vue/compiler-sfc";
 import { readClientStyles } from "../../src/client/stylesManifest";
 
@@ -75,9 +76,12 @@ async function expectCentered(page: Page) {
 
 for (const engine of [chromium, webkit]) {
   test(`${engine.name()}: fixed-size buttons keep text and icons centered across phone, iPad and desktop widths`, async () => {
-    const browser = await engine.launch();
+    const owned = engine === webkit ? await launchWebKitServer() : null;
+    const browser = owned?.browser ?? await engine.launch();
+    let context: BrowserContext | undefined;
     try {
-      const page = await browser.newPage({ ...devices["iPad (gen 7)"] });
+      context = await browser.newContext({ ...devices["iPad (gen 7)"] });
+      const page = await context.newPage();
       for (const width of [360, 390, 768, 1024, 1378]) {
         await page.setViewportSize({ width, height: 1118 });
         for (const nativePaddingStress of [true, false]) {
@@ -90,7 +94,8 @@ for (const engine of [chromium, webkit]) {
         }
       }
     } finally {
-      await browser.close();
+      if (owned) await owned.close(context);
+      else await browser.close();
     }
   });
 }
