@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { createHmac, randomUUID } from "node:crypto";
 import { WORLD_EXPLORATION_TTL_MS } from "../../src/shared/worldExploration.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 test.use({ serviceWorkers: "block" });
 const secret = "e2e-only-zoom-announcements";
@@ -19,18 +19,7 @@ test("Zoom events create durable centered notices in every public chat, deduplic
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   await page.context().route("https://zoom.us/**", route => route.fulfill({ contentType: "text/html", body: "Zoom E2E fixture" }));
-  const login = await request.post("/api/auth/login", { data: E2E_ADMIN });
-  await expect(login).toBeOK();
-  const { token, account } = await login.json() as { token: string; account: { id: number } };
-  await page.context().addInitScript(({ token, accountId, appOrigin }) => {
-    if (location.origin !== appOrigin) return;
-    localStorage.setItem("team-chat-token", token);
-    const key = `team-chat-reading-layout:${accountId}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
-    }));
-  }, { token, accountId: account.id, appOrigin: new URL(login.url()).origin });
+  const token = await prepareChatLogin(page.context(), E2E_ADMIN);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);

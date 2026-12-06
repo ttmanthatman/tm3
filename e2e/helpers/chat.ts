@@ -1,4 +1,21 @@
-import { errors, expect, type Page } from "@playwright/test";
+import { errors, expect, type BrowserContext, type Page } from "@playwright/test";
+
+export async function prepareChatLogin(surface: Page | BrowserContext, credentials: { username: string; password: string }) {
+  const login = await surface.request.post("/api/auth/login", { data: credentials });
+  await expect(login).toBeOK();
+  const { token, account } = await login.json() as { token: string; account: { id: number } };
+  await surface.addInitScript(({ token, accountId, appOrigin }) => {
+    if (location.origin !== appOrigin) return;
+    localStorage.setItem("team-chat-token", token);
+    // Prepare chat-focused tests before a lazy reading pane can mount.
+    const key = `team-chat-reading-layout:${accountId}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
+    }));
+  }, { token, accountId: account.id, appOrigin: new URL(login.url()).origin });
+  return token;
+}
 
 // 2026-10 起桌面/iPad 登录后默认「圣经+聊天」分屏且频道列表折叠（见 bible-split 布局）。
 // 9 月前写下的聊天优先用例（smoke、弹窗、频道切换等）登录后调用 focusChat

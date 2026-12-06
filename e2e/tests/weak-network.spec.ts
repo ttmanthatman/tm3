@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 async function blockPublicNetwork(page: Page) {
   await page.route("**/*", async (route) => {
@@ -19,18 +19,7 @@ function channelRow(page: Page, name: string) {
 }
 
 async function loginAsAdmin(page: Page) {
-  const login = await page.request.post("/api/auth/login", { data: E2E_ADMIN });
-  await expect(login).toBeOK();
-  const { token, account } = await login.json() as { token: string; account: { id: number } };
-  await page.addInitScript(({ token, accountId, appOrigin }) => {
-    if (location.origin !== appOrigin) return;
-    localStorage.setItem("team-chat-token", token);
-    const key = `team-chat-reading-layout:${accountId}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
-    }));
-  }, { token, accountId: account.id, appOrigin: new URL(login.url()).origin });
+  await prepareChatLogin(page, E2E_ADMIN);
   await page.goto("/");
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
   await expect(page.locator(".connection-banner")).toHaveCount(0);

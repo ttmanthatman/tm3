@@ -1,21 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHRISTMAS_THEME } from "../../src/shared/themes.js";
 import { E2E_ADMIN, E2E_MEMBER } from "../seed-data.js";
-import { focusChat } from "../helpers/chat.js";
+import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
 async function login(page: Page, credentials: { username: string; password: string }) {
-  const result = await page.request.post("/api/auth/login", { data: credentials });
-  expect(result.ok()).toBeTruthy();
-  const { token, account } = await result.json() as { token: string; account: { id: number } };
-  await page.addInitScript(({ token, accountId }) => {
-    localStorage.setItem("team-chat-token", token);
-    // Start theme tests in the chat layout before a default Bible pane can mount.
-    const key = `team-chat-reading-layout:${accountId}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
-    }));
-  }, { token, accountId: account.id });
+  const token = await prepareChatLogin(page, credentials);
   await page.goto("/");
   await expect(page.getByTestId("active-channel-name")).toBeVisible();
   await focusChat(page);
