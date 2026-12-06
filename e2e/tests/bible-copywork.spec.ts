@@ -741,7 +741,8 @@ test("minimal copywork bubbles replay in place, link context, and show all legac
   const channel = channels.find((item) => item.name === E2E_CHANNELS.default)!;
   expect((await request.post(`/api/bible/copyworks/${id}/share`, { headers, data: { channelId: channel.id, clientRequestId: randomUUID() } })).ok()).toBeTruthy();
   await login(page);
-  const card = page.locator(".copywork-card.message").last();
+  const cardSelector = `.copywork-card.message[data-copywork-id="${id}"]`;
+  const card = page.locator(cardSelector);
   const paper = card.locator(".copywork-paper");
   await expect(paper).toBeVisible();
   await expect(card.locator(".folio-caption, strong, small")).toHaveCount(0);
@@ -775,6 +776,8 @@ test("minimal copywork bubbles replay in place, link context, and show all legac
   let rereads = 0;
   page.on("request", (request) => { if (request.url().includes(`/api/bible/copyworks/${id}/pages/`)) rereads++; });
   await page.reload();
+  // Copywork bubbles load their paper when the card enters the chat viewport.
+  await card.scrollIntoViewIfNeeded();
   await expect(paper).toBeVisible();
   expect(rereads).toBe(0);
   const bubble = card.locator("xpath=..");
@@ -863,7 +866,7 @@ test("minimal copywork bubbles replay in place, link context, and show all legac
     const receiver = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL });
     receiver.on("pageerror", (error) => pageErrors.push(error.message));
     await login(receiver, username, password);
-    const receivedCard = receiver.locator(".copywork-card.message").last();
+    const receivedCard = receiver.locator(cardSelector);
     const receivedPaper = receivedCard.locator(".copywork-paper");
     await expect(receivedPaper).toBeVisible();
     // Reuse the browser session: another login revokes the UI's token.
