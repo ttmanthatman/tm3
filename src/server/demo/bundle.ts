@@ -1,5 +1,6 @@
 import { parseCopyworkBackup } from "../services/bibleCopyworkBackup.js";
 import { z } from "zod";
+import { urlSchema, utcDateTimeSchema } from "../../shared/validation.js";
 import { DEMO_BUNDLE_FORMAT_VERSION, type DemoManifestDTO, type DemoSnapshot } from "../../shared/demoMode.js";
 import { HANDWRITING_CONTENT } from "../../shared/handwriting.js";
 import { normalizeHandwritingForStorage } from "../services/handwriting.js";
@@ -73,7 +74,7 @@ const manifestSchema = z.object({
     min: z.string().regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/),
     maxExclusive: z.string().regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/).optional()
   }).strict(),
-  bundleUrl: z.string().url().max(2048),
+  bundleUrl: urlSchema.max(2048),
   bundleSha256: z.string().regex(SHA256_PATTERN),
   bundleSize: z.number().int().positive().max(MAX_BUNDLE_BYTES),
   summary: z.object({
@@ -157,7 +158,7 @@ const messageSchema = z.object({
   chainRootKey: z.string().regex(KEY_PATTERN).nullable().optional(),
   chainVersion: z.number().int().positive().nullable().optional(),
   musicOrder: z.number().int().nonnegative().nullable().optional(),
-  createdAt: z.string().datetime().optional()
+  createdAt: utcDateTimeSchema.optional()
 }).strict();
 
 const pinnedSchema = z.object({
@@ -174,10 +175,10 @@ const pinnedSchema = z.object({
 const accountMessageRelationSchema = z.object({
   accountKey: z.string().regex(KEY_PATTERN),
   messageKey: z.string().regex(KEY_PATTERN),
-  createdAt: z.string().datetime().optional()
+  createdAt: utcDateTimeSchema.optional()
 }).strict();
 
-const prayerActionSchema = accountMessageRelationSchema.extend({ prayedAt: z.string().datetime().optional() }).strict();
+const prayerActionSchema = accountMessageRelationSchema.extend({ prayedAt: utcDateTimeSchema.optional() }).strict();
 
 const aiSuggestionSchema = z.object({
   messageKey: z.string().regex(KEY_PATTERN),
@@ -190,7 +191,7 @@ const aiSuggestionSchema = z.object({
   model: z.string().max(120).nullable().optional(),
   baseUrl: z.string().max(255).nullable().optional(),
   createdByAccountKey: z.string().regex(KEY_PATTERN).nullable().optional(),
-  createdAt: z.string().datetime().optional()
+  createdAt: utcDateTimeSchema.optional()
 }).strict();
 
 const musicScoreSchema = z.object({
@@ -216,7 +217,7 @@ const musicLyricsSchema = z.object({
 const snapshotSchema = z.object({
   formatVersion: z.literal(DEMO_BUNDLE_FORMAT_VERSION),
   datasetVersion: z.string().regex(DATASET_VERSION_PATTERN),
-  generatedAt: z.string().datetime(),
+  generatedAt: utcDateTimeSchema,
   assets: z.array(assetSchema).max(10_000),
   accounts: z.array(accountSchema).min(1).max(200),
   actors: z.array(standaloneActorSchema).max(100).optional(),
@@ -224,7 +225,7 @@ const snapshotSchema = z.object({
   channels: z.array(channelSchema).min(1).max(200),
   memberships: z.array(membershipSchema).max(20_000),
   messages: z.array(messageSchema).max(100_000),
-  copyworks: z.array(z.object({ accountKey: z.string().regex(KEY_PATTERN), record: z.record(z.unknown()), shareMessageKeys: z.array(z.string().regex(KEY_PATTERN)) }).strict()).max(10000).optional(),
+  copyworks: z.array(z.object({ accountKey: z.string().regex(KEY_PATTERN), record: z.record(z.string(), z.unknown()), shareMessageKeys: z.array(z.string().regex(KEY_PATTERN)) }).strict()).max(10000).optional(),
   pinnedItems: z.array(pinnedSchema).max(2_000).optional(),
   messageLikes: z.array(accountMessageRelationSchema).max(100_000).optional(),
   messageFavorites: z.array(accountMessageRelationSchema).max(100_000).optional(),

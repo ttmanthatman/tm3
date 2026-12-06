@@ -56,7 +56,10 @@ async function mountReader(page: Page) {
     const { default: BookWorkspace } = await import(source) as typeof import("../../src/client/components/BookWorkspace.vue");
     const pinia = createPinia();
     useChatStore(pinia).$patch({ account: { id: 7, username: "reader", displayName: "读者", isAdmin: false, isGuest: false } });
-    createApp(BookWorkspace, { initialLocation: { bookId: 1, fraction: .1 } }).use(pinia).mount("#host");
+    createApp(BookWorkspace, {
+      active: true, split: false, splitAvailable: false,
+      initialLocation: { bookId: 1, fraction: .1 }
+    }).use(pinia).mount("#host");
   }, progressKey);
   await expect(page.locator(".book-loading")).toHaveCount(0);
   await expect(page.locator(".book-continuous-frame")).toHaveCount(1);

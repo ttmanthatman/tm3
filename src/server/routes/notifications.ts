@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fas
 import type { NotificationRead } from "../../shared/notificationRead.js";
 import webPush from "web-push";
 import { z } from "zod";
+import { urlSchema } from "../../shared/validation.js";
 import { pushOriginFromHeaders } from "../pushOrigin.js";
 
 export type NotificationAuthContext = {
@@ -27,7 +28,7 @@ export type NotificationsRouteDependencies = {
 };
 
 const pushSubscriptionSchema = z.object({
-  endpoint: z.string().url().max(512),
+  endpoint: urlSchema.max(512),
   keys: z.object({
     p256dh: z.string().min(1).max(255),
     auth: z.string().min(1).max(255)
@@ -110,7 +111,7 @@ export function registerNotificationsRoutes(app: FastifyInstance, deps: Notifica
   app.delete("/api/push-subscriptions", { preHandler: requireAuth }, async (request) => {
     const auth = (request as AuthedNotificationRequest).auth;
     const origin = pushOriginFromHeaders(request.headers);
-    const body = z.object({ endpoint: z.string().url().max(512).optional() }).parse(request.body || {});
+    const body = z.object({ endpoint: urlSchema.max(512).optional() }).parse(request.body || {});
     const where = body.endpoint ? { accountId: auth.accountId, endpoint: body.endpoint, origin } : { accountId: auth.accountId, origin };
     await prisma.pushSubscription.deleteMany({ where });
     return { success: true };
@@ -121,7 +122,7 @@ export function registerNotificationsRoutes(app: FastifyInstance, deps: Notifica
     if (!pushReady()) return reply.code(400).send({ success: false, message: "服务器推送未就绪" });
     const origin = pushOriginFromHeaders(request.headers);
     if (!origin) return reply.code(400).send({ success: false, message: "无法识别当前站点来源" });
-    const body = z.object({ endpoint: z.string().url().max(512).optional() }).parse(request.body || {});
+    const body = z.object({ endpoint: urlSchema.max(512).optional() }).parse(request.body || {});
     const subscriptions = await prisma.pushSubscription.findMany({
       where: body.endpoint ? { accountId: auth.accountId, endpoint: body.endpoint, origin } : { accountId: auth.accountId, origin }
     });

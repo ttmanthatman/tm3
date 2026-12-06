@@ -23,7 +23,7 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): T {
 const authFor = (request: FastifyRequest) => (request as FastifyRequest & { auth: Auth }).auth;
 const channelParams = z.object({ channelId: z.coerce.number().int().positive() });
 const pollParams = z.object({ id: z.coerce.number().int().positive() });
-const bottleParams = channelParams.extend({ id: z.string().uuid() });
+const bottleParams = channelParams.extend({ id: z.guid() });
 type StoredBottle = { text: string; style: number };
 
 export function registerSocialRoutes(app: FastifyInstance, deps: Dependencies) {
@@ -46,7 +46,7 @@ export function registerSocialRoutes(app: FastifyInstance, deps: Dependencies) {
   app.post("/api/channels/:channelId/polls", { preHandler }, async (request) => {
     const { channelId } = validate(channelParams, request.params);
     const auth = await access(request, channelId, true);
-    const body = validate(z.object({ poll: pollSchema, requestId: z.string().uuid() }).strict(), request.body);
+    const body = validate(z.object({ poll: pollSchema, requestId: z.guid() }).strict(), request.body);
     const message = await prisma.message.upsert({
       where: { senderActorId_clientRequestId: { senderActorId: auth.actorId, clientRequestId: body.requestId } },
       create: { channelId, senderActorId: auth.actorId, clientRequestId: body.requestId, type: "text", content: `投票：${body.poll.question}`, payload: body.poll },

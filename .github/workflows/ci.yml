@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
     outputs:
       migration: ${{ steps.plan.outputs.migration }}
       browser: ${{ steps.plan.outputs.browser }}
-      broad: ${{ steps.plan.outputs.broad }}
+      browser_jobs: ${{ steps.browser_jobs.outputs.suites }}
       books: ${{ steps.plan.outputs.books }}
       stories: ${{ steps.plan.outputs.stories }}
       specs: ${{ steps.plan.outputs.specs }}
@@ -35,17 +35,48 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
       - name: Select checks for this change
         id: plan
         run: |
           node --test .github/ci-plan.test.mjs
           node .github/ci-plan.mjs
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
+      - name: Define browser jobs
+        id: browser_jobs
+        if: steps.plan.outputs.browser == 'true'
+        env:
+          BROAD: ${{ steps.plan.outputs.broad }}
+          BOOKS: ${{ steps.plan.outputs.books }}
+          STORIES: ${{ steps.plan.outputs.stories }}
+          PERF: ${{ steps.plan.outputs.perf }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from "node:fs";
+          const { BROAD, BOOKS, STORIES, PERF, GITHUB_OUTPUT } = process.env;
+          const suites = BROAD === "true" ? ["shard_1", "shard_2", "shard_3", "shard_4"] : ["targeted"];
+          if (BROAD === "true") {
+            if (BOOKS === "true") suites.push("books");
+            if (STORIES === "true") suites.push("stories");
+            if (PERF === "true") suites.push("performance");
+          }
+          appendFileSync(GITHUB_OUTPUT, "suites=" + JSON.stringify(suites) + "\n");
+          NODE
+
+      - name: Check whitespace in the change range
+        env:
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          if [[ -n "$BASE" ]]; then
+            git diff --check "$BASE" HEAD --
+          else
+            git diff-tree --check --root --first-parent -m -r --no-commit-id HEAD --
+          fi
 
       - name: Install dependencies
         run: npm ci
@@ -54,12 +85,13 @@ jobs:
         run: npm run prisma:generate
 
       - name: Run source checks
-        if: steps.plan.outputs.empty != 'true' || steps.plan.outputs.full == 'true'
         env:
           FULL: ${{ steps.plan.outputs.full }}
           BASE: ${{ steps.plan.outputs.base }}
+          EMPTY: ${{ steps.plan.outputs.empty }}
         run: |
           if [[ "$FULL" == true ]]; then npm run verify:full
+          elif [[ "$EMPTY" == true ]]; then npm run check:public-tree
           else npm run verify:changed -- --base "$BASE" --quiet
           fi
 
@@ -111,11 +143,24 @@ jobs:
         run: npm run test:migrations
 
   e2e:
-    name: Browser smoke tests
+    name: Browser smoke tests (${{ matrix.suite }})
     if: needs.verify.outputs.browser == 'true'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.verify.outputs.browser_jobs) }}
+    outputs:
+      targeted: ${{ matrix.suite == 'targeted' && job.status || '' }}
+      shard_1: ${{ matrix.suite == 'shard_1' && job.status || '' }}
+      shard_2: ${{ matrix.suite == 'shard_2' && job.status || '' }}
+      shard_3: ${{ matrix.suite == 'shard_3' && job.status || '' }}
+      shard_4: ${{ matrix.suite == 'shard_4' && job.status || '' }}
+      books: ${{ matrix.suite == 'books' && job.status || '' }}
+      stories: ${{ matrix.suite == 'stories' && job.status || '' }}
+      performance: ${{ matrix.suite == 'performance' && job.status || '' }}
     env:
       E2E_DATABASE_URL: mysql://tm3_e2e:tm3_e2e@127.0.0.1:3306/tm3_e2e
 
@@ -159,35 +204,36 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Run iPhone WebKit book checks
-        if: needs.verify.outputs.books == 'true'
+        if: matrix.suite == 'books' || (matrix.suite == 'targeted' && needs.verify.outputs.books == 'true')
         run: npm run test:e2e -- --browser=webkit e2e/tests/books.spec.ts
 
-      - name: Run functional browser checks
-        if: needs.verify.outputs.broad == 'true' || needs.verify.outputs.specs != ''
+      - name: Run functional browser shard
+        if: startsWith(matrix.suite, 'shard_')
         env:
-          BROAD: ${{ needs.verify.outputs.broad }}
+          SUITE: ${{ matrix.suite }}
+        run: npm run test:e2e -- --shard="${SUITE#shard_}/4" --grep-invert '@performance|@isolated-story'
+
+      - name: Run selected functional browser checks
+        if: matrix.suite == 'targeted' && needs.verify.outputs.specs != ''
+        env:
           SPECS: ${{ needs.verify.outputs.specs }}
         run: |
-          if [[ "$BROAD" == true ]]; then
-            npm run test:e2e -- --grep-invert '@performance|@isolated-story'
-          else
-            read -ra specs <<< "$SPECS"
-            npm run test:e2e -- "${specs[@]}"
-          fi
+          read -ra specs <<< "$SPECS"
+          npm run test:e2e -- "${specs[@]}"
 
       - name: Run isolated story smoke test
-        if: needs.verify.outputs.stories == 'true'
+        if: matrix.suite == 'stories' || (matrix.suite == 'targeted' && needs.verify.outputs.stories == 'true')
         run: npm run test:e2e -- e2e/tests/stories.spec.ts
 
       - name: Sample cold entry and scrolling
-        if: needs.verify.outputs.perf == 'true'
+        if: matrix.suite == 'performance' || (matrix.suite == 'targeted' && needs.verify.outputs.perf == 'true')
         run: npm run test:e2e -- e2e/tests/perf-baseline.spec.ts
 
       - name: Save performance measurements
-        if: always() && needs.verify.outputs.perf == 'true'
+        if: always() && (matrix.suite == 'performance' || (matrix.suite == 'targeted' && needs.verify.outputs.perf == 'true'))
         uses: actions/upload-artifact@v6
         with:
-          name: chat-performance
+          name: chat-performance-attempt-${{ github.run_attempt }}
           path: output/e2e/perf-baseline-*
           if-no-files-found: warn
 
@@ -195,9 +241,58 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: browser-smoke-artifacts
+          name: browser-smoke-artifacts-${{ matrix.suite }}-attempt-${{ github.run_attempt }}
           path: |
             output/e2e/report/
             output/e2e/results/
           if-no-files-found: ignore
           retention-days: 7
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [verify, migration, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all selected checks to pass
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          MIGRATION_SELECTED: ${{ needs.verify.outputs.migration }}
+          MIGRATION_RESULT: ${{ needs.migration.result }}
+          BROWSER_SELECTED: ${{ needs.verify.outputs.browser }}
+          BROWSER_RESULT: ${{ needs.e2e.result }}
+        run: |
+          if [[ "$VERIFY_RESULT" != success ]]; then
+            echo "::error::Verify ended with status $VERIFY_RESULT."
+            exit 1
+          fi
+
+          check_selection() {
+            local job="$1" selected="$2" result="$3"
+            case "$selected:$result" in
+              true:success|false:skipped) ;;
+              *)
+                echo "::error::$job selected=$selected ended with status $result."
+                return 1
+                ;;
+            esac
+          }
+
+          check_selection "Prisma migration baseline" "$MIGRATION_SELECTED" "$MIGRATION_RESULT"
+          check_selection "Browser smoke tests" "$BROWSER_SELECTED" "$BROWSER_RESULT"
+
+      - name: Require completion from every selected browser job
+        if: needs.verify.outputs.browser == 'true'
+        env:
+          EXPECTED_JOBS: ${{ needs.verify.outputs.browser_jobs }}
+          COMPLETED_JOBS: ${{ toJSON(needs.e2e.outputs) }}
+        run: |
+          node --input-type=module <<'NODE'
+          const expected = JSON.parse(process.env.EXPECTED_JOBS);
+          const completed = JSON.parse(process.env.COMPLETED_JOBS);
+          if (!Array.isArray(expected) || !expected.length) throw new Error("Missing browser job plan.");
+          // A matrix leg that never starts can have no completion output even if the matrix result is success.
+          const missing = expected.filter(suite => completed[suite] !== "success");
+          if (missing.length) throw new Error("Browser jobs did not complete successfully: " + missing.join(", "));
+          NODE

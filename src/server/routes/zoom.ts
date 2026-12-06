@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
+import { utcDateTimeSchema } from "../../shared/validation.js";
 import { meetingIsActive, validMeetingTimeZone, type ZoomSettings } from "../../shared/zoom.js";
 import { ZOOM_WEBHOOK_SETTING, type createZoomWebhookStore } from "../services/zoomWebhook.js";
 
@@ -15,7 +16,7 @@ const linkSchema = z.object({
 }).strict();
 const timeZoneSchema = z.string().min(1).max(100).refine(validMeetingTimeZone);
 const meetingSchema = z.object({ active: z.boolean(), durationMinutes: z.number().int().min(1).max(10080), timeZone: timeZoneSchema }).strict();
-const storedMeetingSchema = z.object({ endsAt: z.string().datetime(), timeZone: timeZoneSchema });
+const storedMeetingSchema = z.object({ endsAt: utcDateTimeSchema, timeZone: timeZoneSchema });
 
 export function createZoomSettingsStore(prisma: PrismaClient, now = Date.now, webhook?: ReturnType<typeof createZoomWebhookStore>) {
   async function load(): Promise<ZoomSettings> {

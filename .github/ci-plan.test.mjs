@@ -22,6 +22,34 @@ test("expensive jobs are selected independently, and manual verification enables
   }
 });
 
+test("login, admin accounts and message persistence select their existing browser checks", () => {
+  for (const file of [
+    "src/client/features/auth/useAuth.ts",
+    "src/client/features/admin/AdminAccountsPage.vue",
+    "src/client/features/admin/AdminDirectory.vue",
+    "src/client/features/admin/useAdminAccounts.ts"
+  ]) {
+    assert.deepEqual(plan([file]).specs, ["e2e/tests/smoke.spec.ts"], file);
+  }
+  const persistence = plan(["src/server/services/messageSendIdempotency.ts"]);
+  assert.equal(persistence.full, true);
+  assert.deepEqual(persistence.specs, ["e2e/tests/smoke.spec.ts", "e2e/tests/weak-network.spec.ts"]);
+});
+
+test("reading and viewport changes select the corresponding layout checks", () => {
+  for (const file of ["src/server/routes/bible.ts", "src/client/components/BibleWorkspace.vue"]) {
+    assert.deepEqual(plan([file]).specs, ["e2e/tests/bible-split.spec.ts", "e2e/tests/smoke.spec.ts"], file);
+  }
+  const reading = plan(["src/client/features/workspaces/useReadingWorkspaceLayout.ts"]);
+  assert.equal(reading.books, true);
+  for (const spec of ["bible-split", "books", "pwa-viewport"]) {
+    assert.ok(reading.specs.includes(`e2e/tests/${spec}.spec.ts`), spec);
+  }
+  assert.deepEqual(plan(["src/client/styles/tokens.css"]).specs, [
+    "e2e/tests/pwa-viewport.spec.ts", "e2e/tests/reception.spec.ts"
+  ]);
+});
+
 test("specialized browser suites are selected only once", () => {
   const result = plan(["e2e/tests/perf-baseline.spec.ts", "e2e/tests/stories.spec.ts", "e2e/tests/reception.spec.ts"]);
   assert.equal(result.perf && result.stories, true);

@@ -139,11 +139,12 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
     await focusChat(page);
     const toolsTrigger = page.getByRole("button", { name: "更多管理功能", exact: true });
     const help = page.getByRole("dialog", { name: "使用说明", exact: true });
+    const helpIntro = help.getByText("还没写呢，你随便涂涂画画吧……", { exact: true });
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await toolsTrigger.click();
       await page.getByRole("menuitem", { name: "使用说明", exact: true }).click();
-      await expect(help.getByText("还没写呢……", { exact: true })).toBeVisible();
+      await expect(helpIntro).toBeVisible();
       await expect(page.getByRole("menu", { name: "聊天管理功能" })).toHaveCount(0);
       const window = help.locator(".chat-usage-help");
       const box = await window.boundingBox();
@@ -263,7 +264,7 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
 
     const featureButton = page.locator(`[data-message-id="${toolCard!.id}"]`).getByRole("button", { name: "打开使用说明", exact: true });
     await featureButton.click();
-    await expect(help.getByText("还没写呢……", { exact: true })).toBeVisible();
+    await expect(helpIntro).toBeVisible();
     await help.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(help).toBeHidden();
     await expect(featureButton).toBeFocused();

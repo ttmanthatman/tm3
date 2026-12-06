@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
+import { utcDateTimeSchema } from "../../shared/validation.js";
 
 type AuthenticatedRequest = { auth: { accountId: number } };
 
@@ -13,7 +14,7 @@ export function registerMessageSearchRoutes(
     const parsed = z.object({
       query: z.string().trim().min(1).max(100),
       beforeId: z.coerce.number().int().positive().optional(),
-      beforeCreatedAt: z.string().datetime().optional()
+      beforeCreatedAt: utcDateTimeSchema.optional()
     }).safeParse(request.query);
     if (!parsed.success) return reply.code(400).send({ success: false, message: "搜索词无效" });
 

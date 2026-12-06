@@ -460,7 +460,7 @@ const displaySchema = z.object({
   fontScale: z.number().min(SERMON_FONT_SCALE_MIN).max(SERMON_FONT_SCALE_MAX).default(DEFAULT_SERMON_DISPLAY.fontScale),
   lineHeight: z.number().min(SERMON_LINE_HEIGHT_MIN).max(SERMON_LINE_HEIGHT_MAX).default(DEFAULT_SERMON_DISPLAY.lineHeight),
   marginPct: z.number().int().min(SERMON_MARGIN_PCT_MIN).max(SERMON_MARGIN_PCT_MAX).default(DEFAULT_SERMON_DISPLAY.marginPct),
-  background: z.string().refine(isValidSermonBackground).default(DEFAULT_SERMON_DISPLAY.background),
+  background: z.string().refine(isValidSermonBackground).prefault(DEFAULT_SERMON_DISPLAY.background),
   textColor: z.string().regex(SERMON_TEXT_COLOR_HEX_RE).default(DEFAULT_SERMON_TEXT_COLOR)
 });
 

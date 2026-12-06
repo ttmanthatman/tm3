@@ -182,7 +182,6 @@ function commandsForDomain(domain: VerifyDomain) {
     case "scripts":
       return ["npm run check:server", "npm run test:scripts"];
     case "documentation/release":
-      return ["npm run check:public-tree"];
     case "GitHub workflow":
     case "configuration":
     case "unknown critical":
@@ -205,6 +204,7 @@ export function createVerificationPlan(inputFiles: readonly string[]): Verificat
   }
 
   const requestedCommands = new Set(domains.flatMap(commandsForDomain));
+  if (files.length) requestedCommands.add("npm run check:public-tree");
   if (classifications.some((classification) => classification.requiresReleaseCheck)) {
     requestedCommands.add("npm run check:release");
   }

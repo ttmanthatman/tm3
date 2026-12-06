@@ -3,11 +3,11 @@ import { sermonMapSchema, type SermonMap } from "@shared/sermonMap";
 
 const topicSchema = z.object({
   id: z.string(), title: z.string(),
-  children: z.record(z.array(z.unknown())).optional(),
+  children: z.record(z.string(), z.array(z.unknown())).optional(),
   summaries: z.array(z.object({ range: z.string(), topicId: z.string() })).optional()
 });
 const sheetSchema = z.object({
-  rootTopic: z.unknown(),
+  rootTopic: z.unknown().optional(),
   relationships: z.array(z.object({ end1Id: z.string(), end2Id: z.string(), title: z.string().optional() })).optional()
 });
 

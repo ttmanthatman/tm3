@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { utcDateTimeSchema } from "./validation.js";
 
 export const calendarInputSchema = z
   .object({
     title: z.string().trim().min(1).max(160),
     description: z.string().max(5000).default(""),
-    startAt: z.string().datetime(),
-    endAt: z.string().datetime(),
+    startAt: utcDateTimeSchema,
+    endAt: utcDateTimeSchema,
     timeZone: z
       .string()
       .max(80)
@@ -22,7 +23,7 @@ export const calendarInputSchema = z
     memberIds: z.array(z.number().int().positive()).max(200).default([]),
     repeat: z.enum(["none", "daily", "weekly"]).default("none"),
     weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
-    untilAt: z.string().datetime().nullable().default(null),
+    untilAt: utcDateTimeSchema.nullable().default(null),
     reminders: z
       .array(z.number().int().min(0).max(43200))
       .min(1)

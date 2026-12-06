@@ -83,7 +83,7 @@ export function registerWallpaperRoutes(app: FastifyInstance, deps: {
   });
   app.delete<{ Params: { id: string } }>("/api/wallpapers/:id", { preHandler: requireMember }, async (request, reply) => {
     const { accountId, isAdmin } = (request as Request).auth;
-    const id = z.string().uuid().parse(request.params.id);
+    const id = z.guid().parse(request.params.id);
     const row = await prisma.setting.findUnique({ where: { key: imagePrefix + id } });
     if (!row) return reply.code(404).send({ message: "壁纸不存在" });
     const image = JSON.parse(row.value) as WallpaperImage;

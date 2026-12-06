@@ -1,18 +1,24 @@
+import { randomUUID } from "node:crypto";
 import JSZip from "jszip";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
+import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER as MEMBER_DEFAULTS } from "../seed-data.js";
 
-// 二期新增的自建账号（经 /api/admin/accounts 创建/删除）：第二个管理员用于并发演示互斥测试，
-// 第二个普通成员用于集会授权测试（避免与权限申请卡测试已获批的 E2E_MEMBER 冲突）。
+// Each worker creates and deletes its own accounts in the shared E2E database.
+const accountSuffix = randomUUID().slice(0, 8);
+const E2E_MEMBER = {
+  ...MEMBER_DEFAULTS,
+  username: `sermon-member-${accountSuffix}`,
+  displayName: `讲道成员 ${accountSuffix}`
+};
 const E2E_ADMIN2 = {
-  username: "e2e-admin2",
-  displayName: "冒烟管理员二",
+  username: `sermon-admin-${accountSuffix}`,
+  displayName: `讲道管理员 ${accountSuffix}`,
   password: "E2eAdmin123!"
 } as const;
 
 const E2E_MEMBER2 = {
-  username: "e2e-member2",
-  displayName: "冒烟用户二",
+  username: `sermon-member2-${accountSuffix}`,
+  displayName: `讲道第二成员 ${accountSuffix}`,
   password: "E2eMember123!"
 } as const;
 

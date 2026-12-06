@@ -7,9 +7,9 @@ for (const size of [1280, 360, 390]) {
     test.use({ viewport: { width: size, height: 850 } });
     let extraBrowser: Browser | null = null;
     test.afterEach(async () => { await extraBrowser?.close(); extraBrowser = null; });
-    test("polls persist, update live and pin; anonymous bottles open once and restore messages", async ({ page: defaultPage, request }) => {
+    test("polls persist, update live and pin; anonymous bottles open once and restore messages", async ({ page: defaultPage, request, baseURL }) => {
       extraBrowser = size === 390 ? await webkit.launch() : null;
-      const page = extraBrowser ? await extraBrowser.newPage({ viewport: { width: size, height: 850 }, baseURL: "http://127.0.0.1:4173" }) : defaultPage;
+      const page = extraBrowser ? await extraBrowser.newPage({ viewport: { width: size, height: 850 }, baseURL }) : defaultPage;
       test.setTimeout(90000);
       await page.goto("/");
       await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -36,7 +36,7 @@ for (const size of [1280, 360, 390]) {
       await dialog.getByLabel("选项 2").fill("周日");
       await dialog.getByRole("button", { name: "发起投票", exact: true }).click();
       await expect(dialog).toBeHidden();
-      let card = page.locator(".poll-card").filter({ hasText: question });
+      const card = page.locator(".poll-card").filter({ hasText: question });
       await expect(card).toBeVisible();
       await card.getByRole("button", { name: /周六/ }).click();
       await expect(card).toContainText("共 1 票");
@@ -46,13 +46,21 @@ for (const size of [1280, 360, 390]) {
       const changed = await request.put(`/api/polls/${message.id}/vote`, { headers, data: { option: 1 } });
       expect(changed.ok()).toBeTruthy();
       await expect(card.getByRole("button", { name: /周日/ })).toHaveAttribute("aria-pressed", "true");
-      const pin = await request.post(`/api/channels/${channelId}/pinned`, { headers, data: { messageId: message.id, active: true } });
+      const pinUrl = `/api/channels/${channelId}/pinned`;
+      const pin = await request.post(pinUrl, { headers, data: { messageId: message.id, active: true } });
       expect(pin.ok()).toBeTruthy();
-      await expect(page.locator(".pinned-view-modal .poll-card")).toBeVisible();
-      await page.locator(".pinned-view-modal").getByRole("button", { name: /朕知道了/ }).click();
-      await page.reload(); await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default); await focusChat(page);
-      card = page.locator(".poll-card").filter({ hasText: question });
-      await expect(card).toContainText("共 1 票");
+      try {
+        await expect(page.locator(".pinned-view-modal .poll-card")).toBeVisible();
+        await page.locator(".pinned-view-modal").getByRole("button", { name: /朕知道了/ }).click();
+        await page.reload();
+        await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+        await focusChat(page);
+        await expect(card).toContainText("共 1 票");
+      } finally {
+        const cleared = await request.post(pinUrl, { headers, data: { active: false } });
+        await expect(cleared).toBeOK();
+        expect((await cleared.json()).pinned).toBeNull();
+      }
       await page.getByRole("button", { name: "更多功能", exact: true }).click();
       await page.getByRole("button", { name: "漂流瓶", exact: true }).click();
       const bottleDialog = page.getByRole("dialog", { name: "扔一个漂流瓶", exact: true });

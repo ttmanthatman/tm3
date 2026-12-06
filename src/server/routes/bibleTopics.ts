@@ -168,7 +168,7 @@ export function registerBibleTopicRoutes(app: FastifyInstance, deps: BibleRouteD
 
   // 转发主题到聊天室：服务端按已存条目生成自包含的经文主题卡片消息
   app.post<{ Params: { id: string } }>("/api/bible/topics/:id/share", { preHandler }, async (request) => {
-    const parsed = z.object({ channelId: z.number().int().positive(), clientRequestId: z.string().uuid() }).strict().safeParse(request.body);
+    const parsed = z.object({ channelId: z.number().int().positive(), clientRequestId: z.guid() }).strict().safeParse(request.body);
     if (!parsed.success) throw fail(400, "转发请求无效");
     const { accountId, actorId } = (request as AuthedBibleRequest).auth;
     const channel = await prisma.channel.findUnique({ where: { id: parsed.data.channelId }, select: { id: true, kind: true } });

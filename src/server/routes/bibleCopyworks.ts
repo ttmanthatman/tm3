@@ -26,7 +26,7 @@ const selectionSchema = z
   })
   .strict();
 const createSchema = selectionSchema.extend({
-  id: z.string().uuid(),
+  id: z.guid(),
   spacing: z.enum(["compact", "normal", "loose"])
 });
 const querySchema = z.object({
@@ -313,7 +313,7 @@ export function registerBibleCopyworkRoutes(app: FastifyInstance, deps: Copywork
     { preHandler: requireAuth },
     async (request) => {
       const parsed = z
-        .object({ channelId: z.number().int().positive(), clientRequestId: z.string().uuid() })
+        .object({ channelId: z.number().int().positive(), clientRequestId: z.guid() })
         .strict()
         .safeParse(request.body);
       if (!parsed.success) throw fail(400, "分享请求无效");

@@ -11,8 +11,21 @@ const emit = defineEmits<{
   fullscreen: [panel: ReadingPanel]; arrangement: [value: ReadingArrangement]; resize: [axis: "column" | "row", ratio: number];
 }>();
 const toolbarOpen = ref(false);
+const toolbarReveal = ref<HTMLDivElement | null>(null);
 function hideOnBlur(event: FocusEvent) {
   if (!(event.relatedTarget instanceof Node) || !(event.currentTarget as HTMLElement).contains(event.relatedTarget)) toolbarOpen.value = false;
+}
+function closePanel(panel: ReadingPanel, event: MouseEvent) {
+  const reveal = toolbarReveal.value;
+  if (event.detail === 0) {
+    // The close button is removed with the panel. Keep keyboard focus in the toolbar.
+    reveal?.focus();
+  } else {
+    const focused = reveal?.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && reveal?.contains(focused)) focused.blur();
+    toolbarOpen.value = false;
+  }
+  emit("close", panel);
 }
 const threeColumns = computed(() => props.arrangement === "grid" && props.panels.length === 3);
 const dividerColumn = computed(() => threeColumns.value ? props.column * 2 / 3 : props.column);
@@ -46,8 +59,9 @@ function key(event: KeyboardEvent, axis: "column" | "row") {
 onBeforeUnmount(stop);
 </script>
 <template>
-  <div class="reading-toolbar-reveal" :class="{ open: toolbarOpen }" tabindex="0" aria-label="显示阅读面板"
+  <div ref="toolbarReveal" class="reading-toolbar-reveal" :class="{ open: toolbarOpen }" tabindex="0" aria-label="显示阅读面板"
     @pointerenter="toolbarOpen = true" @pointerleave="toolbarOpen = false"
+    @pointermove.self="event => { if (event.pointerType === 'mouse') toolbarOpen = true; }"
     @pointerdown.self="event => { if (event.pointerType !== 'mouse') toolbarOpen = !toolbarOpen; }"
     @focusin="toolbarOpen = true" @focusout="hideOnBlur" @keydown.esc.stop="toolbarOpen = false">
   <nav class="reading-toolbar" aria-label="阅读面板">
@@ -55,7 +69,7 @@ onBeforeUnmount(stop);
       <button type="button" :aria-pressed="panels.includes(panel.id)" :aria-label="`打开${panel.label}面板`" @click="panels.includes(panel.id) ? emit('focus', panel.id) : emit('open', panel.id)">{{ panel.label }}</button>
       <template v-if="panels.includes(panel.id)">
         <button type="button" :aria-label="`${selected === panel.id ? '恢复' : '全屏'}${panel.label}面板`" @click="emit('fullscreen', panel.id)"><Minimize2 v-if="selected === panel.id" :size="13" /><Maximize2 v-else :size="13" /></button>
-        <button type="button" :aria-label="`关闭${panel.label}面板`" @click="emit('close', panel.id)"><X :size="13" /></button>
+        <button type="button" :aria-label="`关闭${panel.label}面板`" @click="closePanel(panel.id, $event)"><X :size="13" /></button>
       </template>
     </div>
     <button v-if="fourPanelAvailable && panels.length < 4" class="four-panels-btn" type="button" @click="emit('fourPanels')">

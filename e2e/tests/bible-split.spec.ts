@@ -87,19 +87,24 @@ test("pinned viewer stays within chat in both split orders and narrow layouts", 
       await page.setViewportSize({ width, height: 900 });
       for (let order = 0; order < (width >= 957 ? 2 : 1); order++) {
         if (order) await page.getByRole("button", { name: "左右交换圣经和聊天", exact: true }).click();
-        await expect.poll(async () => {
-          const chat = (await page.locator(".chat-pane").boundingBox())!;
-          const shell = (await viewer.boundingBox())!;
-          return Math.abs(chat.width - shell.width);
-        }).toBeLessThan(.5);
-        const chat = (await page.locator(".chat-pane").boundingBox())!;
-        const shell = (await viewer.boundingBox())!;
-        const modal = (await page.locator(".pinned-view-modal").boundingBox())!;
-        expect(shell.x).toBeCloseTo(chat.x, 0);
-        expect(shell.width).toBeCloseTo(chat.width, 0);
-        expect(modal.x).toBeGreaterThanOrEqual(chat.x);
-        expect(modal.x + modal.width).toBeLessThanOrEqual(chat.x + chat.width);
-        expect(modal.y + modal.height).toBeLessThanOrEqual(chat.y + chat.height);
+        await expect(async () => {
+          const { chat, shell, modal } = await viewer.evaluate(element => {
+            const readBox = (target: Element) => {
+              const { left, width, right, bottom } = target.getBoundingClientRect();
+              return { left, width, right, bottom };
+            };
+            return {
+              chat: readBox(element.closest(".chat-pane")!),
+              shell: readBox(element),
+              modal: readBox(element.querySelector(".pinned-view-modal")!)
+            };
+          });
+          expect(shell.left).toBeCloseTo(chat.left, 0);
+          expect(shell.width).toBeCloseTo(chat.width, 0);
+          expect(modal.left).toBeGreaterThanOrEqual(chat.left);
+          expect(modal.right).toBeLessThanOrEqual(chat.right);
+          expect(modal.bottom).toBeLessThanOrEqual(chat.bottom);
+        }).toPass({ timeout: 10_000 });
         await expect(viewer.getByRole("button", { name: "朕知道了" })).toBeVisible();
         expect(await page.locator(".pinned-view-body").evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
         await viewer.screenshot({ path: test.info().outputPath(`pinned-${width}-${order}.png`) });
@@ -817,6 +822,15 @@ for (const engine of ["chromium", "webkit"] as const) {
       await expect.poll(thumbColor).toContain("rgba(0, 0, 0, 0)");
       await scroll.hover();
       await expect.poll(thumbColor).toContain("168, 148, 119");
+
+      const reveal = page.locator(".reading-toolbar-reveal");
+      await reveal.focus();
+      await toolbar.getByRole("combobox", { name: "面板排列方式", exact: true }).selectOption("rows");
+      const closeBook = toolbar.getByRole("button", { name: "关闭书架面板", exact: true });
+      await closeBook.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".book-workspace")).toBeHidden();
+      await expect(reveal).toBeFocused();
     } finally { await context.close(); await owned?.close(); }
   });
 }

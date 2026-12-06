@@ -303,14 +303,21 @@ E2E_DATABASE_URL='mysql://<user>:<password>@127.0.0.1:3306/tm3_e2e' npm run test
 npm run check:release
 ```
 
-准备正式版本前先确认 `Unreleased` 至少有一条说明，并在干净工作区运行：
+正式发布需要核对上次版本以来的每个提交。先确认 `Unreleased` 已整理好，并在干净工作区按[开发流程](docs/development-workflow.md#验证选择)生成核对模板。将示例版本替换为高于当前版本的合法 SemVer。
 
 ```bash
-npm run release:prepare -- 1.5.7 --dry-run
-npm run release:prepare -- 1.5.7
+release_version=2.17.3
+npm run release:prepare -- "$release_version" --review-template output/release-review.json
 ```
 
-将示例版本替换为高于当前版本的合法 SemVer。正式命令会用 npm 同步 `package.json` 与 `package-lock.json`，更新应用版本、日期、发布说明、发布历史和 Changelog，并运行一致性检查。它不会提交、打 tag、推送、部署或创建 GitHub Release；检查 diff 并运行 `npm run verify:full` 后，仍需由维护者明确执行后续发布动作。
+在核对文件中为每个提交填写匹配的 `Unreleased` 条目或具体的省略理由，然后用同一文件预览和准备发布。
+
+```bash
+npm run release:prepare -- "$release_version" --dry-run --review output/release-review.json
+npm run release:prepare -- "$release_version" --review output/release-review.json
+```
+
+正式命令同步 npm 版本文件、应用发布元数据和 Changelog，再运行一致性检查。核对 diff 并运行 `npm run verify:full` 后，由维护者另行执行已授权的提交、打 tag、推送、部署或创建 GitHub Release。
 
 ## 配置速查
 

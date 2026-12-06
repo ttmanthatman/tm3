@@ -1,6 +1,7 @@
-import { ensureBibleOpen } from "../helpers/bible.js";
+import { openBibleHome } from "../helpers/bible.js";
 import { focusChat } from "../helpers/chat.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 import { APP_VERSION } from "../../src/shared/release.js";
 
@@ -440,7 +441,7 @@ test("390px 手机视口打开频道列表并切换频道", async ({ page }) => 
 
 test("圣经阅读区跳转到指定书卷章节和经节", async ({ page }) => {
   await loginAsAdmin(page);
-  await ensureBibleOpen(page);
+  await openBibleHome(page);
 
   const homeTabs = page.getByRole("tablist", { name: "书房功能" });
   const catalogTab = homeTabs.getByRole("tab", { name: "经卷目录", exact: true });
@@ -491,17 +492,20 @@ test("管理员账号显示且当前管理员不可删除", async ({ page }) => 
 });
 
 test("管理员创建用户、修改资料并在刷新后确认持久化", async ({ page }) => {
+  const username = `e2e-smoke-${randomUUID().slice(0, 8)}`;
+  const member = page.getByTestId("admin-account-row").filter({
+    has: page.getByText(`@${username}`, { exact: true })
+  });
   await loginAsAdmin(page);
   await openAccountsAdmin(page);
 
   await page.getByRole("button", { name: "新增用户", exact: true }).click();
-  await page.getByPlaceholder("例如 xiaoma").fill(E2E_MEMBER.username);
+  await page.getByPlaceholder("例如 xiaoma").fill(username);
   await page.getByPlaceholder("用户看到的昵称").fill(E2E_MEMBER.displayName);
   await page.getByLabel("新用户性别").selectOption("female");
   await page.getByPlaceholder("输入初始密码").fill(E2E_MEMBER.password);
   await page.getByRole("button", { name: "创建用户", exact: true }).click();
 
-  const member = page.getByTestId("admin-account-row").filter({ hasText: `@${E2E_MEMBER.username}` });
   await expect(member).toBeVisible();
   await expect(member).toHaveAttribute("aria-current", "true");
   await expect(page.getByText("用户已创建", { exact: true })).toBeVisible();
@@ -517,9 +521,8 @@ test("管理员创建用户、修改资料并在刷新后确认持久化", async
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
   await focusChat(page);
   await openAccountsAdmin(page);
-  const persistedMember = page.getByTestId("admin-account-row").filter({ hasText: `@${E2E_MEMBER.username}` });
-  await expect(persistedMember).toContainText(updatedDisplayName);
-  await persistedMember.click();
+  await expect(member).toContainText(updatedDisplayName);
+  await member.click();
   await expect(page.getByPlaceholder("昵称")).toHaveValue(updatedDisplayName);
   await expect(page.getByLabel(`${updatedDisplayName}的性别`)).toHaveValue("male");
   await expect(page.getByLabel("频道置顶管理")).toBeChecked();
@@ -527,7 +530,7 @@ test("管理员创建用户、修改资料并在刷新后确认持久化", async
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "删除用户", exact: true }).click();
 
-  await expect(persistedMember).toHaveCount(0);
+  await expect(member).toHaveCount(0);
   await expect(page.getByText(`用户“${updatedDisplayName}”已删除`, { exact: true })).toBeVisible();
 });
 

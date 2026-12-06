@@ -15,7 +15,7 @@ export type QuestionAssistantReply = {
 
 const id = z.number().int().positive().safe();
 const responseSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("call_tool"), name: z.string().min(1).max(64), arguments: z.record(z.unknown()).default({}) }).strict(),
+  z.object({ kind: z.literal("call_tool"), name: z.string().min(1).max(64), arguments: z.record(z.string(), z.unknown()).default({}) }).strict(),
   z.object({
     kind: z.literal("search_music"), query: z.string().trim().max(200).default(""),
     category: z.enum(["all", "tracks", "scores"]).default("all"), offset: z.number().int().nonnegative().safe().default(0)

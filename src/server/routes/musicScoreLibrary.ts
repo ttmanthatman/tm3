@@ -48,7 +48,7 @@ export function registerMusicScoreLibraryRoutes(app: FastifyInstance, deps: Musi
   app.post("/api/music/scores/:id/share", { preHandler: requireAuth }, async (request, reply) => {
     const auth = (request as AuthedMusicRequest).auth;
     const { id } = paramsSchema.parse(request.params);
-    const body = z.object({ channelId: z.number().int().positive().safe(), clientRequestId: z.string().uuid() }).strict().parse(request.body);
+    const body = z.object({ channelId: z.number().int().positive().safe(), clientRequestId: z.guid() }).strict().parse(request.body);
     const score = await prisma.musicScore.findUnique({ where: { id }, include: musicScoreLibraryInclude });
     if (!score) return reply.code(404).send({ success: false, message: "歌谱不存在" });
     const status = await musicScoreReadStatus(auth, score, canAccessChannel, isAudioFileName);

@@ -5,7 +5,7 @@ import type { BooksRouteDeps } from "./books.js";
 import { bookNoteInputV2Schema, legacyBookNote } from "../../shared/bookNotes.js";
 
 const bookParamsSchema = z.object({ id: z.coerce.number().int().positive().max(2147483647) });
-const noteParamsSchema = bookParamsSchema.extend({ noteId: z.string().uuid().transform((id) => id.toLowerCase()) });
+const noteParamsSchema = bookParamsSchema.extend({ noteId: z.guid().transform((id) => id.toLowerCase()) });
 const fail = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 
 export function registerBookNotesRoutes(app: FastifyInstance, deps: Pick<BooksRouteDeps, "prisma" | "requireAuth" | "authFor">) {

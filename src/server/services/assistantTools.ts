@@ -8,7 +8,7 @@ type RegisteredTool = AssistantToolDescriptor & { execute(input: unknown, contex
 /** Capabilities are explicit, typed service adapters; no model-supplied URL or user credentials. */
 export function createAssistantToolRegistry(authorize: (context: AssistantToolContext) => Promise<boolean>) {
   const tools = new Map<string, RegisteredTool>();
-  function register<T>(definition: AssistantToolDescriptor & { schema: z.ZodType<T, z.ZodTypeDef, unknown>; execute(input: T, context: AssistantToolContext): Promise<AssistantToolOutput> }) {
+  function register<T>(definition: AssistantToolDescriptor & { schema: z.ZodType<T>; execute(input: T, context: AssistantToolContext): Promise<AssistantToolOutput> }) {
     if (!/^[a-z][a-z0-9_]{0,63}$/.test(definition.name) || /(?:^|_)(?:delete|remove|recall|leave|logout|exit|admin|auth|account|deploy|backup|restore|terminate)(?:_|$)/.test(definition.name))
       throw new Error("This operation cannot be delegated to an assistant");
     if (tools.has(definition.name)) throw new Error(`Duplicate assistant function: ${definition.name}`);

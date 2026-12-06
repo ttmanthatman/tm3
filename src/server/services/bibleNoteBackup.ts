@@ -5,7 +5,7 @@ import { bibleNoteSource } from "./bibleNotes.js";
 
 const savedDate = z.union([z.string(), z.date()]).pipe(z.coerce.date());
 const record = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   accountId: z.number().int().positive(),
   translation: z.string().max(30),
   bookCode: z.string().length(3),

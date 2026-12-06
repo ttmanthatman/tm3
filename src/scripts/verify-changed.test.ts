@@ -19,7 +19,7 @@ function summary(files: string[]) {
 test("single client file runs client type checking and tests", () => {
   assert.deepEqual(summary(["src/client/store.ts"]), {
     domains: ["client"],
-    commands: ["npm run lint", "npm run check:client", "npm run test:client", "npm run build:client"],
+    commands: ["npm run check:public-tree", "npm run lint", "npm run check:client", "npm run test:client", "npm run build:client"],
     fallbackReasons: []
   });
 });
@@ -27,7 +27,7 @@ test("single client file runs client type checking and tests", () => {
 test("single server file runs server type checking and tests", () => {
   assert.deepEqual(summary(["src/server/linkPreview.ts"]), {
     domains: ["server"],
-    commands: ["npm run lint", "npm run check:server", "npm run test:server", "npm run build:server"],
+    commands: ["npm run check:public-tree", "npm run lint", "npm run check:server", "npm run test:server", "npm run build:server"],
     fallbackReasons: []
   });
 });
@@ -36,6 +36,7 @@ test("shared types cover both clients plus shared tests", () => {
   assert.deepEqual(summary(["src/shared/types.ts"]), {
     domains: ["shared"],
     commands: [
+      "npm run check:public-tree",
       "npm run lint",
       "npm run check:client",
       "npm run check:server",
@@ -54,6 +55,7 @@ test("Prisma schema generates the client and performs full server verification",
     domains: ["prisma"],
     commands: [
       "npm run prisma:generate",
+      "npm run check:public-tree",
       "npm run check:server",
       "npm run test:server",
       "npm run build:server"
@@ -73,6 +75,7 @@ test("multiple source domains combine commands without duplicates", () => {
   assert.deepEqual(summary(["src/server/main.ts", "src/client/api.ts"]), {
     domains: ["client", "server"],
     commands: [
+      "npm run check:public-tree",
       "npm run lint",
       "npm run check:client",
       "npm run check:server",
@@ -111,7 +114,7 @@ test("release documentation adds the release consistency check", () => {
 test("service worker changes run its tests and release consistency", () => {
   assert.deepEqual(summary(["public/sw.js"]), {
     domains: ["service-worker"],
-    commands: ["npm run check:release", "npm run test:service-worker"],
+    commands: ["npm run check:public-tree", "npm run check:release", "npm run test:service-worker"],
     fallbackReasons: []
   });
 });
@@ -119,7 +122,7 @@ test("service worker changes run its tests and release consistency", () => {
 test("script changes run the server compiler and script tests", () => {
   assert.deepEqual(summary(["src/scripts/check-public-tree.ts"]), {
     domains: ["scripts"],
-    commands: ["npm run check:server", "npm run test:scripts"],
+    commands: ["npm run check:public-tree", "npm run check:server", "npm run test:scripts"],
     fallbackReasons: []
   });
 });
@@ -232,5 +235,7 @@ test("CLI distinguishes preview, empty scope, success and failure while retainin
 });
 
 test("browser specs are collected without triggering unrelated source suites", () => {
-  assert.deepEqual(createVerificationPlan(["e2e/tests/chat-weather.spec.ts"]).commands, ["npm run e2e:list"]);
+  assert.deepEqual(createVerificationPlan(["e2e/tests/chat-weather.spec.ts"]).commands, [
+    "npm run check:public-tree", "npm run e2e:list"
+  ]);
 });

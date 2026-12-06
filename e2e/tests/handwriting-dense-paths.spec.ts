@@ -334,21 +334,25 @@ for (const width of [390, 1280]) test(`a channel full of dense drawings stays na
     await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+    // 未读数会出现在频道触发按钮和频道行的无障碍名称中。
+    const mobileChannelTrigger = page.locator(".channel-mobile-trigger");
+    const channelRow = (name: string) => page.locator(".channel-list .channel-row-wrap > .channel-row").filter({
+      has: page.getByText(name, { exact: true })
+    });
     // 桌面端登录后默认开圣经分屏、频道列表折叠：回到聊天为主再计时。
     if (width >= 768) await focusChat(page);
-    // 有其他频道未读时移动端触发按钮的 aria-label 会带未读数，用类名定位最稳。
-    if (width < 768) await page.locator(".channel-mobile-trigger").click();
+    if (width < 768) await mobileChannelTrigger.click();
     const start = Date.now();
-    await page.getByRole("button", { name: E2E_CHANNELS.secondary, exact: true }).click();
+    await channelRow(E2E_CHANNELS.secondary).click();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLCanvasElement>(".handwriting-message canvas")].some((canvas) => {
       const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
       return pixels.some((value, index) => index % 4 === 3 && value > 0);
     }))).toBe(true);
     expect(Date.now() - start).toBeLessThan(2500);
-    if (width < 768) await page.getByRole("button", { name: "频道", exact: true }).click();
+    if (width < 768) await mobileChannelTrigger.click();
     const returnStart = Date.now();
-    await page.getByRole("button", { name: E2E_CHANNELS.default, exact: true }).click();
+    await channelRow(E2E_CHANNELS.default).click();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
     expect(Date.now() - returnStart).toBeLessThan(1500);
   } finally {
