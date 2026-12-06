@@ -47,9 +47,9 @@ for (const engine of ["chromium", "webkit"] as const) {
         await expect(page.locator(".chat-pane")).toBeVisible();
       }
       await page.getByRole("button", { name: "打开圣经", exact: true }).click();
-      await page.locator(".reading-toolbar-reveal").hover();
+      await page.locator(".reading-toolbar-reveal").focus();
       await page.getByRole("button", { name: "关闭聊天面板", exact: true }).click();
-      await page.locator(".reading-toolbar-reveal").hover();
+      await page.locator(".reading-toolbar-reveal").focus();
       await page.getByRole("button", { name: "关闭书架面板", exact: true }).click();
       await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
       await expect(page.locator(".chat-pane")).toBeVisible();

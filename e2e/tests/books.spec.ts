@@ -82,13 +82,13 @@ for (const engine of ["chromium", "webkit"] as const) {
       await page.getByRole("menuitem", { name: "书架", exact: true }).click();
       await page.getByRole("button", { name: `阅读《${title}》`, exact: true }).click();
       await expect((await readingFrame(page)).locator("#tap-target")).toBeVisible();
-      await page.locator(".reading-toolbar-reveal").hover();
+      await page.locator(".reading-toolbar-reveal").focus();
       await page.getByRole("button", { name: "打开聊天面板", exact: true }).click();
       await expect(page.locator(".book-workspace")).toBeHidden();
       await page.locator(".chat-pane").evaluate(element => { element.tabIndex = -1; element.focus(); });
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Escape");
-      await page.locator(".reading-toolbar-reveal").hover();
+      await page.locator(".reading-toolbar-reveal").focus();
       await page.getByRole("button", { name: "打开书架面板", exact: true }).click();
       await expect(page.locator(".book-reader")).toBeVisible();
       await page.setViewportSize({ width: 1280, height: 900 });
