@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
-import { HANDWRITING_DEFAULT_BRUSH_ALGORITHM } from "../../src/shared/handwriting.js";
+import { HANDWRITING_DEFAULT_BRUSH_ALGORITHM, type HandwritingPayload } from "../../src/shared/handwriting.js";
 import { focusChat } from "../helpers/chat.js";
 import { launchWebKitServer } from "../helpers/webkit.js";
 
@@ -638,14 +638,28 @@ test("两账号真实收发、刷新静态、手动重播、重连与撤回", as
     await expect.poll(() => connectionState(receiver)).toBe("connected");
     const historyMessage = receiver.getByRole("button", { name: "手写消息，共 2 字，点击重新播放", exact: true }).last();
     await expect(historyMessage).toBeVisible();
-    const staticSignature = await canvasSignature(historyMessage);
+    await expect(historyMessage.locator("canvas")).toHaveCount(2);
+    // Render the same payload to completion offscreen before sampling the frame-budgeted message.
+    const staticSignature = await historyMessage.evaluate(async (element, payload) => {
+      const rendererPath = "/src/client/features/handwriting/handwritingRenderer.ts";
+      const { drawHandwritingCharacterSteps } = await import(rendererPath) as typeof import("../../src/client/features/handwriting/handwritingRenderer");
+      const canvases = element.querySelectorAll("canvas");
+      return payload.characters.map((character, index) => {
+        const reference = document.createElement("canvas");
+        const bounds = canvases[index].getBoundingClientRect();
+        reference.getBoundingClientRect = () => bounds;
+        const drawing = drawHandwritingCharacterSteps(reference, character, { glow: payload.glow });
+        while (!drawing.next().done) { /* Flush each queued drawing step into the reference canvas. */ }
+        return reference.toDataURL();
+      }).join("|");
+    }, receiverDto!.payload as HandwritingPayload);
     expect(staticSignature).toContain("data:image/png;base64,");
+    await expect.poll(() => canvasSignature(historyMessage)).toBe(staticSignature);
 
-    await startCanvasSampling(receiver, "manual-replay");
+    await startCanvasSampling(receiver, "manual-replay", 2_000);
     await historyMessage.click();
-    await receiver.waitForTimeout(950);
-    expect(await distinctSampleCount(receiver, "manual-replay")).toBeGreaterThan(1);
-    expect(await canvasSignature(historyMessage)).toBe(staticSignature);
+    await expect.poll(() => distinctSampleCount(receiver, "manual-replay")).toBeGreaterThan(1);
+    await expect.poll(() => canvasSignature(historyMessage)).toBe(staticSignature);
 
     await receiver.evaluate(() => {
       const root = document.querySelector("#app") as HTMLElement & { __vue_app__?: { _context?: { provides?: Record<PropertyKey, unknown> } } };
