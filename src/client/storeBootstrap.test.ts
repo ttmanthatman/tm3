@@ -169,6 +169,39 @@ test("concurrent channel refreshes share one weak-network request", async () => 
   assert.equal(observedChannelRequests, 1);
 });
 
+test("a newer member refresh wins and off-channel admin reads leave the current member list alone", async (t) => {
+  storage.clear();
+  setActivePinia(createPinia());
+  const store = useChatStore();
+  store.account = account(1);
+  store.currentChannelId = 1;
+
+  const oldMembers = deferred<Response>();
+  const currentMembers = deferred<Response>();
+  const previous = { id: 1, kind: "human", displayName: "Existing member" };
+  const reader = { id: 2, kind: "human", displayName: "New member" };
+  const other = { id: 3, kind: "human", displayName: "Another channel's member" };
+  let currentChannelRequests = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/channels/1/members") {
+      return ++currentChannelRequests === 1 ? oldMembers.promise : currentMembers.promise;
+    }
+    if (url.pathname === "/api/channels/2/members") return jsonResponse({ members: [other] });
+    throw new Error(`unexpected fetch ${url.pathname}`);
+  });
+
+  const initialLoad = store.loadMembers();
+  const refresh = store.loadMembers();
+  assert.deepEqual(await store.loadMembers(2), [other]);
+  currentMembers.resolve(jsonResponse({ members: [previous, reader] }));
+  await refresh;
+  assert.deepEqual(store.members, [previous, reader]);
+  oldMembers.resolve(jsonResponse({ members: [previous] }));
+  await initialLoad;
+  assert.deepEqual(store.members, [previous, reader]);
+});
+
 test("re-login after a failed bootstrap fetches messages instead of reusing the stale early request", async () => {
   storage.clear();
   storage.setItem("team-chat-token", "expired-token");

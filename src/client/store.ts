@@ -164,6 +164,7 @@ export const useChatStore = defineStore("chat", {
     messageLoadError: "",
     oldestMessageReached: false,
     members: [] as MemberRow[],
+    memberListRequest: 0,
     pinned: null as PinnedDTO | null,
     online: [] as Array<{ accountId: number; actorId: number; displayName: string; avatarPath?: string | null }>,
     typing: {} as TypingState,
@@ -392,6 +393,7 @@ export const useChatStore = defineStore("chat", {
       this.socket = null;
       this.connectionState = "offline";
       this.account = null;
+      this.memberListRequest++;
       this.wallpaper = null;
       this.wallpaperRequest++;
       this.acknowledgedMentionIds = [];
@@ -927,8 +929,13 @@ export const useChatStore = defineStore("chat", {
     async loadMembers(channelId?: number) {
       const targetChannelId = channelId ?? this.currentChannelId;
       if (!targetChannelId) return [];
+      const accountId = this.account?.id;
+      // Off-channel management still receives its own result without superseding the visible list.
+      const request = targetChannelId === this.currentChannelId ? ++this.memberListRequest : null;
       const result = await api<{ members: MemberRow[] }>(`/api/channels/${targetChannelId}/members`);
-      if (targetChannelId === this.currentChannelId) this.members = result.members;
+      if (request === this.memberListRequest && accountId === this.account?.id && targetChannelId === this.currentChannelId) {
+        this.members = result.members;
+      }
       return result.members;
     },
     connectSocket() {
