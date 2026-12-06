@@ -1,5 +1,6 @@
-import { expect, test, webkit } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
+import { launchWebKitServer } from "../helpers/webkit.js";
 
 for (const scenario of [
   { width: 360, height: 780, webkit: false },
@@ -8,12 +9,13 @@ for (const scenario of [
   { width: 390, height: 844, webkit: true }
 ]) {
   test(`PWA viewport ${scenario.webkit ? "WebKit" : "Chromium"} ${scenario.width}: full height and keyboard recovery`, async ({ browser, baseURL }) => {
-    const ownedBrowser = scenario.webkit ? await webkit.launch() : null;
-    const context = await (ownedBrowser || browser).newContext({
-      viewport: { width: scenario.width, height: scenario.height },
-      baseURL, serviceWorkers: "block"
-    });
+    const owned = scenario.webkit ? await launchWebKitServer() : null;
+    let context: BrowserContext | undefined;
     try {
+      context = await (owned?.browser ?? browser).newContext({
+        viewport: { width: scenario.width, height: scenario.height },
+        baseURL, serviceWorkers: "block"
+      });
       // Desktop engines cannot reproduce iOS's system chrome. Replay its
       // reported geometry at the real app entry point instead.
       await context.addInitScript(() => {
@@ -82,8 +84,11 @@ for (const scenario of [
       expect(scenario.height - safeInputBox.y - safeInputBox.height).toBeGreaterThanOrEqual(34);
       await page.screenshot({ path: test.info().outputPath("pwa-viewport.png") });
     } finally {
-      await context.close();
-      await ownedBrowser?.close();
+      try {
+        await context?.close();
+      } finally {
+        await owned?.close();
+      }
     }
   });
 }

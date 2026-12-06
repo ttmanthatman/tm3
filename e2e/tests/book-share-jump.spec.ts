@@ -66,6 +66,8 @@ for (const profile of [{ engine: "chromium", width: 994 }, { engine: "chromium",
       await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+      // Fixture messages are sent through REST and must arrive in the active chat over the socket.
+      await expect(page.locator(".connection-banner")).toHaveCount(0);
       headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
       const channelResponse = await request.get("/api/channels", { headers });
       const { channels } = await channelResponse.json() as { channels: Array<{ id: number; name: string }> };

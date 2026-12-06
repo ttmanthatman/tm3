@@ -1,19 +1,17 @@
-import { readFileSync } from "node:fs";
-import { expect, test, webkit, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { launchWebKitServer } from "../helpers/webkit.js";
 
-// A small generated blue portrait stream exercises the real intrinsic size.
-const portraitVideo = readFileSync(new URL("../fixtures/portrait.mp4", import.meta.url));
-
-const landscapeVideo = readFileSync(new URL("../fixtures/landscape.mp4", import.meta.url));
+// Use Vite's static HTTP responses so the media engine can request byte ranges.
+const portraitVideo = "/e2e/fixtures/portrait.mp4";
+const landscapeVideo = "/e2e/fixtures/landscape.mp4";
 
 async function mountPreview(page: Page, landscape = false) {
   await page.route("**/media-preview-harness", (route) => route.fulfill({
     contentType: "text/html",
     body: '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><main id="host"></main></body></html>'
   }));
-  await page.route("**/portrait.mp4", (route) => route.fulfill({ contentType: "video/mp4", body: landscape ? landscapeVideo : portraitVideo }));
   await page.goto("/media-preview-harness");
-  await page.evaluate(async () => {
+  await page.evaluate(async (videoUrl) => {
     const componentPath = "/src/client/features/messages/MediaPreviewModal.vue";
     const source = await (await fetch(componentPath)).text();
     const vuePath = /from ["']([^"']*\/vue\.js[^"']*)["']/.exec(source)?.[1];
@@ -38,8 +36,8 @@ async function mountPreview(page: Page, landscape = false) {
     const transferring = ref(false);
     createApp({ render: () => h(MediaPreviewModal, {
       message, pinnedImage: null, scoreTrack: null, scoreEntry: null, scorePages: [], scorePageIndex: 0,
-      fileUrl: () => "/portrait.mp4", imagePreviewTransform: () => ({ transform: "none" }),
-      previewImageSrc: () => "/portrait.mp4",
+      fileUrl: () => videoUrl, imagePreviewTransform: () => ({ transform: "none" }),
+      previewImageSrc: () => videoUrl,
       transfer: transferring.value ? { kind: "preview", label: "正在下载预览", loaded: 128, total: 256, percent: 50 } : null,
       isVideoMessage: () => true, isPdfMessage: () => false,
       imageTouchStart: () => {}, imageTouchMove: () => {}, imageTouchEnd: () => {},
@@ -48,8 +46,10 @@ async function mountPreview(page: Page, landscape = false) {
       onCancelTransfer: () => { events.cancels++; transferring.value = false; }
     }) }).mount(document.getElementById("host")!);
     Object.assign(window, { mediaPreviewEvents: events, startTransfer: () => { transferring.value = true; } });
-  });
-  await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.videoHeight)).toBe(landscape ? 360 : 780);
+  }, landscape ? landscapeVideo : portraitVideo);
+  await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => ({
+    width: video.videoWidth, height: video.videoHeight
+  }))).toEqual(landscape ? { width: 780, height: 360 } : { width: 360, height: 780 });
 }
 
 async function assertVideoFit(page: Page, landscape = false) {
@@ -119,24 +119,20 @@ test("portrait videos fit the preview body and download sits beside close at eve
 });
 
 test("WebKit keeps portrait video and preview controls within the viewport", async ({ baseURL }) => {
-  const browser = await webkit.launch();
+  const { browser, close } = await launchWebKitServer();
   try {
-    const context = await browser.newContext({ baseURL, hasTouch: true, isMobile: true });
-    const page = await context.newPage();
-    const supportsMp4 = await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"') !== "");
-    test.skip(!supportsMp4, "This WebKit runtime does not support H.264 MP4");
+    const page = await browser.newPage({ baseURL, hasTouch: true, isMobile: true });
     await assertVideoFit(page);
     await assertVideoFit(page, true);
   } finally {
-    await browser.close();
+    await close();
   }
 });
 
 async function assertVideoThumbnail(page: Page) {
   await page.route("**/video-thumbnail-harness", route => route.fulfill({ contentType: "text/html", body: '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div style="height:2000px"></div><div id="host"></div></body></html>' }));
-  await page.route("**/portrait.mp4", route => route.fulfill({ contentType: "video/mp4", body: portraitVideo }));
   await page.goto("/video-thumbnail-harness");
-  await page.evaluate(async () => {
+  await page.evaluate(async (videoUrl) => {
     const path = "/src/client/features/messages/MessageVideoThumbnail.vue";
     const source = await (await fetch(path)).text();
     const vuePath = /from ["']([^"']*\/vue\.js[^"']*)["']/.exec(source)?.[1];
@@ -145,9 +141,9 @@ async function assertVideoThumbnail(page: Page) {
     const { default: Thumbnail } = await import(path);
     const broken = ref(false);
     const events = { opens: 0 };
-    createApp({ render: () => h(Thumbnail, { key: String(broken.value), src: broken.value ? "data:video/mp4;base64,aW52YWxpZA==" : "/portrait.mp4", fileName: "很长的视频名称.mp4", onOpen: () => { events.opens++; } }) }).mount(document.getElementById("host")!);
+    createApp({ render: () => h(Thumbnail, { key: String(broken.value), src: broken.value ? "data:video/mp4;base64,aW52YWxpZA==" : videoUrl, fileName: "很长的视频名称.mp4", onOpen: () => { events.opens++; } }) }).mount(document.getElementById("host")!);
     Object.assign(window, { thumbnailEvents: events, breakVideo: () => { broken.value = true; } });
-  });
+  }, portraitVideo);
   const thumbnail = page.getByRole("button", { name: "播放视频：很长的视频名称.mp4" });
   await expect(thumbnail.locator("video")).toHaveCount(0);
   await thumbnail.scrollIntoViewIfNeeded();
@@ -177,11 +173,11 @@ test("video thumbnails lazy-load a silent still frame and stay keyboard accessib
 });
 
 test("WebKit displays the video thumbnail without autoplay", async ({ baseURL }) => {
-  const browser = await webkit.launch();
+  const { browser, close } = await launchWebKitServer();
   try {
     const page = await browser.newPage({ baseURL, hasTouch: true, isMobile: true });
-    const supportsMp4 = await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"') !== "");
-    test.skip(!supportsMp4, "This WebKit runtime does not support H.264 MP4");
     await assertVideoThumbnail(page);
-  } finally { await browser.close(); }
+  } finally {
+    await close();
+  }
 });

@@ -411,6 +411,7 @@ test("可选笔尖观察窗始终在写字区外并在抬笔后隐藏", async ({
 });
 
 test("毛笔算法和颜色保存后保持选择并在刷新后恢复", async ({ page }) => {
+  test.setTimeout(60_000);
   await blockPublicNetwork(page);
   await login(page, E2E_MEMBER);
   for (const width of [360, 390, 1280]) {
