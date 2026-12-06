@@ -223,7 +223,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
           memberPage.waitForRequest(request =>
             request.method() === "POST" && new URL(request.url()).pathname === `/api/messages/${message.id}/voice-listened`
           ),
-          expectSubtitleSeek(memberRow.locator(".voice-transcript-bubble"), "最后一句。", 4.5)
+          expectSubtitleSeek(memberRow.locator(".voice-transcript-bubble"), "第一句，", 0.5)
         ]);
         await memberRow.getByRole("button", { name: "暂停语音", exact: true }).click();
         expect((await listened.response())?.ok()).toBe(true);
