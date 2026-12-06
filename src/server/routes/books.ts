@@ -41,6 +41,7 @@ export function bookDto(book: {
   fileName: string;
   coverName: string | null;
   fileSize: number;
+  publicationRevision: string | null;
   createdAt: Date;
   progress: { fraction: number }[];
 }): BookDTO {
@@ -52,6 +53,7 @@ export function bookDto(book: {
     fileName: book.fileName,
     coverName: book.coverName,
     fileSize: book.fileSize,
+    publicationRevision: book.publicationRevision,
     createdAt: book.createdAt.toISOString(),
     progress: book.progress[0]?.fraction ?? null
   };

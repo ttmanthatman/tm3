@@ -332,7 +332,9 @@ test("every new EPUB upload gets its own metadata, cover, original bytes and rev
   assert.equal(rows.size, variants.length);
   assert.equal(revisions.size, variants.length);
   const list = await app.inject({ method: "GET", url: "/api/books" });
-  assert.equal(list.json().books.length, variants.length);
+  const books = list.json().books as { id: number; publicationRevision: string | null }[];
+  assert.equal(books.length, variants.length);
+  for (const book of books) assert.equal(book.publicationRevision, rows.get(book.id)!.publicationRevision);
 });
 
 test("upload rejects non-epub extension and bad content", async (t) => {

@@ -571,6 +571,15 @@ for (const flow of ["scrolled", "paginated"] as const) {
       storyId = (await published.json() as { story: { id: number } }).story.id;
       await expect(story).toHaveCount(0);
       await expect(page.getByRole("status").filter({ hasText: "摘录已发布到我的故事" })).toBeVisible();
+      let progressReadFailed = false;
+      if (flow === "scrolled") {
+        // The EPUB and its saved note markers still load when progress sync is unavailable.
+        await page.route(`**/api/books/${book.id}/progress/v2`, (route) => {
+          if (progressReadFailed || route.request().method() !== "GET") return route.fallback();
+          progressReadFailed = true;
+          return route.abort();
+        });
+      }
       await page.reload();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
       await page.getByRole("button", { name: "打开图书室" }).click();
@@ -588,6 +597,7 @@ for (const flow of ["scrolled", "paginated"] as const) {
         }
         await expect(page.locator(".book-bottom")).not.toHaveClass(/bar-hidden/);
       }
+      if (flow === "scrolled") expect(progressReadFailed).toBe(true);
       await page.getByRole("button", { name: "我的阅读笔记", exact: true }).click();
       const library = page.getByRole("dialog", { name: "我的阅读笔记" });
       await expect(library).toContainText(`摘录笔记 ${flow}`);

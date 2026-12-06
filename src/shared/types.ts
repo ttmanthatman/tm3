@@ -488,6 +488,7 @@ export interface BookDTO {
   fileName: string;
   coverName: string | null;
   fileSize: number;
+  publicationRevision?: string | null;
   createdAt: string;
   progress: number | null;
 }
