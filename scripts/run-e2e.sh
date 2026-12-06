@@ -21,4 +21,5 @@ export API_RATE_LIMIT_MAX=100000
 export PORT=3003
 
 npm run e2e:prepare
-npx playwright test "$@"
+# Some browser tests also import the server, including plugins that require ESM.
+PLAYWRIGHT_FORCE_ASYNC_LOADER=1 npx playwright test "$@"
