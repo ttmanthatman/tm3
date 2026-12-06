@@ -164,6 +164,9 @@ test("消息加载失败后可点按错误横幅手动重试并恢复", async ({
   const errorBanner = page.locator(".message-load-banner.message-load-error");
   await expect(errorBanner).toBeVisible({ timeout: 15_000 });
 
+  const closeChannels = page.getByRole("button", { name: "收起频道", exact: true });
+  if (await closeChannels.isVisible()) await closeChannels.click();
+  await expect(page.locator(".scrim")).toBeHidden();
   // 恢复网络后点按横幅重试：横幅消失、目标频道的消息渲染出来。
   await page.unroute("**/api/*");
   await errorBanner.click();
