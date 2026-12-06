@@ -37,19 +37,53 @@ async function observeAudio(page: Page) {
   });
 }
 
-async function expectSubtitleSeek(page: Page, bubble: Locator, text: string, seconds: number, keyboard = false) {
+async function expectSubtitleSeek(bubble: Locator, text: string, seconds: number, keyboard = false) {
   const word = bubble.getByRole("button", { name: `从“${text}”开始播放`, exact: true });
-  if (keyboard) {
-    await word.focus();
-    await word.press("Enter");
-  } else await word.click();
-  await expect(word).toHaveClass(/voice-transcript-current/);
-  await expect(word).toHaveCSS("color", "rgb(255, 106, 0)");
-  await expect(word).toHaveCSS("font-weight", "700");
-  await expect.poll(() => page.evaluate((seconds) => {
-    const audio = (window as Window & { subtitleAudio?: HTMLAudioElement }).subtitleAudio;
-    return !!audio && !audio.paused && audio.currentTime >= seconds && audio.currentTime < seconds + 1;
-  }, seconds)).toBe(true);
+  // Observe the short highlight from the moment the word is activated. A busy
+  // browser can finish the click command after the highlight has already cleared.
+  const observation = await word.evaluateHandle((element, seconds) => {
+    let frame = 0;
+    let started = false;
+    let reachedTime = false;
+    let currentTime: number | undefined;
+    let sample: { color: string; fontWeight: string } | undefined;
+    function observe() {
+      const audio = (window as Window & { subtitleAudio?: HTMLAudioElement }).subtitleAudio;
+      currentTime = audio?.currentTime;
+      const atWord = !!audio && !audio.paused && audio.currentTime >= seconds && audio.currentTime < seconds + 1;
+      reachedTime ||= atWord;
+      if (atWord && element.classList.contains("voice-transcript-current")) {
+        const { color, fontWeight } = getComputedStyle(element);
+        sample = { color, fontWeight };
+      } else frame = requestAnimationFrame(observe);
+    }
+    function start() {
+      started = true;
+      frame = requestAnimationFrame(observe);
+    }
+    element.addEventListener("click", start, { once: true });
+    return {
+      result: () => ({ started, reachedTime, currentTime, sample }),
+      stop: () => {
+        element.removeEventListener("click", start);
+        cancelAnimationFrame(frame);
+      }
+    };
+  }, seconds);
+  try {
+    if (keyboard) {
+      await word.focus();
+      await word.press("Enter");
+    } else await word.click();
+    await expect.poll(() => observation.evaluate(probe => probe.result()), { timeout: 10_000 }).toMatchObject({
+      started: true,
+      reachedTime: true,
+      sample: { color: "rgb(255, 106, 0)", fontWeight: "700" }
+    });
+  } finally {
+    await observation.evaluate(probe => probe.stop());
+    await observation.dispose();
+  }
 }
 
 test("管理员切换识别服务并保留独立密钥，普通用户无权修改", async ({ page, request }) => {
@@ -150,11 +184,11 @@ for (const browserName of ["chromium", "webkit"] as const) {
       await expect(bubble).toHaveText("第一句，第二句，最后一句。");
       for (const width of [390, 360, 1280]) {
         await page.setViewportSize({ width, height: 844 });
-        await expectSubtitleSeek(page, bubble, "第二句，", 2.5, width === 1280);
+        await expectSubtitleSeek(bubble, "第二句，", 2.5, width === 1280);
         await row.getByRole("button", { name: "暂停语音", exact: true }).click();
         await expect(bubble.locator(".voice-transcript-current")).toHaveCount(0);
         await expect(bubble).toHaveText("第一句，第二句，最后一句。");
-        await expectSubtitleSeek(page, bubble, "第一句，", 0.5);
+        await expectSubtitleSeek(bubble, "第一句，", 0.5);
         await row.getByRole("button", { name: "暂停语音", exact: true }).click();
         await row.getByRole("button", { name: "收起文字", exact: true }).click();
         await expect(bubble).toBeHidden();
@@ -164,10 +198,10 @@ for (const browserName of ["chromium", "webkit"] as const) {
         expect(await bubble.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       }
       // Clicking a word after natural completion must seek rather than restart at zero.
-      await expectSubtitleSeek(page, bubble, "最后一句。", 4.5);
+      await expectSubtitleSeek(bubble, "最后一句。", 4.5);
       await expect(row.getByRole("button", { name: "播放语音", exact: true })).toBeVisible();
       await expect(bubble.locator(".voice-transcript-current")).toHaveCount(0);
-      await expectSubtitleSeek(page, bubble, "第二句，", 2.5);
+      await expectSubtitleSeek(bubble, "第二句，", 2.5);
       await row.getByRole("button", { name: "暂停语音", exact: true }).click();
       const member = await createReader(request, headers, browserName);
       const reused = await request.post(`/api/messages/${message.id}/transcribe`, { headers: { Authorization: `Bearer ${member.token}` }, data: { timestamps: true } });
@@ -189,7 +223,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
           memberPage.waitForRequest(request =>
             request.method() === "POST" && new URL(request.url()).pathname === `/api/messages/${message.id}/voice-listened`
           ),
-          expectSubtitleSeek(memberPage, memberRow.locator(".voice-transcript-bubble"), "最后一句。", 4.5)
+          expectSubtitleSeek(memberRow.locator(".voice-transcript-bubble"), "最后一句。", 4.5)
         ]);
         await memberRow.getByRole("button", { name: "暂停语音", exact: true }).click();
         expect((await listened.response())?.ok()).toBe(true);

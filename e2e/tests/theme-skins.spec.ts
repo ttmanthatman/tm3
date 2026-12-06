@@ -6,8 +6,16 @@ import { focusChat } from "../helpers/chat.js";
 async function login(page: Page, credentials: { username: string; password: string }) {
   const result = await page.request.post("/api/auth/login", { data: credentials });
   expect(result.ok()).toBeTruthy();
-  const { token } = await result.json();
-  await page.addInitScript(value => localStorage.setItem("team-chat-token", value), token);
+  const { token, account } = await result.json() as { token: string; account: { id: number } };
+  await page.addInitScript(({ token, accountId }) => {
+    localStorage.setItem("team-chat-token", token);
+    // Start theme tests in the chat layout before a default Bible pane can mount.
+    const key = `team-chat-reading-layout:${accountId}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
+    }));
+  }, { token, accountId: account.id });
   await page.goto("/");
   await expect(page.getByTestId("active-channel-name")).toBeVisible();
   await focusChat(page);
@@ -34,14 +42,6 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     const created = await page.request.post("/api/admin/accounts", { headers: adminHeaders, data: credentials });
     await expect(created).toBeOK();
     const { account } = await created.json();
-    // The landscape assertions need a full chat pane even when the default Bible mounts late.
-    await member.addInitScript((accountId: number) => {
-      const key = `team-chat-reading-layout:${accountId}`;
-      if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, JSON.stringify({
-        version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
-      }));
-    }, account.id);
     // Restore shared fixtures in the separate teardown budget, even when the browser test times out.
     restoreGlobalSkin = async () => {
       const results = await Promise.allSettled([
