@@ -34,6 +34,14 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     const created = await page.request.post("/api/admin/accounts", { headers: adminHeaders, data: credentials });
     await expect(created).toBeOK();
     const { account } = await created.json();
+    // The landscape assertions need a full chat pane even when the default Bible mounts late.
+    await member.addInitScript((accountId: number) => {
+      const key = `team-chat-reading-layout:${accountId}`;
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify({
+        version: 1, bible: false, book: false, study: false, chat: true, arrangement: "grid", column: .5, row: .5
+      }));
+    }, account.id);
     // Restore shared fixtures in the separate teardown budget, even when the browser test times out.
     restoreGlobalSkin = async () => {
       const results = await Promise.allSettled([
