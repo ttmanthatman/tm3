@@ -1,6 +1,6 @@
 import { ensureBibleOpen, openBibleHome } from "../helpers/bible.js";
 import { launchWebKitServer } from "../helpers/webkit.js";
-import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
@@ -208,8 +208,10 @@ test("admin swipe switches persist and protect copywork dragging and writing in 
 
 test("WebKit reload keeps music state writes alive without interface errors", async ({ baseURL }) => {
   const { browser, close } = await launchWebKitServer();
+  let context: BrowserContext | undefined;
   try {
-    const page = await browser.newPage({ baseURL });
+    context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
     const musicErrors: string[] = [];
     let stateWrites = 0;
     page.on("request", (request) => {
@@ -218,18 +220,26 @@ test("WebKit reload keeps music state writes alive without interface errors", as
     page.on("pageerror", (error) => {
       if (error.message.includes("/api/music/")) musicErrors.push(error.message);
     });
-    await login(page);
+    async function waitForMusicBootstrap() {
+      // The authenticated music reads can start after the chat is already visible.
+      const reads = await Promise.all(["playback-state", "playlists", "tracks"].map(path =>
+        page.waitForEvent("requestfinished", request =>
+          request.method() === "GET" && new URL(request.url()).pathname === `/api/music/${path}`
+        )
+      ));
+      for (const request of reads) expect((await request.response())?.ok()).toBe(true);
+    }
+    await Promise.all([waitForMusicBootstrap(), login(page)]);
     for (let i = 0; i < 3; i++) {
-      await page.waitForLoadState("networkidle");
       // The mounted player's pagehide and visibility handlers save even when
       // no track is selected; exercise real navigation, not synthetic events.
-      await page.reload();
+      await Promise.all([waitForMusicBootstrap(), page.reload()]);
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
     }
     expect(stateWrites).toBeGreaterThanOrEqual(3);
     expect(musicErrors).toEqual([]);
   } finally {
-    await close();
+    try { await context?.close(); } finally { await close(); }
   }
 });
 
