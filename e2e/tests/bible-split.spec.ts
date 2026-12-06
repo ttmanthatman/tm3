@@ -519,23 +519,37 @@ test("structured scripture survives socket send and reload and opens its transla
 
 test("fullscreen Bible suspends chat visuals, receives messages and preserves the history position", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  const jumpNewest = page.getByRole("button", { name: "跳到最新消息", exact: true });
+  // A slow music catalogue must not reset the chat after the reader scrolls up.
+  await page.route("**/api/music/tracks", async route => {
+    await jumpNewest.waitFor({ state: "visible" });
+    await route.continue();
+  }, { times: 1 });
   const { adminToken } = await login(page);
+  const fullscreen = page.getByRole("button", { name: "圣经全屏", exact: true });
+  await expect(fullscreen).toBeVisible();
   await page.getByRole("button", { name: "展开频道", exact: true }).click();
   await page.locator(".channel-row").filter({ hasText: E2E_PERF.channel }).first().click();
   await page.getByRole("button", { name: "收起频道", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_PERF.channel);
   const scroller = page.locator(".messages-scroll");
   await expect(scroller).toContainText(E2E_PERF.messagePrefix);
+  const tracksFinished = page.waitForEvent("requestfinished", request =>
+    request.method() === "GET" && new URL(request.url()).pathname === "/api/music/tracks"
+  );
   await scroller.hover();
   await page.mouse.wheel(0, -800);
-  await expect(page.getByRole("button", { name: "跳到最新消息", exact: true })).toBeVisible();
+  await expect(jumpNewest).toBeVisible();
+  const tracksRequest = await tracksFinished;
+  expect((await tracksRequest.response())?.ok()).toBe(true);
   await page.waitForTimeout(250);
+  await expect(jumpNewest).toBeVisible();
   const anchor = await scroller.evaluate((element) => {
     const top = element.getBoundingClientRect().top;
     const message = [...element.querySelectorAll<HTMLElement>("[data-message-id]")].find((node) => node.getBoundingClientRect().bottom > top)!;
     return { id: message.dataset.messageId!, offset: message.getBoundingClientRect().top - top };
   });
-  await page.getByRole("button", { name: "圣经全屏", exact: true }).click();
+  await fullscreen.click();
   await expect(scroller).toHaveCount(0);
   const { channelId } = await chatState(page);
   const hiddenMessage = `全屏时接收消息 ${randomUUID()}`;
@@ -554,7 +568,7 @@ test("fullscreen Bible suspends chat visuals, receives messages and preserves th
     const message = page.locator(`[data-message-id="${anchor.id}"]`).first();
     return Math.abs(await message.evaluate((element) => element.getBoundingClientRect().top) - top - anchor.offset);
   }).toBeLessThan(4);
-  await page.getByRole("button", { name: "跳到最新消息", exact: true }).click();
+  await jumpNewest.click();
   await expect(scroller).toContainText(hiddenMessage);
 });
 
