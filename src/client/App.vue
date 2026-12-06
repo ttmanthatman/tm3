@@ -962,6 +962,7 @@ const {
   showBibleFavorites,
   sermonWorkspaceOpen,
   saveReadPosition,
+  revealBible: () => readingLayout.focus("bible"),
   currentChannelId: () => currentChannel.value?.id || null,
   isTapSuppressed: () => Date.now() < suppressNextTapUntil,
   publishBibleReading,
@@ -990,6 +991,7 @@ const readerChatPair = computed(() => {
 });
 const bookChatSplit = computed(() => readerChatPair.value === "book");
 const readingLayoutActive = computed(() => readingLayout.active.value && !readerChatPair.value);
+const bibleWorkspaceVisible = computed(() => bibleOpen.value && (!readingLayoutActive.value || readingLayout.visible("bible")));
 const bibleSplit = computed(() => readingLayoutActive.value ? bibleOpen.value && readingMultiple.value : legacyBibleSplit.value);
 const bibleFullscreen = computed(() => readingLayoutActive.value ? bibleOpen.value && readingLayout.visible("bible") && !readingMultiple.value : legacyBibleFullscreen.value);
 const bookSplit = computed(() => bookChatSplit.value || (bookWorkspaceOpen.value && readingMultiple.value));
@@ -5138,7 +5140,7 @@ const chatHeaderBindings = computed(() => ({
   currentChannel: currentChannel.value,
   chatSubtitleText: chatSubtitleText.value,
   showingFavoriteSurface: showingFavoriteSurface.value,
-  bibleOpen: bibleOpen.value,
+  bibleOpen: bibleWorkspaceVisible.value,
   musicPlaying: musicPlaying.value,
   musicPlayer,
   headerPlayback,
@@ -5168,7 +5170,7 @@ const chatHeaderBindings = computed(() => ({
   handleChatHeaderInteraction,
   formatUnreadCount,
   openNotificationPrompt,
-  openBibleWorkspace: () => bibleOpen.value ? closeBibleWorkspace() : openBibleWorkspace(),
+  openBibleWorkspace: () => bibleWorkspaceVisible.value ? closeBibleWorkspace() : openBibleWorkspace(),
   openBookWorkspace,
   openBibleStudy,
   studyPanelOpen: studyWorkspaceVisible.value,

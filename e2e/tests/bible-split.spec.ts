@@ -15,12 +15,36 @@ async function login(page: Page) {
     headers: { Authorization: `Bearer ${token}` }, data: { username, password, displayName: "分屏阅读测试" }
   });
   expect(created.ok()).toBeTruthy();
+  const { account } = await created.json() as { account: { id: number } };
   await page.goto("/");
   await page.getByPlaceholder("用户名").fill(username);
   await page.getByPlaceholder("密码").fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-  return { adminToken: token };
+  return { adminToken: token, accountId: account.id };
+}
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`phone Bible toggle reveals the reader with a restored bookshelf (${engine})`, async ({ browser, baseURL }) => {
+    const owned = engine === "webkit" ? await webkit.launch() : null;
+    const context = await (owned ?? browser).newContext({ baseURL, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    try {
+      const page = await context.newPage();
+      const { accountId } = await login(page);
+      await page.evaluate(id => localStorage.setItem(`team-chat-reading-layout:${id}`, JSON.stringify({
+        version: 1, bible: true, book: true, study: false, chat: true, arrangement: "grid", column: .5, row: .5
+      })), accountId);
+      await page.reload();
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.getByRole("button", { name: "打开圣经", exact: true }).click();
+        await expect(page.locator(".bible-workspace")).toBeVisible();
+        await expect(page.locator(".chat-pane")).toBeHidden();
+        await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
+        await expect(page.locator(".chat-pane")).toBeVisible();
+      }
+    } finally { await context.close(); await owned?.close(); }
+  });
 }
 
 async function chatState(page: Page) {

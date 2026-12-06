@@ -4,7 +4,7 @@ import { createPinia } from "pinia";
 import App from "./App.vue";
 import "./styles.css";
 import { APP_VERSION } from "@shared/release";
-import { getAppViewportHeight } from "./viewport";
+import { getAppViewportHeight, isAppKeyboardOpen } from "./viewport";
 
 function syncViewportHeight() {
   const vv = window.visualViewport;
@@ -15,6 +15,13 @@ function syncViewportHeight() {
   );
   const standalone = window.matchMedia("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const keyboardOpen = isAppKeyboardOpen({ layoutHeight, visualHeight: vv?.height, editing });
+  // iOS can scroll the fixed document to reveal the focused editor. The app
+  // already resizes its panels for the keyboard; retaining that root scroll
+  // shifts the resized composer upward a second time. Nested readers and the
+  // message timeline keep their own scroll positions.
+  if (standalone && keyboardOpen && window.scrollY !== 0) window.scrollTo(0, 0);
+  document.documentElement.toggleAttribute("data-keyboard-open", keyboardOpen);
   const height = getAppViewportHeight({
     layoutHeight, visualHeight: vv?.height, visualOffsetTop: vv?.offsetTop, standalone, editing
   });

@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getAppViewportHeight } from "./viewport";
+import { getAppViewportHeight, isAppKeyboardOpen } from "./viewport";
 
 const pwa = { layoutHeight: 844, visualHeight: 797, standalone: true, editing: false };
+
+test("keyboard detection distinguishes a software keyboard from status-bar and unfocused viewport changes", () => {
+  assert.equal(isAppKeyboardOpen({ ...pwa, editing: true, visualHeight: 480 }), true);
+  assert.equal(isAppKeyboardOpen({ ...pwa, editing: true }), false);
+  assert.equal(isAppKeyboardOpen({ ...pwa, visualHeight: 480 }), false);
+  assert.equal(isAppKeyboardOpen({ ...pwa, editing: true, visualHeight: undefined }), false);
+});
 
 test("standalone status-bar discrepancy does not shorten the app, including with a hardware keyboard", () => {
   assert.equal(getAppViewportHeight(pwa), 844);

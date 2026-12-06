@@ -37,10 +37,21 @@ for (const scenario of [
       await input.focus();
       await expect.poll(appHeight).toBe(scenario.height);
       await page.evaluate(() => {
+        // iOS 18 pans the root document while revealing the editor. Replay
+        // both reports so resizing alone cannot mask the extra scroll.
+        let pan = 180;
+        Object.defineProperty(window, "scrollY", { configurable: true, get: () => pan });
+        Object.defineProperty(window.visualViewport!, "offsetTop", { configurable: true, get: () => pan });
+        window.scrollTo = () => {
+          pan = 0;
+          window.visualViewport!.dispatchEvent(new Event("scroll"));
+        };
         Object.defineProperty(window.visualViewport!, "height", { configurable: true, value: window.innerHeight - 300 });
         window.visualViewport!.dispatchEvent(new Event("resize"));
       });
       await expect.poll(appHeight).toBe(scenario.height - 300);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expect(page.locator("html")).toHaveAttribute("data-keyboard-open", "");
       const inputBox = (await input.boundingBox())!;
       expect(inputBox.y).toBeGreaterThanOrEqual(0);
       expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(scenario.height - 300);
@@ -50,8 +61,14 @@ for (const scenario of [
         window.visualViewport!.dispatchEvent(new Event("resize"));
       });
       await expect.poll(appHeight).toBe(scenario.height);
+      await expect(page.locator("html")).not.toHaveAttribute("data-keyboard-open", "");
       const composer = (await page.locator(".composer").boundingBox())!;
       expect(composer.y + composer.height).toBeCloseTo(scenario.height, 0);
+      // Preserve the complete Home-indicator inset, even on engines where the
+      // native env() value is zero. The editor must finish above that region.
+      await page.addStyleTag({ content: ":root { --safe-bottom: 34px; }" });
+      const safeInputBox = (await input.boundingBox())!;
+      expect(scenario.height - safeInputBox.y - safeInputBox.height).toBeGreaterThanOrEqual(34);
       await page.screenshot({ path: test.info().outputPath("pwa-viewport.png") });
     } finally {
       await context.close();

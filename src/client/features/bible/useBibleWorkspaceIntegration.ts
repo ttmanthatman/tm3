@@ -90,6 +90,7 @@ interface UseBibleWorkspaceIntegrationOptions {
   showBibleFavorites: Ref<boolean>;
   sermonWorkspaceOpen: Ref<boolean>;
   saveReadPosition: () => void;
+  revealBible: () => void;
   currentChannelId: () => number | null;
   isTapSuppressed: () => boolean;
   publishBibleReading: () => void;
@@ -280,6 +281,7 @@ export function useBibleWorkspaceIntegration(options: UseBibleWorkspaceIntegrati
     collapseNavigation();
     options.sermonWorkspaceOpen.value = false;
     layout.openBible();
+    options.revealBible();
     // 使用日志（/log 后台页）：只记用户主动打开，失败静默——不影响阅读
     void api("/api/bible/activity", { method: "POST", body: JSON.stringify({ action: "open" }) }).catch(() => {});
   }
