@@ -26,18 +26,16 @@ export function useBookQuoteNavigation(options: {
     documents.set(index, doc);
   };
   const unbind = (doc: Document) => { for (const [index, bound] of documents) if (bound === doc) documents.delete(index); };
-  async function highlight(location: BookLocation) {
-    clear();
-    if (!location.quote && !location.locator) { status.value = "approximate"; return; }
-    const request = sequence;
+  async function applyHighlight(location: BookLocation, request: number): Promise<boolean> {
+    if (!location.quote && !location.locator) { status.value = "approximate"; return false; }
     const target = sectionAtFraction(options.sectionFractions(), location.fraction);
     const index = location.locator && options.sectionIndex ? options.sectionIndex(location.locator.sectionHref) : target.index;
     const doc = documents.get(index);
-    if (!doc?.defaultView?.frameElement?.isConnected) { status.value = "not-found"; return; }
+    if (!doc?.defaultView?.frameElement?.isConnected) { status.value = "not-found"; return false; }
     let range: Range | null = null;
     if (location.locator && options.publication && options.sectionHref) {
       const publication = options.publication();
-      if (!publication) { status.value = "revision-mismatch"; return; }
+      if (!publication) { status.value = "revision-mismatch"; return false; }
       const cfiRange = location.locator.cfi ? options.cfiRange?.(location.locator.cfi, doc) : null;
       const resolved = resolveBookLocator(publication, options.sectionHref(index), doc, location.locator, cfiRange);
       status.value = resolved.status; range = resolved.range ?? null;
@@ -48,10 +46,17 @@ export function useBookQuoteNavigation(options: {
     }
     if (!range || !Array.from(range.getClientRects()).some(rect => rect.width > 0 && rect.height > 0)) {
       if (range) status.value = "not-found";
-      return;
+      return false;
     }
     await options.navigateRange(doc, index, range);
-    if (request === sequence) { removeHighlight = highlightBookQuote(doc, range); if (location.locator) currentLocation.value = location; }
+    if (request !== sequence) return false;
+    removeHighlight = highlightBookQuote(doc, range);
+    if (location.locator) currentLocation.value = location;
+    return true;
+  }
+  async function highlight(location: BookLocation) {
+    clear();
+    await applyHighlight(location, sequence);
   }
   async function jump(location: BookLocation) {
     clear();
@@ -59,14 +64,21 @@ export function useBookQuoteNavigation(options: {
     let fraction = location.fraction;
     if (location.locator && options.sectionIndex) {
       const index = options.sectionIndex(location.locator.sectionHref);
-      if (index < 0) { status.value = "not-found"; return; }
       const starts = options.sectionFractions();
-      fraction = (starts[index]! + starts[index + 1]!) / 2;
+      if (index >= 0 && index !== sectionAtFraction(starts, fraction).index) {
+        fraction = (starts[index]! + starts[index + 1]!) / 2;
+      }
     }
     try {
       await options.navigateFraction(fraction);
-      if (request === sequence) await highlight(location);
+      if (request !== sequence) return;
+      const highlighted = await applyHighlight(location, request);
+      if (!highlighted && request === sequence && fraction !== location.fraction) {
+        // The locator chapter was loaded only to verify the text address.
+        await options.navigateFraction(location.fraction);
+      }
     } catch (cause) {
+      if (request !== sequence) return;
       status.value = "not-found";
       error.value = cause instanceof Error ? cause.message : "原文位置加载失败，请重试";
     }
