@@ -27,6 +27,19 @@
   background-image: linear-gradient(145deg, #b94750, #a43743 58%, #902e3a);
   box-shadow: inset 0 1px 0 #ffe0be24, 0 3px 8px #142a2826;
 }
+.app-shell[data-skin="@christmas"] .message-row.mine .bubble:not(
+  [data-message-effect], .prayer-bubble, .grace-bubble, .handwriting-bubble, :has(.reading-share-card)
+) > .reply-preview {
+  color: inherit;
+  border-left-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.app-shell[data-skin="@christmas"] .message-row.mine .bubble:not([data-message-effect]) > :is(.message-text, .chain-card) .inline-bible-btn {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.app-shell[data-skin="@christmas"] .message-row.mine .chain-card small:not(.inline-bible-popover small) {
+  color: inherit;
+}
 /* A quiet champagne gradient leaves the sculpted snow silhouettes in focus. */
 .app-shell[data-skin="@christmas"] .message-row:not(.mine) .bubble:has(> .message-text):not([data-message-effect]) {
   color: #443a2b;
