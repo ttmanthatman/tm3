@@ -1,4 +1,6 @@
 import { installAutoScrollbars } from "./features/workspaces/autoScrollbars";
+import { installThemeStyleUpdates } from "./features/themes/themeStyleUpdates";
+import themeCss from "./styles/christmas.css?raw";
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
@@ -53,5 +55,6 @@ if ("serviceWorker" in navigator) {
 
 const app = createApp(App).use(createPinia());
 app.onUnmount(stopViewport);
+app.onUnmount(installThemeStyleUpdates(themeCss));
 app.onUnmount(installAutoScrollbars());
 app.mount("#app");

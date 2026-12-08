@@ -1,4 +1,6 @@
 import { syncHandwritingFont } from "./features/reading-shares/handwritingFont";
+import { refreshThemeStyles } from "./features/themes/themeStyleUpdates";
+import { THEME_STYLES_EVENT } from "@shared/themeStyles";
 import type { WallpaperState } from "@shared/wallpaper";
 import type { NotificationRead } from "@shared/notificationRead";
 import { pendingNotificationReads, queueNotificationRead, completeNotificationRead, knownNotificationReads, rememberNotificationRead } from "./features/messages/notificationReadQueue";
@@ -954,6 +956,7 @@ export const useChatStore = defineStore("chat", {
         const reconnecting = connectedOnce;
         connectedOnce = true;
         this.connectionState = "connected";
+        void refreshThemeStyles();
         void this.loadWallpaper();
         if (this.currentChannelId) socket.emit("channel:join", { channelId: this.currentChannelId });
         if (this.account) void this.loadLikeNotifications();
@@ -1088,6 +1091,7 @@ export const useChatStore = defineStore("chat", {
         void this.logout(false);
       });
       socket.on("wallpaper:updated", () => { void this.loadWallpaper(); });
+      socket.on(THEME_STYLES_EVENT, () => { void refreshThemeStyles(); });
       socket.on("appearance:updated", (appearance: AppearanceDTO) => { this.appearance = appearance; void syncHandwritingFont(appearance.readingFont); void this.loadWallpaper(); });
     }
   }

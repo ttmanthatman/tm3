@@ -6,7 +6,7 @@ import { APP_VERSION } from "../../shared/release.js";
 import { currentBuildInfo } from "../buildInfo.js";
 import { ROOT, STORAGE_ROOT } from "../storageDirs.js";
 import { githubCommitsUrl, isSafeUpdateCommit, normalizeGitHubCommits, resolveUpdateCommit } from "../updateCommits.js";
-import { githubPackageManifestUrl } from "../updateManifest.js";
+import { githubPackageManifestUrl, parseGitHubRepo } from "../updateManifest.js";
 import { availableDefaultUpdateBranch, isSafeUpdateBranch, normalizeUpdateBranches, selectUpdateBranch } from "../updateBranches.js";
 
 export const UPDATE_REPO_URL = process.env.UPDATE_REPO_URL || process.env.REPO_URL || "https://github.com/ttmanthatman/tm3.git";
@@ -28,20 +28,6 @@ function compareVersions(a: string, b: string) {
     if (diff) return diff;
   }
   return 0;
-}
-
-function parseGitHubRepo(url: string) {
-  const trimmed = url.trim().replace(/\.git$/, "");
-  const ssh = trimmed.match(/github\.com[:/]([^/]+)\/([^/]+)$/);
-  if (ssh) return { owner: ssh[1], repo: ssh[2] };
-  try {
-    const parsed = new URL(trimmed);
-    if (!/github\.com$/i.test(parsed.hostname)) return null;
-    const [owner, repo] = parsed.pathname.replace(/^\/+/, "").split("/");
-    return owner && repo ? { owner, repo } : null;
-  } catch {
-    return null;
-  }
 }
 
 export function configuredUpdateBranch() {
