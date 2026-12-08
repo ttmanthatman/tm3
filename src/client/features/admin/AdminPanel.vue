@@ -20,6 +20,7 @@ import { APP_VERSION, RELEASE_DATE, RELEASE_NOTES } from "@shared/release";
 import { compactBytes } from "../../time";
 import { adminDate } from "./adminFormat";
 import AdminDirectory from "./AdminDirectory.vue";
+import ThemeStyleUpdate from "./ThemeStyleUpdate.vue";
 import AppearanceStudio from "./AppearanceStudio.vue";
 import ChannelIcon from "../../components/ui/ChannelIcon.vue";
 import TransferProgressBar from "../../components/ui/TransferProgressBar.vue";
@@ -411,6 +412,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
                 <li v-for="line in updateStatus.log.slice(-8)" :key="line">{{ line }}</li>
               </ol>
             </div>
+            <ThemeStyleUpdate :branch="selectedUpdateBranch" :commit="selectedUpdateCommit" :disabled="updateBusy || updateStatus?.state === 'running'" />
             <div class="release-current">
               <b>本次更新</b>
               <ol>

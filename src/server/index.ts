@@ -57,7 +57,11 @@ import { registerCalendarRoutes } from "./routes/calendar.js";
 import { createCalendarScheduler } from "./services/calendar.js";
 import { registerChainRoutes } from "./routes/chains.js";
 import { registerAdminLogRoutes } from "./routes/adminLogs.js";
-import { registerAdminUpdateRoutes, UPDATE_REPO_URL } from "./routes/adminUpdate.js";
+import { configuredUpdateBranch, registerAdminUpdateRoutes, UPDATE_REPO_URL } from "./routes/adminUpdate.js";
+import { registerThemeStylesRoutes } from "./routes/themeStyles.js";
+import { createThemeStylesService } from "./services/themeStyles.js";
+import { currentBuildInfo } from "./buildInfo.js";
+import { THEME_STYLES_PATH } from "../shared/themeStyles.js";
 import { registerAiSettingsRoutes } from "./routes/aiSettings.js";
 import { registerGraceRoutes } from "./routes/grace.js";
 import { registerTranscribeRoutes } from "./routes/transcribe.js";
@@ -106,7 +110,7 @@ import {
 } from "./imageProcessing.js";
 import { StoryImageBusyError } from "./services/storyImages.js";
 import { appendPinnedTextBlock, cleanPinnedTitle, pinnedBlocksFromMessage, pinnedBodyUploadFilePaths, pinnedPlainTextFromHtml, serializePinnedBody } from "./pinnedBody.js";
-import { AVATAR_DIR, BACKUP_DIR, BG_DIR, BIBLE_AUDIO_DIR, BOOKS_DIR, DIST_CLIENT, MUSIC_SCORE_DIR, PARALLAX_DIR, STORAGE_ROOT, UPLOAD_DIR, safeUnlink, safeUnlinkMusicScore } from "./storageDirs.js";
+import { AVATAR_DIR, BACKUP_DIR, BG_DIR, BIBLE_AUDIO_DIR, BOOKS_DIR, DIST_CLIENT, MUSIC_SCORE_DIR, PARALLAX_DIR, ROOT, STORAGE_ROOT, UPLOAD_DIR, safeUnlink, safeUnlinkMusicScore } from "./storageDirs.js";
 import { parseJsonField, plainTextFromHtml, stripMarkdownSyntax } from "./textUtils.js";
 
 export { writeImageThumbnail };
@@ -4331,6 +4335,22 @@ registerWeChatRelayRoutes(app, {
 registerSystemRoutes(app);
 
 registerAdminUpdateRoutes(app, { requireAdmin });
+registerThemeStylesRoutes(app, {
+  requireAdmin, io,
+  styles: createThemeStylesService({
+    baseCommit: currentBuildInfo()?.dirty ? null : currentBuildInfo()?.commit ?? null,
+    baseCss: fs.readFileSync(path.join(ROOT, THEME_STYLES_PATH), "utf8"),
+    repoUrl: UPDATE_REPO_URL,
+    branch: configuredUpdateBranch,
+    readSetting: async () => (await prisma.setting.findUnique({ where: { key: "themeStylesHotfix" } }))?.value ?? null,
+    writeSetting: async (value) => {
+      if (value === null) await prisma.setting.deleteMany({ where: { key: "themeStylesHotfix" } });
+      else await prisma.setting.upsert({ where: { key: "themeStylesHotfix" }, create: { key: "themeStylesHotfix", value }, update: { value } });
+    },
+    fetch,
+    warn: (message) => app.log.warn(message)
+  })
+});
 
 registerAuthRoutes(app, {
   prepareStoryCleanup: (accountId) => prepareAccountStoryCleanup(prisma, path.join(STORAGE_ROOT, "stories"), accountId),
