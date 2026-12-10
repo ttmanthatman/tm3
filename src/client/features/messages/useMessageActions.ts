@@ -25,6 +25,7 @@ export function useMessageActions(options: UseMessageActionsOptions) {
   const longPressMs = 520;
   let longPressTimer: number | undefined;
   let longPressStartedAt = { x: 0, y: 0 };
+  let completedMessageLongPressId: number | undefined;
   let favoriteLongPressTimer: number | undefined;
   let favoriteLongPressStartedAt = { x: 0, y: 0 };
   let channelLongPressTimer: number | undefined;
@@ -108,18 +109,37 @@ export function useMessageActions(options: UseMessageActionsOptions) {
   }
 
   function beginMessageLongPress(message: MessageDTO, event: PointerEvent) {
+    completedMessageLongPressId = undefined;
     if (options.messageEffect(message) === "water" || options.messageEffect(message) === "dripGooey") options.requestDeviceOrientationPermissionOnce();
     if (options.oopsActiveMessageIds.value.has(message.id)) return;
     if (message.id <= 0 || message.type === "system" || event.button !== 0) return;
     const target = event.target;
-    if (target instanceof Element && target.closest(".reply-preview, .chain-card button, .voice-card button, .prayer-actions, .message-bible, .message-select-btn, a, audio, video, iframe")) return;
+    if (target instanceof Element) {
+      if (target.closest(".reply-preview, .chain-card button, .voice-card button, .prayer-actions, .message-bible, .message-select-btn, audio, video, iframe")) return;
+      if (target.closest("a") && !target.closest(".message-text, .link-preview-card")) return;
+    }
     longPressStartedAt = { x: event.clientX, y: event.clientY };
     clearMessageLongPress();
     longPressTimer = window.setTimeout(() => {
+      completedMessageLongPressId = message.id;
       openMessageActionMenu(message, event);
       options.suppressNextTap();
       navigator.vibrate?.(12);
     }, longPressMs);
+  }
+
+  function suppressMessageLongPressClick(message: MessageDTO, event: MouseEvent) {
+    if (completedMessageLongPressId !== message.id || event.detail === 0) return;
+    completedMessageLongPressId = undefined;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function openMessageLinkContextMenu(message: MessageDTO, event: MouseEvent) {
+    if (message.id <= 0 || message.type === "system" || event.button !== 2) return;
+    if (event.target instanceof Element && event.target.closest(".message-text a, .link-preview-card a, a.link-preview-card, .youtube-message-play")) {
+      openMessageActionMenu(message, event);
+    }
   }
 
   function moveMessageLongPress(event: PointerEvent) {
@@ -189,7 +209,7 @@ export function useMessageActions(options: UseMessageActionsOptions) {
     options.openEditChannelEditor(channel);
   }
 
-  function openMessageActionMenu(message: MessageDTO, event: PointerEvent) {
+  function openMessageActionMenu(message: MessageDTO, event: MouseEvent) {
     clearMessageLongPress();
     menuAnchor = { x: event.clientX, y: event.clientY };
     messageActionPromptStyle.value = { visibility: "hidden" };
@@ -320,6 +340,8 @@ export function useMessageActions(options: UseMessageActionsOptions) {
     clearChannelLongPress,
     openChannelContextMenu,
     openMessageActionMenu,
+    openMessageLinkContextMenu,
+    suppressMessageLongPressClick,
     defaultMessageReactions,
     toggleMessageLike,
     toggleMessageFavorite,

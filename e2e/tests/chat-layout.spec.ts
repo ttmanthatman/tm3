@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 
@@ -21,6 +22,80 @@ async function waitForChatLayout(page: Page) {
   if (await bible.getAttribute("aria-pressed") === "true") await bible.click();
   await expect(page.locator(".bible-workspace")).toBeHidden();
 }
+
+test("链接正文和预览卡片都能打开撤回菜单", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.route("**/api/link-preview?**", async (route) => {
+    const url = new URL(route.request().url()).searchParams.get("url");
+    if (!url?.startsWith("https://example.com/")) return route.fallback();
+    await route.fulfill({ json: { url, title: "测试链接卡片" } });
+  });
+
+  for (const selector of [".message-text a", ".link-preview-card strong"]) {
+    const url = `https://example.com/${randomUUID()}`;
+    await page.locator(".composer textarea").fill(url);
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const bubble = page.locator(".message-row.mine .bubble").filter({ hasText: url });
+    const target = bubble.locator(selector);
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    const pointer = { button: 0, pointerType: "touch", clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+    await target.dispatchEvent("pointerdown", pointer);
+    const menu = page.locator("[data-message-actions-popover]");
+    await expect(menu).toBeVisible();
+    await target.dispatchEvent("pointerup", pointer);
+    const allowed = await target.evaluate((element) => element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    expect(allowed).toBe(false);
+    await menu.getByRole("button", { name: "撤回", exact: true }).click();
+    await page.locator("[data-recall-popover]").getByRole("button", { name: "撤回", exact: true }).click();
+    await expect(bubble).toHaveCount(0);
+    await page.reload();
+    await waitForChatLayout(page);
+    await expect(bubble).toHaveCount(0);
+  }
+});
+
+test("YouTube 消息通过聊天室地址显示缩略图并播放视频", async ({ page }) => {
+  const id = randomUUID().slice(0, 11);
+  const url = `https://youtu.be/${id}`;
+  const thumbnail = `/api/youtube/${id}/thumbnail`;
+  await login(page);
+  await page.route("**/api/link-preview?**", (route) => {
+    if (new URL(route.request().url()).searchParams.get("url") !== url) return route.fallback();
+    return route.fulfill({ json: { url, title: "测试 YouTube 视频", image: thumbnail, youtubeVideoId: id } });
+  });
+  await page.route(`**${thumbnail}?**`, (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="navy"/></svg>'
+  }));
+  let videoRequests = 0;
+  const fragments = execFileSync("ffmpeg", [
+    "-v", "error", "-i", "e2e/fixtures/landscape.mp4",
+    "-f", "lavfi", "-i", "anullsrc", "-shortest", "-c:v", "copy", "-c:a", "aac",
+    "-movflags", "+empty_moov+default_base_moof+frag_keyframe", "-f", "mp4", "pipe:1"
+  ]);
+  await page.route(`**/api/youtube/${id}/video?**`, (route) => {
+    videoRequests++;
+    return route.fulfill({ body: fragments, contentType: 'video/mp4; codecs="avc1.640016, mp4a.40.2"' });
+  });
+  await page.locator(".composer textarea").fill(url);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  const card = page.locator(".message-row.mine .youtube-message-card").filter({ hasText: "测试 YouTube 视频" });
+  for (const width of [360, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(32);
+    expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
+  expect(videoRequests).toBe(0);
+  await card.getByRole("button", { name: "在聊天室播放 YouTube 视频" }).click();
+  const video = card.locator("video");
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((player: HTMLVideoElement) =>
+    player.buffered.length ? player.currentTime - player.buffered.start(0) : 0)).toBeGreaterThan(0.15);
+  expect(videoRequests).toBeGreaterThan(0);
+});
 
 test("消息菜单按实际高度留在视口内，缩小视口后所有操作仍可滚动到达", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });

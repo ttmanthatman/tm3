@@ -176,6 +176,7 @@ build_app() {
   cd "$APP_DIR"
   chmod +x scripts/self-update.sh
   npm ci
+  npm run setup:youtube
   npm run prisma:generate
   npm run prisma:migrate
   npm run build

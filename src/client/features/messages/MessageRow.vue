@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { youtubeVideoId } from "@shared/youtube";
+import YouTubeMessageCard from "./YouTubeMessageCard.vue";
 import MessageVideoThumbnail from "./MessageVideoThumbnail.vue";
 import PollCard from "../social/PollCard.vue";
 import { pollPayload } from "@shared/social";
@@ -21,6 +23,7 @@ import {
   messageScriptureOnlyReference,
   musicMentionPayload,
   previewSiteName,
+  plainTextFromHtml,
   type BibleRichTextSegment
 } from "./messageRendering";
 import { storyAnnouncementLetters } from "./storyAnnouncement";
@@ -92,6 +95,8 @@ const zoomAnnouncement = computed(() => props.message.type === "system" ? zoomAn
 const bookNoteShare = computed(() => props.message.type === "text" ? bookNoteSharePayload(props.message.payload) : null);
 const bookShare = computed(() => props.message.type === "text" ? parseBookShareMessage(props.message.content, window.location.origin) : null);
 const listenPlaylist = computed(() => props.message.type === "text" ? listenPlaylistPayload(props.message.payload) : null);
+const linkPreview = computed(() => bookShare.value ? null : props.linkPreviewFor(props.message));
+const directYouTubeId = computed(() => props.message.type === "text" ? youtubeVideoId(plainTextFromHtml(props.message.content)) : null);
 
 const passageShare = computed(() => props.message.type === "text" ? (biblePassageMessagePayload(props.message.payload) || parseLegacyMergedBiblePassages(props.message.content)) : null);
 // Keep the card action stable while the audio manifest loads or recovers.
@@ -362,13 +367,20 @@ const emit = defineEmits<{
             </span>
           </template>
         </div>
-        <a v-if="!bookShare && linkPreviewFor(message)" class="link-preview-card" :href="linkPreviewFor(message)?.url" target="_blank" rel="noopener noreferrer" @click.stop>
+        <YouTubeMessageCard
+          v-if="linkPreview?.youtubeVideoId"
+          :key="linkPreview.youtubeVideoId"
+          :preview="linkPreview"
+          :video-id="linkPreview.youtubeVideoId"
+          :playable="directYouTubeId === linkPreview.youtubeVideoId"
+        />
+        <a v-else-if="linkPreview" class="link-preview-card" :href="linkPreview.url" target="_blank" rel="noopener noreferrer" @click.stop>
           <span class="link-preview-copy">
-            <small>{{ previewSiteName(linkPreviewFor(message)) }}</small>
-            <strong>{{ linkPreviewFor(message)?.title }}</strong>
-            <em v-if="linkPreviewFor(message)?.description">{{ linkPreviewFor(message)?.description }}</em>
+            <small>{{ previewSiteName(linkPreview) }}</small>
+            <strong>{{ linkPreview.title }}</strong>
+            <em v-if="linkPreview.description">{{ linkPreview.description }}</em>
           </span>
-          <img v-if="linkPreviewFor(message)?.image" :src="linkPreviewFor(message)?.image" alt="" loading="lazy" />
+          <img v-if="linkPreview.image" :src="linkPreview.image" alt="" loading="lazy" />
         </a>
       </template>
     </template>
