@@ -167,6 +167,7 @@ import type {
 import { APP_VERSION, RELEASE_NOTES } from "../shared/release.js";
 import { cleanSupportedMessageEffect } from "../shared/messageEffects.js";
 import { fetchLinkPreview } from "./linkPreview.js";
+import { registerYouTubeRoutes } from "./routes/youtube.js";
 import {
   channelNeedsExplicitMembership,
   channelNotificationAudienceWhere,
@@ -3518,6 +3519,8 @@ app.get("/api/link-preview", { preHandler: requireAuth }, async (request, reply)
     return reply.code(400).send({ success: false, message });
   }
 });
+
+registerYouTubeRoutes(app, { requireMediaAuth });
 
 app.post("/api/messages", { preHandler: requireAuth }, async (request, reply) => {
   const auth = (request as AuthedRequest).auth;

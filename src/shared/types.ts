@@ -275,6 +275,7 @@ export interface LinkPreviewDTO {
   description?: string;
   image?: string;
   siteName?: string;
+  youtubeVideoId?: string;
 }
 
 export interface AdminMessageDTO {

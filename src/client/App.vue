@@ -2455,7 +2455,8 @@ const {
   moveChannelLongPress,
   clearChannelLongPress,
   openChannelContextMenu,
-  openMessageActionMenu,
+  openMessageLinkContextMenu,
+  suppressMessageLongPressClick,
   defaultMessageReactions,
   toggleMessageLike,
   toggleMessageFavorite,
@@ -6326,7 +6327,8 @@ const messageRowBindings = {
                 @pointerup="clearMessageLongPress"
                 @pointercancel="handleBubblePointerLeave(row.message, $event)"
                 @pointerleave="handleBubblePointerLeave(row.message, $event)"
-                @contextmenu.prevent
+                @contextmenu.prevent="openMessageLinkContextMenu(row.message, $event)"
+                @click.capture="suppressMessageLongPressClick(row.message, $event)"
                 @click="handleBubbleClick(row.message, $event)"
               >
                 <BubbleSnowCap v-if="activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting'" :message-id="row.message.id" />

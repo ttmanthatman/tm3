@@ -1,14 +1,36 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import type { LinkPreviewDTO } from "../shared/types.js";
+import { youtubeVideoId, youtubeWatchUrl } from "../shared/youtube.js";
 
 const LINK_PREVIEW_MAX_BYTES = 350 * 1024;
 const LINK_PREVIEW_TIMEOUT_MS = 7000;
 const LINK_PREVIEW_MAX_REDIRECTS = 3;
 
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewDTO> {
+  const videoId = youtubeVideoId(rawUrl);
+  if (videoId) return fetchYouTubePreview(normalizePreviewUrl(rawUrl).toString(), videoId);
   const { html, url } = await fetchLinkPreviewHtml(rawUrl);
   return parseLinkPreview(html, url);
+}
+
+async function fetchYouTubePreview(url: string, id: string): Promise<LinkPreviewDTO> {
+  const endpoint = new URL("https://www.youtube.com/oembed");
+  endpoint.searchParams.set("url", youtubeWatchUrl(id));
+  endpoint.searchParams.set("format", "json");
+  let title = "YouTube 视频";
+  try {
+    const response = await fetch(endpoint, { redirect: "error", signal: AbortSignal.timeout(2500) });
+    if (response.ok) {
+      const metadata = JSON.parse(await readResponseText(response)) as { title?: unknown } | null;
+      if (typeof metadata?.title === "string" && metadata.title.trim()) title = metadata.title.trim().slice(0, 220);
+    } else {
+      await response.body?.cancel();
+    }
+  } catch {
+    // The thumbnail URL only needs the video ID, even if oEmbed is unavailable.
+  }
+  return { url, title, siteName: "YouTube", image: `/api/youtube/${id}/thumbnail`, youtubeVideoId: id };
 }
 
 function normalizePreviewUrl(rawUrl: string) {

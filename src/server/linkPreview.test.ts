@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseLinkPreview } from "./linkPreview.js";
+import { fetchLinkPreview, parseLinkPreview } from "./linkPreview.js";
+import { youtubeVideoId } from "../shared/youtube.js";
 
 test("link previews prefer a likely article hero over header logos and controls", () => {
   const preview = parseLinkPreview(
@@ -27,4 +28,22 @@ test("link previews recognize common lazy-loaded hero image attributes", () => {
   );
 
   assert.equal(preview.image, "https://example.com/article/cover.jpg");
+});
+
+test("YouTube thumbnails use the video ID even when metadata is unavailable", async (t) => {
+  const id = "M7lc1UVf-VE";
+  const original = `https://youtu.be/${id}?t=18`;
+  const fetchMetadata = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  assert.deepEqual(await fetchLinkPreview(original), {
+    url: original,
+    title: "YouTube 视频",
+    siteName: "YouTube",
+    image: `/api/youtube/${id}/thumbnail`,
+    youtubeVideoId: id
+  });
+  assert.equal(fetchMetadata.mock.callCount(), 1);
+  assert.equal(youtubeVideoId(`https://www.youtube.com/shorts/${id}`), id);
+  assert.equal(youtubeVideoId(`https://m.youtube.com/watch?v=${id}`), id);
+  assert.equal(youtubeVideoId(`https://www.youtube.com.example.org/shorts/${id}`), null);
+  assert.equal(youtubeVideoId(`https://youtu.be/${id}/unrelated`), null);
 });
