@@ -71,13 +71,14 @@ test("YouTube 消息通过聊天室地址显示缩略图并播放视频", async 
   }));
   let videoRequests = 0;
   const fragments = execFileSync("ffmpeg", [
-    "-v", "error", "-i", "e2e/fixtures/landscape.mp4",
-    "-f", "lavfi", "-i", "anullsrc", "-shortest", "-c:v", "copy", "-c:a", "aac",
+    "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=25:d=3",
+    "-f", "lavfi", "-i", "anullsrc", "-shortest",
+    "-c:v", "libx264", "-profile:v", "main", "-level:v", "3.0", "-bf", "0", "-g", "25", "-c:a", "aac",
     "-movflags", "+empty_moov+default_base_moof+frag_keyframe", "-f", "mp4", "pipe:1"
   ]);
   await page.route(`**/api/youtube/${id}/video?**`, (route) => {
     videoRequests++;
-    return route.fulfill({ body: fragments, contentType: 'video/mp4; codecs="avc1.640016, mp4a.40.2"' });
+    return route.fulfill({ body: fragments, contentType: 'video/mp4; codecs="avc1.4D401E, mp4a.40.2"' });
   });
   await page.locator(".composer textarea").fill(url);
   await page.getByRole("button", { name: "发送", exact: true }).click();
