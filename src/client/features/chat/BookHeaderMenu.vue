@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onBeforeUnmount, ref } from "vue";
-import { BookOpen, Library } from "lucide-vue-next";
+import { BookOpen, Library, Tv } from "lucide-vue-next";
+import { VIDEO_WALL_TITLE } from "@shared/videoWall";
 import AppMenu from "../../components/AppMenu.vue";
 import AppMenuItem from "../../components/AppMenuItem.vue";
 
 const props = defineProps<{
-  openShelf: () => void; openStudy: () => void; studyActive: boolean;
+  openShelf: () => void;
+  openStudy: () => void;
+  openVideoWall: () => void;
+  studyActive: boolean;
 }>();
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -60,6 +64,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
     <AppMenu v-if="open" class="book-header-options" label="图书室" @click.stop>
       <AppMenuItem @click="select(props.openShelf)"><Library :size="17" /><span>书架</span></AppMenuItem>
       <AppMenuItem :active="studyActive" @click="select(props.openStudy)"><BookOpen :size="17" /><span>查经</span></AppMenuItem>
+      <AppMenuItem @click="select(props.openVideoWall)"><Tv :size="17" /><span>{{ VIDEO_WALL_TITLE }}</span></AppMenuItem>
     </AppMenu>
   </div>
 </template>

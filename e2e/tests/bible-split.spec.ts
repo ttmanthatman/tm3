@@ -214,7 +214,7 @@ test("bookshelf opens beside chat, expands and returns to split", async ({ page 
   }
 });
 
-test("opening the shelf inserts a third column and the menu contains only reading entries", async ({ page }) => {
+test("opening the shelf inserts a third column and preserves the chat draft", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);
   await openReading(page);
@@ -222,7 +222,7 @@ test("opening the shelf inserts a third column and the menu contains only readin
   await chat.locator(".composer textarea").fill("三列草稿");
   await chat.getByRole("button", { name: "打开图书室", exact: true }).click();
   const menu = page.getByRole("menu", { name: "图书室", exact: true });
-  await expect(menu.getByRole("menuitem")).toHaveText(["书架", "查经"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["书架", "查经", "比抖音还好看"]);
   await menu.getByRole("menuitem", { name: "书架", exact: true }).click();
   const panels = [page.locator(".bible-workspace"), page.locator(".book-workspace"), chat];
   for (const panel of panels) await expect(panel).toBeVisible();
