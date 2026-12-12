@@ -3,6 +3,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { E2E_ADMIN } from "../seed-data.js";
 
 const label = "比抖音还好看";
+const overviewId = "youtube:SWY1VaeMl_8";
+const firstEpisodeId = "youtube:JyzgWEjTPKQ";
+const featuredPath = "/api/admin/video-wall/featured";
 const uploadFixture = "e2e/fixtures/landscape.mp4";
 
 async function login(page: Page, account: { username: string; password: string }) {
@@ -36,6 +39,8 @@ test("video wall publishes links and seekable uploads across responsive layouts"
   const wall = await openWall(page);
   await expect(wall.getByRole("button", { name: /第 31 封.*他看见了基督/ })).toBeAttached();
   await expect(wall.getByRole("listitem")).toHaveCount(32);
+  const featured = wall.locator("li.featured");
+  await expect(featured.getByRole("button")).toHaveAttribute("data-video", overviewId);
 
   const linkTitle = `外部视频 ${randomUUID().slice(0, 6)}`;
   await wall.getByRole("button", { name: "添加视频", exact: true }).click();
@@ -67,7 +72,9 @@ test("video wall publishes links and seekable uploads across responsive layouts"
     expect(panel).toBeTruthy();
     expect(panel!.x).toBeGreaterThanOrEqual(0);
     expect(panel!.x + panel!.width).toBeLessThanOrEqual(width);
-    await expect(wall.getByRole("button", { name: "关闭视频墙" })).toBeVisible();
+    await expect(wall.getByRole("button", { name: "关闭视频墙" })).toBeInViewport();
+    await expect(wall.getByRole("button", { name: "设置大卡", exact: true })).toBeInViewport();
+    await expect(wall.getByRole("button", { name: "添加视频", exact: true })).toBeInViewport();
   }
   await uploaded.click();
   const video = wall.locator("video");
@@ -81,6 +88,21 @@ test("video wall publishes links and seekable uploads across responsive layouts"
   expect((await request.get(`/api/video-wall/${entry.id}/video`)).status()).toBe(401);
   await wall.getByRole("button", { name: "返回视频墙" }).click();
   await expect(uploaded).toBeFocused();
+
+  await page.setViewportSize({ width: 360, height: 850 });
+  await wall.getByRole("button", { name: "设置大卡", exact: true }).click();
+  const choice = wall.getByRole("combobox", { name: "大卡视频" });
+  await expect(choice).toHaveValue(overviewId);
+  await choice.selectOption(entry.id);
+  await wall.getByRole("button", { name: "保存大卡", exact: true }).click();
+  await expect(featured.getByRole("button", { name: title, exact: true })).toBeFocused();
+  await expect(wall.getByRole("button", { name: /全解读/ }).locator("img")).toHaveAttribute("src", /screwtape-cover/);
+
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.reload();
+  await openWall(page);
+  await expect(featured.getByRole("button")).toHaveAttribute("data-video", entry.id);
+  await expect(wall.getByRole("listitem")).toHaveCount(34);
 });
 
 test("a member can watch, and only administrators can add validated videos", async ({ page, request }) => {
@@ -94,12 +116,20 @@ test("a member can watch, and only administrators can add validated videos", asy
   const invalidFixture = { name: "invalid.mp4", mimeType: "video/mp4", buffer: Buffer.from("plain text") };
   expect((await request.post("/api/admin/video-wall/link", { headers: member, data: link })).status()).toBe(403);
   expect((await request.put(uploadPath, { headers: member, multipart: { title: link.title, video: invalidFixture } })).status()).toBe(403);
+  expect((await request.put(featuredPath, { data: { id: overviewId } })).status()).toBe(401);
+  expect((await request.put(featuredPath, { headers: member, data: { id: overviewId } })).status()).toBe(403);
+  expect((await request.put(featuredPath, { headers: admin, data: { id: randomUUID() } })).status()).toBe(404);
+  const feature = await request.put(featuredPath, { headers: admin, data: { id: firstEpisodeId } });
+  expect(feature.ok()).toBe(true);
+  expect(await feature.json()).toEqual({ featuredId: firstEpisodeId });
   expect((await request.post("/api/admin/video-wall/link", { headers: admin, data: { ...link, url: "ftp://example.com/video" } })).status()).toBe(400);
   expect((await request.put(uploadPath, { headers: admin, multipart: { title: link.title, video: invalidFixture } })).status()).toBe(400);
 
   await login(page, account);
   const wall = await openWall(page);
   await expect(wall.getByRole("button", { name: "添加视频", exact: true })).toHaveCount(0);
+  await expect(wall.getByRole("button", { name: "设置大卡", exact: true })).toHaveCount(0);
+  await expect(wall.locator("li.featured").getByRole("button")).toHaveAttribute("data-video", firstEpisodeId);
   await wall.getByRole("button", { name: /全解读/ }).click();
   await expect(wall.locator("video")).toBeVisible();
   await expect(wall.getByRole("link", { name: /在 YouTube 打开/ })).toHaveAttribute("href", "https://www.youtube.com/watch?v=SWY1VaeMl_8");

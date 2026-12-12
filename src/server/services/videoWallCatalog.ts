@@ -37,12 +37,12 @@ const episodes = [
   ["kbaNg2vRDp0", "他看见了基督"]
 ] as const;
 
-export const featuredVideo: SeriesVideo = {
-  id: "youtube:SWY1VaeMl_8", kind: "youtube", videoId: "SWY1VaeMl_8",
+export const screwtapeOverview: SeriesVideo = {
+  id: "youtube:SWY1VaeMl_8", kind: "youtube", videoId: "SWY1VaeMl_8", overview: true,
   title: "C. S. Lewis《魔鬼家书》快速全解读｜魔鬼怎样让人一点点远离上帝？"
 };
 
-export const featuredEpisodes: SeriesVideo[] = episodes.map(([videoId, title], index) => ({
+export const screwtapeEpisodes: SeriesVideo[] = episodes.map(([videoId, title], index) => ({
   id: `youtube:${videoId}`, kind: "youtube", videoId,
   title, episode: index + 1
 }));
