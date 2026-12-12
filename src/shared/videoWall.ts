@@ -4,7 +4,12 @@ export const VIDEO_WALL_TITLE_LIMIT = 120;
 
 type VideoDetails = { id: string; title: string };
 export type VideoWallEntry = VideoDetails & (
-  | { kind: "youtube"; videoId: string; episode?: number }
+  | { kind: "youtube"; videoId: string; episode?: number; overview?: true }
   | { kind: "external"; url: string }
   | { kind: "upload" }
 );
+
+export interface VideoWallCatalog {
+  entries: VideoWallEntry[];
+  featuredId: string;
+}
