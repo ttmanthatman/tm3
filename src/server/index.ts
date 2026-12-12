@@ -168,6 +168,7 @@ import { APP_VERSION, RELEASE_NOTES } from "../shared/release.js";
 import { cleanSupportedMessageEffect } from "../shared/messageEffects.js";
 import { fetchLinkPreview } from "./linkPreview.js";
 import { registerYouTubeRoutes } from "./routes/youtube.js";
+import { registerVideoWallRoutes } from "./routes/videoWall.js";
 import {
   channelNeedsExplicitMembership,
   channelNotificationAudienceWhere,
@@ -3521,6 +3522,9 @@ app.get("/api/link-preview", { preHandler: requireAuth }, async (request, reply)
 });
 
 registerYouTubeRoutes(app, { requireMediaAuth });
+registerVideoWallRoutes(app, {
+  prisma, directory: path.join(STORAGE_ROOT, "video-wall"), requireAuth, requireMediaAuth, requireAdmin
+});
 
 app.post("/api/messages", { preHandler: requireAuth }, async (request, reply) => {
   const auth = (request as AuthedRequest).auth;

@@ -84,6 +84,7 @@ const props = defineProps<{
   openBibleWorkspace: () => void;
   openBookWorkspace: () => void;
   openBibleStudy: () => void;
+  openVideoWall: () => void;
   openMusicPlayer: () => void;
   toggleCurrentMusicFavorite: () => void;
   openMusicManagerFromMiniPanel: () => void;
@@ -186,7 +187,7 @@ onBeforeUnmount(clearStoryHold);
     </div>
     <button v-if="!showingFavoriteSurface" class="icon-btn bible-header-trigger" type="button" @click="openBibleWorkspace" :aria-label="bibleOpen ? '合上圣经' : '打开圣经'" :aria-pressed="bibleOpen" :title="bibleOpen ? '合上圣经' : '打开圣经'"><BibleIcon :open="bibleOpen" /></button>
     <BookHeaderMenu v-if="!showingFavoriteSurface"
-      :open-shelf="openBookWorkspace" :open-study="openBibleStudy" :study-active="studyPanelOpen"
+      :open-shelf="openBookWorkspace" :open-study="openBibleStudy" :open-video-wall="openVideoWall" :study-active="studyPanelOpen"
       />
     <SermonHub v-if="!showingFavoriteSurface" />
     <ListenControl

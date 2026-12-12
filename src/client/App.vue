@@ -444,6 +444,8 @@ const PdfScoreInline = defineAsyncComponent(() => import("./components/PdfScoreI
 const BibleWorkspace = defineAsyncComponent(() => import("./components/BibleWorkspace.vue"));
 const BookFavorites = defineAsyncComponent(() => import("./features/books/BookFavorites.vue"));
 const BookWorkspace = defineAsyncComponent(() => import("./components/BookWorkspace.vue"));
+const VideoWall = defineAsyncComponent(() => import("./features/video-wall/VideoWall.vue"));
+const videoWallOpen = ref(false);
 const MusicLyricsHeader = defineAsyncComponent(() => import("./components/MusicLyricsHeader.vue"));
 const BibleAudioLyricsBar = defineAsyncComponent(() => import("./features/bible/BibleAudioLyricsBar.vue"));
 const MusicManager = defineAsyncComponent(() => import("./features/music/MusicManager.vue"));
@@ -5180,6 +5182,7 @@ const chatHeaderBindings = computed(() => ({
   openBibleWorkspace: () => bibleWorkspaceVisible.value ? closeBibleWorkspace() : openBibleWorkspace(),
   openBookWorkspace,
   openBibleStudy,
+  openVideoWall: () => { videoWallOpen.value = true; },
   studyPanelOpen: studyWorkspaceVisible.value,
   openMusicPlayer,
   toggleCurrentMusicFavorite,
@@ -5769,6 +5772,8 @@ const messageRowBindings = {
       @close="closeBookWorkspace"
       @reading-change="handleBookReadingChange"
     />
+
+    <VideoWall v-if="videoWallOpen" :admin="isAdmin" @close="videoWallOpen = false" />
 
     <section v-if="studyWorkspaceVisible || studyChannelId" v-show="studyWorkspaceVisible && readingLayout.visible('study')" class="study-panel study-pane" :style="readingPanelStyle('study')">
       <BibleStudyWorkspace v-if="studyChannelId" :channel-id="studyChannelId" :reader-error="studyBibleError" @leave="leaveBibleStudy" @scripture="selectStudyScripture" />
