@@ -1,13 +1,19 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import type { LinkPreviewDTO } from "../shared/types.js";
-import { youtubeVideoId, youtubeWatchUrl } from "../shared/youtube.js";
+import { youtubePlaylistId, youtubePlaylistUrl, youtubeVideoId, youtubeWatchUrl } from "../shared/youtube.js";
+import { fetchYouTubePlaylist } from "./services/youtubeMedia.js";
 
 const LINK_PREVIEW_MAX_BYTES = 350 * 1024;
 const LINK_PREVIEW_TIMEOUT_MS = 7000;
 const LINK_PREVIEW_MAX_REDIRECTS = 3;
 
-export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewDTO> {
+export async function fetchLinkPreview(rawUrl: string, loadPlaylist = fetchYouTubePlaylist): Promise<LinkPreviewDTO> {
+  const playlistId = youtubePlaylistId(rawUrl);
+  if (playlistId) {
+    const { title, entries } = await loadPlaylist(playlistId);
+    return { url: youtubePlaylistUrl(playlistId), title, siteName: "YouTube", youtubePlaylist: { id: playlistId, entries } };
+  }
   const videoId = youtubeVideoId(rawUrl);
   if (videoId) return fetchYouTubePreview(normalizePreviewUrl(rawUrl).toString(), videoId);
   const { html, url } = await fetchLinkPreviewHtml(rawUrl);

@@ -1,6 +1,6 @@
 import { computed, nextTick, ref, watch } from "vue";
 import type { MessageDTO } from "@shared/types";
-import { youtubeVideoId } from "@shared/youtube";
+import { youtubePlaylistId, youtubeVideoId } from "@shared/youtube";
 import { api } from "../../api";
 import { useChatStore } from "../../store";
 import { memoizeMessage } from "../../memoize";
@@ -61,7 +61,8 @@ export function useMessageRendering(options: UseMessageRenderingOptions) {
   const messagePreviewUrl = memoizeMessage((message: MessageDTO) => {
     if (message.type !== "text" && message.type !== "prayer") return "";
     const urls = extractMessageUrls(message.content);
-    return urls.find(youtubeVideoId) || urls.find((url) => !parseBookReadingUrl(url, window.location.origin)) || "";
+    return urls.find(youtubePlaylistId) || urls.find(youtubeVideoId) ||
+      urls.find((url) => !parseBookReadingUrl(url, window.location.origin)) || "";
   });
 
   const previewUrlFor = options.previewUrlFor || messagePreviewUrl;

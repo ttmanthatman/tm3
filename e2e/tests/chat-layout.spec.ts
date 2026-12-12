@@ -56,6 +56,18 @@ test("链接正文和预览卡片都能打开撤回菜单", async ({ page }) => 
   }
 });
 
+function youtubeVideoFragments() {
+  return execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=25:d=3",
+    "-f", "lavfi", "-i", "anullsrc", "-shortest",
+    "-c:v", "libx264", "-profile:v", "main", "-level:v", "3.0", "-bf", "0", "-g", "25", "-c:a", "aac",
+    "-movflags", "+empty_moov+default_base_moof+frag_keyframe", "-f", "mp4", "pipe:1"
+  ]);
+}
+
+const youtubeTestThumbnail = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="navy"/></svg>';
+const youtubeTestVideoType = 'video/mp4; codecs="avc1.4D401E, mp4a.40.2"';
+
 test("YouTube 消息通过聊天室地址显示缩略图并播放视频", async ({ page }) => {
   const id = randomUUID().slice(0, 11);
   const url = `https://youtu.be/${id}`;
@@ -67,18 +79,13 @@ test("YouTube 消息通过聊天室地址显示缩略图并播放视频", async 
   });
   await page.route(`**${thumbnail}?**`, (route) => route.fulfill({
     contentType: "image/svg+xml",
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="navy"/></svg>'
+    body: youtubeTestThumbnail
   }));
   let videoRequests = 0;
-  const fragments = execFileSync("ffmpeg", [
-    "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=25:d=3",
-    "-f", "lavfi", "-i", "anullsrc", "-shortest",
-    "-c:v", "libx264", "-profile:v", "main", "-level:v", "3.0", "-bf", "0", "-g", "25", "-c:a", "aac",
-    "-movflags", "+empty_moov+default_base_moof+frag_keyframe", "-f", "mp4", "pipe:1"
-  ]);
+  const fragments = youtubeVideoFragments();
   await page.route(`**/api/youtube/${id}/video?**`, (route) => {
     videoRequests++;
-    return route.fulfill({ body: fragments, contentType: 'video/mp4; codecs="avc1.4D401E, mp4a.40.2"' });
+    return route.fulfill({ body: fragments, contentType: youtubeTestVideoType });
   });
   await page.locator(".composer textarea").fill(url);
   await page.getByRole("button", { name: "发送", exact: true }).click();
@@ -96,6 +103,64 @@ test("YouTube 消息通过聊天室地址显示缩略图并播放视频", async 
   await expect.poll(() => video.evaluate((player: HTMLVideoElement) =>
     player.buffered.length ? player.currentTime - player.buffered.start(0) : 0)).toBeGreaterThan(0.15);
   expect(videoRequests).toBeGreaterThan(0);
+});
+
+test("YouTube 播放列表显示逐集缩略图并切换站内视频", async ({ page }) => {
+  const id = `PL${randomUUID()}`;
+  const url = `https://www.youtube.com/playlist?list=${id}`;
+  const entries = Array.from({ length: 32 }, (_, index) => ({
+    videoId: randomUUID().slice(0, 11),
+    title: `播放列表第 ${index + 1} 集`
+  }));
+  const title = "测试 YouTube 播放列表";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.route("**/api/link-preview?**", (route) => {
+    if (new URL(route.request().url()).searchParams.get("url") !== url) return route.fallback();
+    return route.fulfill({ json: { url, title, youtubePlaylist: { id, entries } } });
+  });
+  await page.route("**/api/youtube/*/thumbnail?**", (route) => route.fulfill({
+    contentType: "image/svg+xml", body: youtubeTestThumbnail
+  }));
+  const fragments = youtubeVideoFragments();
+  const requestedIds: string[] = [];
+  await page.route("**/api/youtube/*/video?**", (route) => {
+    requestedIds.push(new URL(route.request().url()).pathname.split("/")[3]);
+    return route.fulfill({ body: fragments, contentType: youtubeTestVideoType });
+  });
+  await page.locator(".composer textarea").fill(url);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  const card = page.locator(".message-row.mine .youtube-playlist-card").filter({ hasText: title });
+  const list = card.getByRole("list", { name: "播放列表视频" });
+  const episodes = list.getByRole("button");
+  await expect(episodes).toHaveCount(entries.length);
+  await expect(episodes.first()).toHaveText(entries[0].title);
+  await expect(episodes.last()).toHaveText(entries[31].title);
+  for (const width of [360, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await card.scrollIntoViewIfNeeded();
+    const dimensions = await list.evaluate((node) => ({
+      fitsWidth: node.scrollWidth <= node.clientWidth + 1, scrolls: node.scrollHeight > node.clientHeight
+    }));
+    expect(dimensions).toEqual({ fitsWidth: true, scrolls: true });
+  }
+  expect(requestedIds).toEqual([]);
+  const video = card.locator("video");
+  for (const index of [0, 31]) {
+    const episode = episodes.nth(index);
+    await episode.scrollIntoViewIfNeeded();
+    await expect.poll(() => episode.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(32);
+    await episode.click();
+    await expect(episode).toHaveAttribute("aria-current", "true");
+    await expect(card.locator(".playlist-player-bar a")).toHaveAttribute("href", `https://www.youtube.com/watch?v=${entries[index].videoId}`);
+    await expect(video).toBeVisible();
+    await expect.poll(() => video.evaluate((player: HTMLVideoElement) =>
+      player.buffered.length ? player.currentTime - player.buffered.start(0) : 0)).toBeGreaterThan(0.15);
+  }
+  expect(requestedIds).toEqual([entries[0].videoId, entries[31].videoId]);
+  await card.getByRole("button", { name: "关闭播放器" }).click();
+  await expect(video).toBeHidden();
+  await expect(episodes.last()).not.toHaveAttribute("aria-current");
 });
 
 test("消息菜单按实际高度留在视口内，缩小视口后所有操作仍可滚动到达", async ({ page, request }) => {
