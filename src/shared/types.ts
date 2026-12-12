@@ -269,6 +269,11 @@ export interface FavoriteNotificationDTO {
   createdAt: string;
 }
 
+export interface YouTubePlaylistEntryDTO {
+  videoId: string;
+  title: string;
+}
+
 export interface LinkPreviewDTO {
   url: string;
   title: string;
@@ -276,6 +281,7 @@ export interface LinkPreviewDTO {
   image?: string;
   siteName?: string;
   youtubeVideoId?: string;
+  youtubePlaylist?: { id: string; entries: YouTubePlaylistEntryDTO[] };
 }
 
 export interface AdminMessageDTO {

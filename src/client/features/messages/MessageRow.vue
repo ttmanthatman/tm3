@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { youtubeVideoId } from "@shared/youtube";
 import YouTubeMessageCard from "./YouTubeMessageCard.vue";
+import YouTubePlaylistCard from "./YouTubePlaylistCard.vue";
 import MessageVideoThumbnail from "./MessageVideoThumbnail.vue";
 import PollCard from "../social/PollCard.vue";
 import { pollPayload } from "@shared/social";
@@ -367,8 +368,15 @@ const emit = defineEmits<{
             </span>
           </template>
         </div>
+        <YouTubePlaylistCard
+          v-if="linkPreview?.youtubePlaylist"
+          :key="linkPreview.youtubePlaylist.id"
+          :title="linkPreview.title"
+          :url="linkPreview.url"
+          :entries="linkPreview.youtubePlaylist.entries"
+        />
         <YouTubeMessageCard
-          v-if="linkPreview?.youtubeVideoId"
+          v-else-if="linkPreview?.youtubeVideoId"
           :key="linkPreview.youtubeVideoId"
           :preview="linkPreview"
           :video-id="linkPreview.youtubeVideoId"

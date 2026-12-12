@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { Play } from "lucide-vue-next";
 import type { LinkPreviewDTO } from "@shared/types";
-import { getToken } from "../../api";
-import { playYouTubeStream } from "./youtubePlayback";
+import { useYouTubePlayback, youtubeMediaUrl } from "./useYouTubePlayback";
 
 const props = defineProps<{
   preview: LinkPreviewDTO;
@@ -11,42 +10,9 @@ const props = defineProps<{
   playable: boolean;
 }>();
 
-const playing = ref(false);
-const failed = ref(false);
+const { player, playing, failed, startPlayback, showPlaybackError } = useYouTubePlayback();
 const imageFailed = ref(false);
-const player = ref<HTMLVideoElement | null>(null);
-let playback: AbortController | undefined;
-const mediaPath = computed(() => `/api/youtube/${props.videoId}`);
-const thumbnail = computed(() => `${mediaPath.value}/thumbnail?token=${encodeURIComponent(getToken())}`);
-const video = computed(() => `${mediaPath.value}/video?token=${encodeURIComponent(getToken())}`);
-
-function startPlayback() {
-  if (!player.value || playing.value) return;
-  failed.value = false;
-  playing.value = true;
-  const controller = new AbortController();
-  playback = controller;
-  void playYouTubeStream(player.value, video.value, controller.signal).catch(() => {
-    if (!controller.signal.aborted) showPlaybackError();
-  });
-}
-
-function showPlaybackError() {
-  if (!playing.value) return;
-  stopPlayback();
-  failed.value = true;
-}
-
-function stopPlayback() {
-  playing.value = false;
-  playback?.abort();
-  playback = undefined;
-  if (!player.value) return;
-  player.value.removeAttribute("src");
-  player.value.load();
-}
-
-onBeforeUnmount(stopPlayback);
+const thumbnail = computed(() => youtubeMediaUrl(props.videoId, "thumbnail"));
 </script>
 
 <template>
@@ -56,7 +22,7 @@ onBeforeUnmount(stopPlayback);
       <strong>{{ preview.title }}</strong>
     </a>
     <video v-if="playable" v-show="playing" ref="player" class="youtube-message-video" controls playsinline @error="showPlaybackError" @click.stop />
-    <button v-if="playable && !playing" type="button" class="youtube-message-play" aria-label="在聊天室播放 YouTube 视频" @click.stop="startPlayback">
+    <button v-if="playable && !playing" type="button" class="youtube-message-play" aria-label="在聊天室播放 YouTube 视频" @click.stop="startPlayback(videoId)">
       <img v-if="!imageFailed" :src="thumbnail" alt="" loading="lazy" @error="imageFailed = true" />
       <span><Play :size="23" fill="currentColor" /></span>
     </button>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchLinkPreview, parseLinkPreview } from "./linkPreview.js";
-import { youtubeVideoId } from "../shared/youtube.js";
+import { youtubePlaylistId, youtubeVideoId } from "../shared/youtube.js";
 
 test("link previews prefer a likely article hero over header logos and controls", () => {
   const preview = parseLinkPreview(
@@ -46,4 +46,33 @@ test("YouTube thumbnails use the video ID even when metadata is unavailable", as
   assert.equal(youtubeVideoId(`https://m.youtube.com/watch?v=${id}`), id);
   assert.equal(youtubeVideoId(`https://www.youtube.com.example.org/shorts/${id}`), null);
   assert.equal(youtubeVideoId(`https://youtu.be/${id}/unrelated`), null);
+});
+
+test("YouTube playlist shares take precedence over a single video and preserve playlist order", async (t) => {
+  const id = "PLQq8ihLjKiJY";
+  const url = `https://www.youtube.com/playlist?list=${id}`;
+  const entries = [
+    { videoId: "SWY1VaeMl_8", title: "全解读" },
+    { videoId: "JyzgWEjTPKQ", title: "第 01 封" },
+    { videoId: "SWY1VaeMl_8", title: "全解读" }
+  ];
+  const loadPlaylist = t.mock.fn(async (_id: string) => ({ title: "魔鬼家书分集解说", entries }));
+  for (const share of [
+    url,
+    `${url}&si=sample`,
+    `https://m.youtube.com/watch?v=JyzgWEjTPKQ&list=${id}&index=2`,
+    `https://youtu.be/JyzgWEjTPKQ?list=${id}`
+  ]) {
+    assert.deepEqual(await fetchLinkPreview(share, loadPlaylist), {
+      url,
+      title: "魔鬼家书分集解说",
+      siteName: "YouTube",
+      youtubePlaylist: { id, entries }
+    });
+  }
+  assert.deepEqual(loadPlaylist.mock.calls.map(({ arguments: args }) => args[0]), [id, id, id, id]);
+  assert.equal(youtubePlaylistId(`https://www.youtube.com.example.org/playlist?list=${id}`), null);
+  assert.equal(youtubePlaylistId(`https://www.youtube.com/redirect?list=${id}`), null);
+  assert.equal(youtubePlaylistId(`https://www.youtube.com:4242/playlist?list=${id}`), null);
+  assert.equal(youtubePlaylistId(`${url}%2Fmore`), null);
 });

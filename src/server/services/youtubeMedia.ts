@@ -6,7 +6,8 @@ import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { promisify } from "node:util";
-import { YOUTUBE_VIDEO_ID, youtubeWatchUrl } from "../../shared/youtube.js";
+import type { YouTubePlaylistEntryDTO } from "../../shared/types.js";
+import { YOUTUBE_PLAYLIST_ID, YOUTUBE_VIDEO_ID, youtubePlaylistUrl, youtubeWatchUrl } from "../../shared/youtube.js";
 import { ROOT } from "../storageDirs.js";
 
 const exec = promisify(execFile);
@@ -17,6 +18,50 @@ const MAX_INPUT_BYTES = 512 * 1024 * 1024;
 function youtubeRuntimeCommand(name: string) {
   const bundled = path.join(ROOT, "dist", "youtube-runtime", name);
   return existsSync(bundled) ? bundled : name;
+}
+
+function ytDlpCommand() {
+  return process.env.YOUTUBE_YT_DLP_PATH || youtubeRuntimeCommand("yt-dlp");
+}
+
+const unavailableEntries = new Set(["private", "needs_auth", "subscriber_only", "premium_only"]);
+
+async function readYouTubePlaylist(id: string) {
+  const { stdout } = await exec(ytDlpCommand(), [
+    "--ignore-config", "--no-plugin-dirs", "--flat-playlist", "--skip-download", "--no-warnings",
+    "--socket-timeout", "8", "--retries", "0", "--extractor-retries", "0",
+    "--output-na-placeholder", "null", "--print",
+    'playlist:{"title":%(title)j,"entries":%(entries.:.{id,title,availability,ie_key})j}',
+    "--", youtubePlaylistUrl(id)
+  ], { timeout: 25000, maxBuffer: 2 * 1024 * 1024, killSignal: "SIGKILL" });
+  const result = JSON.parse(stdout) as { title?: unknown; entries?: unknown } | null;
+  if (!Array.isArray(result?.entries)) throw new Error("Invalid YouTube playlist response");
+  const entries: YouTubePlaylistEntryDTO[] = [];
+  for (const value of result.entries as unknown[]) {
+    const entry = value as { id?: unknown; title?: unknown; availability?: unknown; ie_key?: unknown } | null;
+    if (entry?.ie_key !== "Youtube" || typeof entry.id !== "string" || !YOUTUBE_VIDEO_ID.test(entry.id)) continue;
+    if (typeof entry.availability === "string" && unavailableEntries.has(entry.availability)) continue;
+    entries.push({ videoId: entry.id, title: youtubeTitle(entry.title, "无标题视频") });
+  }
+  return { title: youtubeTitle(result.title, "YouTube 播放列表"), entries };
+}
+
+function youtubeTitle(value: unknown, fallback: string) {
+  return (typeof value === "string" && value.trim().slice(0, 220)) || fallback;
+}
+
+const pendingPlaylists = new Map<string, ReturnType<typeof readYouTubePlaylist>>();
+
+export async function fetchYouTubePlaylist(id: string) {
+  if (!YOUTUBE_PLAYLIST_ID.test(id)) throw new Error("YouTube 播放列表链接无效");
+  const pending = pendingPlaylists.get(id);
+  if (pending) return pending;
+  if (pendingPlaylists.size >= 4) throw new Error("播放列表服务繁忙，请稍后重试");
+  const request = readYouTubePlaylist(id).catch(() => {
+    throw new Error("YouTube 播放列表暂时无法读取");
+  }).finally(() => pendingPlaylists.delete(id));
+  pendingPlaylists.set(id, request);
+  return request;
 }
 
 export async function fetchYouTubeThumbnail(id: string) {
@@ -56,7 +101,7 @@ function parseTrack(value: unknown, codecField: "vcodec" | "acodec", pattern: Re
 }
 
 async function resolveTracks(id: string, signal: AbortSignal) {
-  const { stdout } = await exec(process.env.YOUTUBE_YT_DLP_PATH || youtubeRuntimeCommand("yt-dlp"), [
+  const { stdout } = await exec(ytDlpCommand(), [
     "--ignore-config", "--no-playlist", "--no-warnings", "--socket-timeout", "8",
     "--js-runtimes", `node:${process.execPath}`,
     "--retries", "0", "--extractor-retries", "0", "--match-filters", "!is_live",
