@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import type { YouTubePlaylistEntryDTO } from "../../shared/types.js";
 import { YOUTUBE_PLAYLIST_ID, YOUTUBE_VIDEO_ID, youtubePlaylistUrl, youtubeWatchUrl } from "../../shared/youtube.js";
 import { ROOT } from "../storageDirs.js";
+import { fetchYouTubeMedia, getYouTubeHttpsProxy } from "./youtubeTransport.js";
 
 const exec = promisify(execFile);
 const VIDEO_FORMAT = "bv[ext=mp4][protocol=https][vcodec^=avc1][height<=360]";
@@ -24,6 +25,11 @@ function ytDlpCommand() {
   return process.env.YOUTUBE_YT_DLP_PATH || youtubeRuntimeCommand("yt-dlp");
 }
 
+function ytDlpEnvironment() {
+  const proxy = getYouTubeHttpsProxy();
+  return proxy ? { ...process.env, HTTPS_PROXY: proxy, https_proxy: proxy, NO_PROXY: "", no_proxy: "" } : undefined;
+}
+
 const unavailableEntries = new Set(["private", "needs_auth", "subscriber_only", "premium_only"]);
 
 async function readYouTubePlaylist(id: string) {
@@ -33,7 +39,7 @@ async function readYouTubePlaylist(id: string) {
     "--output-na-placeholder", "null", "--print",
     'playlist:{"title":%(title)j,"entries":%(entries.:.{id,title,availability,ie_key})j}',
     "--", youtubePlaylistUrl(id)
-  ], { timeout: 25000, maxBuffer: 2 * 1024 * 1024, killSignal: "SIGKILL" });
+  ], { env: ytDlpEnvironment(), timeout: 25000, maxBuffer: 2 * 1024 * 1024, killSignal: "SIGKILL" });
   const result = JSON.parse(stdout) as { title?: unknown; entries?: unknown } | null;
   if (!Array.isArray(result?.entries)) throw new Error("Invalid YouTube playlist response");
   const entries: YouTubePlaylistEntryDTO[] = [];
@@ -107,7 +113,7 @@ async function resolveTracks(id: string, signal: AbortSignal) {
     "--retries", "0", "--extractor-retries", "0", "--match-filters", "!is_live",
     "-f", `${VIDEO_FORMAT}+${AUDIO_FORMAT}`, "--print", "%(requested_formats)j",
     youtubeWatchUrl(id)
-  ], { signal, timeout: 15000, maxBuffer: 128 * 1024, killSignal: "SIGKILL" });
+  ], { env: ytDlpEnvironment(), signal, timeout: 15000, maxBuffer: 128 * 1024, killSignal: "SIGKILL" });
   const tracks: unknown = JSON.parse(stdout);
   if (!Array.isArray(tracks) || tracks.length !== 2) throw new Error("YouTube tracks unavailable");
   return {
@@ -121,11 +127,10 @@ async function fetchTrack(track: YouTubeTrack, type: "video/mp4" | "audio/mp4", 
   try {
     let url = track.url;
     for (let hop = 0; hop < 4; hop++) {
-      const response = await fetch(url, {
-        redirect: "manual",
-        signal: stop.signal,
-        headers: { "accept-encoding": "identity", ...(track.userAgent ? { "user-agent": track.userAgent } : {}) }
-      });
+      const response = await fetchYouTubeMedia(url, {
+        "accept-encoding": "identity",
+        ...(track.userAgent ? { "user-agent": track.userAgent } : {})
+      }, stop.signal);
       const location = response.headers.get("location");
       if ([301, 302, 303, 307, 308].includes(response.status) && location) {
         await response.body?.cancel();
