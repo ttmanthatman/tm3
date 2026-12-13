@@ -1429,11 +1429,20 @@ const RELEASE_2_18_0_NOTES = [
   "管理员可单独热更新圣诞主题样式，已打开的聊天室会自动应用。"
 ] as const
 
+const RELEASE_2_18_1_NOTES = [
+  "发送 YouTube 播放列表链接后，消息气泡按原顺序显示各集缩略图和标题。点击任一集可在聊天室内流式播放，并在同一播放器切换视频。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.18.2",
+    date: "2026-12-13",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.18.1",
     date: "2026-12-12",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_18_1_NOTES
   },
   {
     version: "2.18.0",
