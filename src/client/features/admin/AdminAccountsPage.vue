@@ -359,7 +359,7 @@ onMounted(loadAccounts);
               <input
                 class="hidden"
                 type="file"
-                accept="image/*"
+                accept="image/*,.gif,.apng"
                 :disabled="avatarUploadingAccountId !== null"
                 :aria-label="`上传 ${selectedAccount.displayName} 的头像`"
                 @change="uploadAccountAvatar(selectedAccount, $event)"

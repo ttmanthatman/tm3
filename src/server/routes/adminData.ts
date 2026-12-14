@@ -18,6 +18,7 @@ import { cleanBiblePreferences, biblePreferencesJson } from "../biblePreferences
 import { cleanHandwritingPreferences, handwritingPreferencesJson } from "../handwritingPreferences.js";
 import { applyFileResponseHeaders } from "../fileResponses.js";
 import { compressImageFile, displayWebpFileName, isImageFileName } from "../imageProcessing.js";
+import { hasPngAnimation } from "../services/avatarUpload.js";
 import { serializePinnedBody, pinnedBodyUploadFilePaths } from "../pinnedBody.js";
 import { stripMarkdownSyntax } from "../textUtils.js";
 import { isZipArchive, unzipArchive, zipArchive, type ZipArchiveEntry } from "../zipArchive.js";
@@ -625,9 +626,14 @@ export function registerAdminDataRoutes(app: FastifyInstance, deps: AdminDataRou
     if (target.kind === "upload" && (await isReceptionUpload(fileName))) {
       return { id: attachmentId(target.kind, fileName), status: "skipped" as const, reason: "会客厅内容不向管理员开放" };
     }
-    if (!isImageFileName(fileName)) return { id: attachmentId(target.kind, fileName), status: "skipped" as const, reason: "不是图片文件" };
+    const extension = path.extname(fileName).toLowerCase();
+    const isAvatarApng = target.kind === "avatar" && extension === ".apng";
+    if (!isImageFileName(fileName) && !isAvatarApng) return { id: attachmentId(target.kind, fileName), status: "skipped" as const, reason: "不是图片文件" };
     const filePath = storageFilePath(target.kind, fileName);
     if (!fs.existsSync(filePath)) return { id: attachmentId(target.kind, fileName), status: "skipped" as const, reason: "文件不存在" };
+    if (target.kind === "avatar" && (extension === ".gif" || isAvatarApng || (extension === ".png" && await hasPngAnimation(filePath)))) {
+      return { id: attachmentId(target.kind, fileName), status: "skipped" as const, reason: "保留头像动图" };
+    }
     const shortName = target.kind === "background" && (await prisma.channel.count({ where: { icon: fileName } })) > 0;
     if (target.kind === "upload") {
       const cards = await prisma.message.findMany({ where: { type: "grace" }, select: { payload: true } });

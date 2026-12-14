@@ -2,6 +2,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
+  ".apng": "image/apng",
   ".gif": "image/gif",
   ".webp": "image/webp",
   ".heic": "image/heic",
@@ -30,7 +31,7 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 const INLINE_EXTENSIONS = new Set([
-  ".jpg", ".jpeg", ".png", ".gif", ".webp",
+  ".jpg", ".jpeg", ".png", ".apng", ".gif", ".webp",
   ".mp3", ".mp4", ".m4a", ".wav", ".webm", ".ogg", ".aac", ".mov", ".m4v",
   ".pdf"
 ]);
