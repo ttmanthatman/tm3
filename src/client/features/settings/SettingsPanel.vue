@@ -245,9 +245,9 @@ function deviceIcon(kind: string) {
                   <span>{{ avatarText(store.account?.displayName || '') }}</span>
                 </AvatarImage>
               </span>
-              <span><strong>{{ accountAvatarBusy ? "正在上传头像" : "更换头像" }}</strong><small>选择 JPG、PNG、GIF 或 WebP 图片</small></span>
+              <span><strong>{{ accountAvatarBusy ? "正在上传头像" : "更换头像" }}</strong><small>支持 JPG、PNG、WebP 和 GIF、APNG 动图</small></span>
               <Upload :size="19" />
-              <input class="hidden" type="file" accept="image/*" :disabled="accountAvatarBusy" @change="uploadOwnAvatar" />
+              <input class="hidden" type="file" accept="image/*,.gif,.apng" :disabled="accountAvatarBusy" @change="uploadOwnAvatar" />
             </label>
             <label for="account-display-name">昵称</label>
             <div class="account-inline-form">

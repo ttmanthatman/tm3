@@ -69,10 +69,11 @@ export async function compressImageFile(inputPath: string, outputDir: string, op
   }
 }
 
-export async function validateStoredImage(filePath: string) {
+export async function validateStoredImage(filePath: string, expectedFormat?: "gif" | "png") {
   try {
     const metadata = await sharp(filePath, { failOn: "error", limitInputPixels: 40_000_000 }).metadata();
-    return !!metadata.format && !!metadata.width && !!metadata.height && metadata.width <= 20_000 && metadata.height <= 20_000;
+    return !!metadata.format && (!expectedFormat || expectedFormat === metadata.format)
+      && !!metadata.width && !!metadata.height && metadata.width <= 20_000 && metadata.height <= 20_000;
   } catch {
     return false;
   }
