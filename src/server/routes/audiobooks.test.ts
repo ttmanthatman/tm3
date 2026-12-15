@@ -48,12 +48,23 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
       return { publicationRevision: where.id === id + 1 ? "a".repeat(64) : fingerprint, fileName: filename, title: "测试图书",
         isPublished: where.id !== id + 2, deletedAt: null };
     };
+    const settings = new Set<string>();
+    const findManyBooks = async ({ where }: { where: { id?: { in: number[] } } }) => {
+      const published = [id, id + 1].filter(bookId => !where.id || where.id.in.includes(bookId));
+      return published.map(bookId => ({ id: bookId, publicationRevision: bookId === id + 1 ? "a".repeat(64) : fingerprint }))
+        .filter(book => book.publicationRevision);
+    };
     registerAudiobookRoutes(app, {
-      prisma: { book: { findUnique, updateMany: async ({ data }: { data: { publicationRevision: string } }) => {
+      prisma: { book: { findUnique, findMany: findManyBooks, updateMany: async ({ data }: { data: { publicationRevision: string } }) => {
         fingerprint = data.publicationRevision;
         return { count: 1 };
-      } } } as unknown as Pick<PrismaClient, "book">,
+      } }, setting: {
+        findMany: async ({ where }: { where: { key: { in: string[] } } }) => where.key.in.filter(key => settings.has(key)).map(key => ({ key })),
+        createMany: async ({ data }: { data: { key: string }[] }) => { for (const { key } of data) settings.add(key); },
+        deleteMany: async ({ where }: { where: { key: { in: string[] } } }) => { for (const key of where.key.in) settings.delete(key); }
+      } } as unknown as Pick<PrismaClient, "book" | "setting">,
       booksDir: folder, directory,
+      loadApiKey: async () => "test",
       authFor: request => ({ accountId: request.headers.authorization === "admin" ? 1 : 2, isGuest: request.headers.authorization === "guest" }),
       requireAuth: async (request, reply) => { if (!request.headers.authorization) await reply.code(401).send(); },
       requireAdmin: async (request, reply) => { if (request.headers.authorization !== "admin") await reply.code(403).send(); },
@@ -81,6 +92,10 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
     app.inject({ method: "POST", url: `/api/books/${id}/audiobook/segments`, headers: auth(role),
       payload: { position: { section: chapter, block, part: 0 } } });
   const from = await makeApp(path.join(folder, "from"), 1);
+  const shelfUrl = "/api/admin/books/audiobook-synthesis";
+  const shelf = () => from.inject({ url: shelfUrl, headers: auth("admin") });
+  const updateSynthesis = (bookIds: number[], enabled: boolean, role = "admin") =>
+    from.inject({ method: "PATCH", url: shelfUrl, headers: auth(role), payload: { bookIds, enabled } });
   const file = Buffer.from(JSON.stringify(plan));
   assert.equal((await upload(from, 1, "plan.json", file, "member")).statusCode, 403);
   assert.equal((await upload(from, 1, "plan.json", file, "member", "preview")).statusCode, 403);
@@ -102,6 +117,26 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
   const info = await from.inject({ url: "/api/admin/books/1/audiobook", headers: auth("admin") });
   assert.equal(info.json().segments, 2);
   assert.equal(info.json().cachedClips, 0);
+  assert.equal(info.json().synthesisEnabled, false);
+  assert.deepEqual((await shelf()).json(), { globalStatus: "enabled", books: [{ id: 1, enabled: false }] });
+  assert.equal((await from.inject({ url: shelfUrl, headers: auth("member") })).statusCode, 403);
+  assert.equal((await updateSynthesis([1], true, "member")).statusCode, 403);
+  assert.equal((await updateSynthesis([], true)).statusCode, 400);
+  assert.equal((await updateSynthesis([1, 3], true)).statusCode, 409);
+  assert.equal((await updateSynthesis([1, 2], true)).statusCode, 409);
+  const disabled = await clipRequest(from, 1, "member");
+  assert.equal(disabled.statusCode, 503);
+  assert.match(disabled.json().message, /这本书的语音合成已关闭/);
+  assert.equal((await updateSynthesis([1], true)).statusCode, 200);
+  assert.equal((await updateSynthesis([1], true)).statusCode, 200);
+  assert.deepEqual((await shelf()).json().books, [{ id: 1, enabled: true }]);
+  process.env.AUDIOBOOK_SYNTHESIS_ENABLED = "0";
+  assert.equal((await shelf()).json().globalStatus, "disabled");
+  const globallyDisabled = await clipRequest(from, 1, "member");
+  assert.equal(globallyDisabled.statusCode, 503);
+  assert.match(globallyDisabled.json().message, /总开关已关闭/);
+  assert.equal(calls.length, 0);
+  process.env.AUDIOBOOK_SYNTHESIS_ENABLED = "1";
   const guestMiss = await clipRequest(from, 1, "guest");
   assert.equal(guestMiss.statusCode, 503);
   assert.equal(calls.length, 0);
@@ -131,6 +166,10 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
   const availability = await from.inject({ url: `/api/books/1/audiobook/availability?section=${encodeURIComponent(chapter)}`, headers: auth("guest") });
   assert.deepEqual(availability.json().blocks.map((block: { block: number; cachedParts: number }) => [block.block, block.cachedParts]), [[0, 1], [3, 0]]);
   assert.equal((await clipRequest(from, 1, "guest", 3)).statusCode, 503);
+  assert.equal((await updateSynthesis([1], false)).statusCode, 200);
+  assert.equal((await clipRequest(from, 1, "member", 3)).statusCode, 503);
+  assert.deepEqual((await clipRequest(from, 1, "member")).json(), clip);
+  assert.equal((await updateSynthesis([1], true)).statusCode, 200);
   const alternate = await clipRequest(from, 1, "member-a", 3);
   assert.equal(alternate.statusCode, 200, alternate.body);
   assert.notEqual(alternate.json<AudiobookClip>().key, clip.key);

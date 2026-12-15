@@ -119,6 +119,12 @@ export type AudiobookAdminStatus = {
   ready: boolean; title: string; revision: string | null; synthesisEnabled: boolean;
   segments: number; characters: number; sections: number; cachedClips: number; voices: string[];
 };
+export const MAX_AUDIOBOOK_SYNTHESIS_SELECTION = 500;
+export type AudiobookSynthesisStatus = "enabled" | "disabled" | "missing-key";
+export type ShelfAudiobookSynthesis = {
+  globalStatus: AudiobookSynthesisStatus;
+  books: { id: number; enabled: boolean }[];
+};
 export type AudiobookImportPreview = {
   token: string; title: string; revision: string; replacing: boolean;
   segments: number; characters: number; sections: number; clips: number; voices: string[];

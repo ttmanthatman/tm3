@@ -4,15 +4,16 @@ import { pipeline } from "node:stream/promises";
 import type { PrismaClient } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
-import { audiobookDigest, audiobookPosition } from "../../shared/audiobook.js";
+import { audiobookDigest, audiobookPosition, MAX_AUDIOBOOK_SYNTHESIS_SELECTION, type ShelfAudiobookSynthesis } from "../../shared/audiobook.js";
 import { MAX_BUNDLE_BYTES, exportAudiobook, importAudiobook, readAudiobookPlan, stageAudiobookBundle } from "../audiobooks/bundle.js";
 import { audiobookSummary, createAudiobookImports } from "../audiobooks/imports.js";
 import { createAudiobookLibrary } from "../audiobooks/library.js";
+import { createAudiobookSynthesisPolicy } from "../audiobooks/synthesisPolicy.js";
 import { AudiobookInputError, MAX_PLAN_BYTES } from "../audiobooks/source.js";
 import { AudiobookProviderError } from "../audiobooks/doubao.js";
 
 interface AudiobookRouteDeps {
-  prisma: Pick<PrismaClient, "book">;
+  prisma: Pick<PrismaClient, "book" | "setting">;
   booksDir: string;
   directory: string;
   requireAuth: preHandlerHookHandler;
@@ -24,18 +25,49 @@ interface AudiobookRouteDeps {
 }
 
 const requestClip = z.strictObject({ position: audiobookPosition, planDigest: audiobookDigest.optional(), blockHash: audiobookDigest.optional() });
+const changeSynthesis = z.strictObject({
+  bookIds: z.array(z.number().int().positive().max(2147483647)).min(1).max(MAX_AUDIOBOOK_SYNTHESIS_SELECTION),
+  enabled: z.boolean()
+});
 
 export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRouteDeps) {
   const library = createAudiobookLibrary(deps.booksDir, deps.directory, deps.synthesize, deps.loadApiKey, deps.loadProfile);
+  const synthesis = createAudiobookSynthesisPolicy(deps.prisma.setting);
   let importing = false;
   const imports = createAudiobookImports(library);
   app.addHook("onClose", () => imports.close());
 
   const route = "/api/books/:id/audiobook";
   const adminRoute = "/api/admin/books/:id/audiobook";
+  const shelfSynthesisRoute = "/api/admin/books/audiobook-synthesis";
   const admin = { preHandler: deps.requireAdmin };
   const authenticated = { preHandler: deps.requireAuth };
   const fail = (reply: FastifyReply, status: number, message: string) => reply.code(status).send({ success: false, message });
+
+  async function shelfAudiobooks(ids?: number[]) {
+    const candidates = await deps.prisma.book.findMany({
+      where: { isPublished: true, deletedAt: null, publicationRevision: { not: null }, id: ids ? { in: ids } : undefined },
+      select: { id: true, publicationRevision: true }
+    });
+    const available = await Promise.all(candidates.map(book => library.hasPlan(book.publicationRevision)));
+    return candidates.filter((_, index) => available[index]).map(book => book.id);
+  }
+
+  app.get(shelfSynthesisRoute, admin, async (_request, reply) => {
+    const [ids, globalStatus] = await Promise.all([shelfAudiobooks(), library.synthesisStatus()]);
+    const enabled = await synthesis.enabledBooks(ids);
+    const status: ShelfAudiobookSynthesis = { globalStatus, books: ids.map(id => ({ id, enabled: enabled.has(id) })) };
+    return reply.header("Cache-Control", "private, no-store").send(status);
+  });
+
+  app.patch(shelfSynthesisRoute, admin, async (request, reply) => {
+    const parsed = changeSynthesis.safeParse(request.body);
+    if (!parsed.success) return fail(reply, 400, "请选择有效的有声书");
+    const ids = [...new Set(parsed.data.bookIds)];
+    if ((await shelfAudiobooks(ids)).length !== ids.length) return fail(reply, 409, "部分图书已下架或尚未绑定有声书，请刷新书架");
+    await synthesis.setEnabled(ids, parsed.data.enabled);
+    return { success: true };
+  });
 
   async function findBook(request: FastifyRequest, reply: FastifyReply, forAdmin = false) {
     const params = z.object({ id: z.coerce.number().int().positive().max(2147483647) }).safeParse(request.params);
@@ -81,7 +113,12 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
     try {
       const { position, blockHash, planDigest } = parsed.data;
       if (planDigest && planDigest !== book.planDigest) return fail(reply, 409, "朗读文本已更新，请重新打开有声书");
-      const clip = await library.getClip(book, position, blockHash, !deps.authFor(request).isGuest);
+      const clip = await library.getClip(book, position, blockHash, async () => {
+        if (deps.authFor(request).isGuest) throw new AudiobookProviderError("这一段还没有音频，请正式账号先播放生成");
+        if (!(await synthesis.enabledBooks([edition.id])).has(edition.id)) {
+          throw new AudiobookProviderError("这一段还没有音频，这本书的语音合成已关闭");
+        }
+      });
       if (!clip) return fail(reply, 404, "这一段没有可朗读的正文");
       return reply.header("Cache-Control", "private, no-store").send(clip);
     } catch (cause) {
@@ -109,7 +146,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
     const book = await library.index(edition);
     return reply.header("Cache-Control", "private, no-store").send({
       ready: !!book, title: edition.title, revision: edition.revision,
-      synthesisEnabled: await library.synthesisEnabled(),
+      synthesisEnabled: !!book && (await synthesis.enabledBooks([edition.id])).has(edition.id) && await library.synthesisStatus() === "enabled",
       ...await audiobookSummary(library, book)
     });
   });

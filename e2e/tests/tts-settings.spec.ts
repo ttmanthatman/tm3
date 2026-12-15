@@ -62,6 +62,12 @@ test("管理员可试听官方音色、使用未保存的 Key 试听并分别配
   const preview = panel.getByRole("button", { name: "合成试听旁白音色", exact: true });
   const male = panel.getByRole("combobox", { name: "旁白音色", exact: true });
   await expect(save).toBeEnabled();
+  const masterSwitch = panel.getByRole("switch", { name: "语音合成总开关" });
+  await expect(masterSwitch).toBeChecked();
+  await masterSwitch.focus();
+  await masterSwitch.press("Space");
+  await expect(masterSwitch).not.toBeChecked();
+  await expect(panel.getByText("保存后生效")).toBeVisible();
   await expect(panel.getByLabel("听书使用的服务", { exact: true })).toHaveValue("mimo");
   await expect(preview).toBeDisabled();
   await expect(panel.getByText("合成试听需要 API Key", { exact: true }).first()).toBeVisible();
@@ -112,6 +118,7 @@ test("管理员可试听官方音色、使用未保存的 Key 试听并分别配
   await expect(preview).toBeEnabled();
   expect(settings.providers.mimo.maleMode).toBe("design");
   expect(settings.provider).toBe("mimo");
+  expect(settings.enabled).toBe(false);
 
   const [maleClone, femaleClone] = MIMO_CLONE_VOICES;
   const female = panel.getByRole("combobox", { name: "女性角色音色", exact: true });
