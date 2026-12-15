@@ -105,6 +105,93 @@ test("EPUB 有声书上传预览、取消和确认绑定", async ({ page, reques
   } finally { await request.delete(`/api/admin/books/${book.id}`, { headers }); }
 });
 
+test("管理员从书架长按单本、批量设置有声书合成", async ({ page, request }) => {
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  expect(auth.ok()).toBe(true);
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+  const books: { id: number; title: string }[] = [];
+  const prefix = `书架合成-${randomUUID().slice(0, 6)}`;
+  try {
+    for (const suffix of ["甲", "乙"]) {
+      const title = `${prefix}-${suffix}`;
+      const epub = await ebook(title);
+      const upload = await request.post("/api/admin/books", { headers, multipart: {
+        file: { name: "shelf.epub", mimeType: "application/epub+zip", buffer: epub }
+      } });
+      expect(upload.ok()).toBe(true);
+      const { book } = await upload.json() as { book: { id: number } };
+      books.push({ id: book.id, title });
+      const imported = await request.post(`/api/admin/books/${book.id}/audiobook/import`, { headers, multipart: {
+        file: { name: "plan.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+          version: 1, revision: digest(epub), preprocessor: AUDIOBOOK_PREPROCESSOR, reviewed: true, omit: []
+        })) }
+      } });
+      expect(imported.ok(), await imported.text()).toBe(true);
+    }
+    const [first, second] = books;
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/");
+    await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+    await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+    const openShelf = async () => {
+      await page.getByRole("button", { name: "打开图书室", exact: true }).click();
+      await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+    };
+    await openShelf();
+    const batch = page.getByRole("button", { name: "批量设置语音合成" });
+    await expect(batch).toBeVisible();
+    const card = page.getByRole("button", { name: `阅读《${first!.title}》`, exact: true });
+    await expect(card).toHaveAccessibleDescription("合成已关闭");
+    await card.scrollIntoViewIfNeeded();
+    const box = (await card.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 35, y: box.y + 35 }] });
+    const enable = page.getByRole("menuitem", { name: "开启语音合成", exact: true });
+    await expect(enable).toBeVisible();
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await enable.click();
+    await expect(card).toHaveAccessibleDescription(/合成已(开启|暂停)/);
+    const otherCard = page.getByRole("button", { name: `阅读《${second!.title}》`, exact: true });
+    await expect(otherCard).toHaveAccessibleDescription("合成已关闭");
+    await otherCard.focus();
+    await otherCard.press("Shift+F10");
+    await expect(enable).toBeFocused();
+    await enable.press("Escape");
+    await expect(otherCard).toBeFocused();
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      await batch.click();
+      const enableSelected = page.getByRole("button", { name: "开启所选" });
+      await expect(enableSelected).toBeDisabled();
+      for (const book of books) {
+        const select = page.getByRole("button", { name: `选择《${book.title}》`, exact: true });
+        await select.click();
+        await expect(select).toHaveAttribute("aria-pressed", "true");
+      }
+      await expect(page.getByText("已选 2 本", { exact: true })).toBeVisible();
+      const closeSelected = page.getByRole("button", { name: "关闭所选" });
+      const controls = (await closeSelected.boundingBox())!;
+      expect(controls.x).toBeGreaterThanOrEqual(0);
+      expect(controls.x + controls.width).toBeLessThanOrEqual(width);
+      if (width === 360) await closeSelected.click();
+      else if (width === 390) await enableSelected.click();
+      else await page.getByRole("button", { name: "取消", exact: true }).click();
+      await expect(batch).toBeVisible();
+      const badge = width === 360 ? "合成已关闭" : /合成已(开启|暂停)/;
+      await expect(card).toHaveAccessibleDescription(badge);
+      await expect(otherCard).toHaveAccessibleDescription(badge);
+    }
+    await page.locator("[data-book-workspace]").getByRole("button", { name: "关闭", exact: true }).click();
+    await openShelf();
+    await expect(card).toHaveAccessibleDescription(/合成已(开启|暂停)/);
+    await expect(otherCard).toHaveAccessibleDescription(/合成已(开启|暂停)/);
+  } finally {
+    for (const book of books) await request.delete(`/api/admin/books/${book.id}`, { headers });
+  }
+});
+
 for (const layout of [
   { engine: "chromium", flow: "scrolled", width: 360 },
   { engine: "webkit", flow: "scrolled", width: 390 },

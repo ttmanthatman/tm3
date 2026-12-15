@@ -101,8 +101,8 @@ test("switching provider isolates cache while preserving and migrating legacy au
   assert.equal((await target.readClip(book.revision, mimo.key))?.meta.model, "mimo-v2.5-tts");
   assert.equal((await target.readClip(book.revision, qwen.key))?.meta.model, "qwen3-tts-flash");
   assert.deepEqual((await target.readClip(book.revision, clone.key))?.meta.settings, cloneSettings);
-  assert.equal((await target.getClip(clonedBook, segment.position, undefined, false))?.key, clone.key);
-  assert.deepEqual((await target.getClip(book, segment.position, undefined, false))?.words, []);
+  assert.equal((await target.getClip(clonedBook, segment.position, undefined, async () => assert.fail("cached audio should skip synthesis checks")))?.key, clone.key);
+  assert.deepEqual((await target.getClip(book, segment.position, undefined, async () => assert.fail("cached audio should skip synthesis checks")))?.words, []);
 
   let profile = defaultTtsProfile(), generated = 0;
   const dynamic = createAudiobookLibrary(directory, path.join(directory, "dynamic"), async () => {

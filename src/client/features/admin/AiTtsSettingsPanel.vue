@@ -189,7 +189,18 @@ onMounted(load);
         <strong>有声书语音合成</strong>
         <small>读者播放到哪一段，就合成哪一段。已有音频可继续收听。</small>
       </div>
-      <label class="check-row"><input v-model="draft.enabled" type="checkbox" :disabled="!saved || busy" /> 启用按需合成</label>
+    <div class="tts-master-setting">
+      <div class="tts-master-copy">
+        <strong id="tts-master-label">语音合成总开关</strong>
+        <small id="tts-master-hint">开启后，书架上已开启语音合成的有声书会按需生成缺少的音频。关闭后，已有音频仍可播放。</small>
+      </div>
+      <span class="tts-master-state" aria-hidden="true">{{ saved ? (draft.enabled ? '开启' : '关闭') : '—' }}</span>
+      <button class="tts-master-switch" type="button" role="switch" aria-labelledby="tts-master-label" aria-describedby="tts-master-hint"
+        :aria-checked="draft.enabled" :disabled="busy || !saved" @click="draft.enabled = !draft.enabled">
+        <span aria-hidden="true"></span>
+      </button>
+      <small v-if="saved && draft.enabled !== saved.enabled" class="tts-master-unsaved" role="status">保存后生效</small>
+    </div>
       <label>听书使用的服务
         <select v-model="draft.provider" aria-label="听书使用的服务" :disabled="!saved || busy" @change="selected = draft.provider">
           <option v-for="(label, id) in labels" :key="id" :value="id">{{ label }}</option>
@@ -320,6 +331,18 @@ onMounted(load);
 </template>
 
 <style scoped>
+.tts-master-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 8px; padding-block: 8px; }
+.tts-master-copy { display: grid; gap: 4px; }
+.tts-master-state { font-size: 13px; }
+.tts-master-switch { display: grid; place-items: center; min-width: 52px; min-height: 44px; cursor: pointer; }
+.tts-master-switch:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 24px; }
+.tts-master-switch:disabled { opacity: .6; cursor: default; }
+.tts-master-switch > span { display: block; position: relative; width: 50px; height: 30px; border-radius: 16px; background: #747780; }
+.tts-master-switch > span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; }
+.tts-master-switch[aria-checked="true"] > span { background: #21844b; }
+.tts-master-switch[aria-checked="true"] > span::after { transform: translateX(20px); }
+.tts-master-unsaved { grid-column: 1 / -1; }
+
 .tts-settings, .tts-fields { display: grid; gap: 14px; min-width: 0; }
 .tts-fields { border: 0; padding: 0; margin: 0; }
 .tts-settings label { display: grid; gap: 6px; min-width: 0; }

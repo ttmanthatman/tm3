@@ -44,6 +44,7 @@ import { useBookProgress } from "../features/books/useBookProgress";
 import { useBookFileDownload } from "../features/books/useBookFileDownload";
 import BookAudiobookControls from "../features/books/BookAudiobookControls.vue";
 import { useAudiobook } from "../features/books/useAudiobook";
+import { useShelfAudiobookSynthesis } from "../features/books/useShelfAudiobookSynthesis";
 import BookReadingActions from "../features/books/BookReadingActions.vue";
 import BookShelfItem from "../features/books/BookShelfItem.vue";
 import BookReaderPresence from "../features/books/BookReaderPresence.vue";
@@ -167,6 +168,13 @@ const readerOpen = ref(false);
 const openingBook = ref(false);
 const readerError = ref("");
 const activeBook = ref<BookDTO | null>(null);
+const shelfSynthesis = useShelfAudiobookSynthesis(() => !!store.account?.isAdmin && props.active
+  && !readerOpen.value && !openingBook.value && !shelfLoading.value && !shelfError.value && books.value.length > 0);
+const {
+  books: synthesisBooks, globalStatus: synthesisGlobalStatus, selectionOpen: synthesisSelectionOpen,
+  selectedIds: synthesisSelectedIds, selectionFull: synthesisSelectionFull, synthesisBusy, loading: synthesisLoading,
+  error: synthesisError, notice: synthesisNotice
+} = shelfSynthesis;
 const audiobook = useAudiobook({
   book: () => activeBook.value,
   account: () => store.account?.id,
@@ -1026,10 +1034,30 @@ defineExpose({ reload: loadShelf });
       </div>
       <p v-if="downloadError || fileDownloadError" class="book-download-error" role="alert">{{ downloadError || fileDownloadError }}</p>
       <p v-if="invitationNotice" class="book-invitation-notice" role="status">{{ invitationNotice }}</p>
+      <div v-if="synthesisLoading || synthesisBooks.size || synthesisError" class="book-synthesis-tools">
+        <p v-if="synthesisLoading" role="status">正在读取语音合成状态…</p>
+        <p v-if="synthesisError" role="alert">{{ synthesisError }}</p>
+        <button v-if="synthesisError" class="book-btn" type="button" :disabled="synthesisBusy" @click="shelfSynthesis.reload">刷新语音合成状态</button>
+        <template v-if="synthesisBooks.size">
+          <template v-if="synthesisSelectionOpen">
+            <span role="status">{{ synthesisSelectionFull ? '已达到本次选择上限' : `已选 ${synthesisSelectedIds.size} 本` }}</span>
+            <button class="book-btn" type="button" :disabled="synthesisBusy || !synthesisSelectedIds.size" @click="shelfSynthesis.save([...synthesisSelectedIds], true)">开启所选</button>
+            <button class="book-btn" type="button" :disabled="synthesisBusy || !synthesisSelectedIds.size" @click="shelfSynthesis.save([...synthesisSelectedIds], false)">关闭所选</button>
+            <button class="book-btn" type="button" :disabled="synthesisBusy" @click="shelfSynthesis.cancelSelection">取消</button>
+          </template>
+          <button v-else class="book-btn" type="button" :disabled="synthesisBusy" @click="synthesisSelectionOpen = true">批量设置语音合成</button>
+          <p v-if="synthesisGlobalStatus === 'disabled'">语音合成总开关已关闭。已有音频仍可播放。</p>
+          <p v-if="synthesisGlobalStatus === 'missing-key'">当前合成服务尚未配置 API Key。已有音频仍可播放。</p>
+          <p v-if="synthesisBusy || synthesisNotice" role="status">{{ synthesisBusy ? '正在保存语音合成设置…' : synthesisNotice }}</p>
+        </template>
+      </div>
       <div v-if="!shelfLoading && !shelfError && books.length" class="book-shelf-grid">
         <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
           :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :can-use-notes="!!store.account && !store.account.isGuest"
-          :file-download-busy="fileDownloadBusyIds.has(book.id)"
+          :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
+          :selection-open="synthesisSelectionOpen" :selected="synthesisSelectedIds.has(book.id)"
+          :synthesis-busy="synthesisBusy" :selection-full="synthesisSelectionFull"
+          @select="shelfSynthesis.toggleSelected(book.id)" @synthesis="shelfSynthesis.save([book.id], $event)"
           @open="handleBookClick(book)" @invite="inviteBook(book)" @cache="handleCacheClick(book)" @download="fileDownloads.download(book)" @remove="removeDownload(book)" @notes="shelfNotes(book)" />
       </div>
     </div>
@@ -1241,6 +1269,18 @@ defineExpose({ reload: loadShelf });
   background: #fff0ed;
   font-size: 13px;
 }
+.book-synthesis-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px max(16px, calc((100% - 980px) / 2));
+  font-size: 13px;
+}
+.book-synthesis-tools p { margin: 0; }
+.book-synthesis-tools [role="alert"] { flex-basis: 100%; }
+.book-synthesis-tools .book-btn { min-height: 44px; padding: 6px 10px; }
+.book-synthesis-tools .book-btn:disabled { opacity: .6; cursor: default; }
 .book-shelf-grid {
   flex: 1;
   min-height: 0;

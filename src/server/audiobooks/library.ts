@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { AUDIOBOOK_QWEN_MODEL, AUDIOBOOK_MIMO_MODEL, AUDIOBOOK_LEGACY_MODEL, AUDIOBOOK_DEFAULT_VOICE, AUDIOBOOK_PREFETCH_CHARACTERS, audiobookEmotionSchema, audiobookDigest, audiobookPosition, audiobookPositionKey, audiobookVoiceSchema, audiobookMimoVoiceSchema, audiobookQwenVoiceSchema, audiobookWordSchema, type AudiobookClip, type AudiobookPosition, type AudiobookVoice, type AudiobookWord } from "../../shared/audiobook.js";
+import { AUDIOBOOK_QWEN_MODEL, AUDIOBOOK_MIMO_MODEL, AUDIOBOOK_LEGACY_MODEL, AUDIOBOOK_DEFAULT_VOICE, AUDIOBOOK_PREFETCH_CHARACTERS, audiobookEmotionSchema, audiobookDigest, audiobookPosition, audiobookPositionKey, audiobookVoiceSchema, audiobookMimoVoiceSchema, audiobookQwenVoiceSchema, audiobookWordSchema, type AudiobookSynthesisStatus, type AudiobookClip, type AudiobookPosition, type AudiobookVoice, type AudiobookWord } from "../../shared/audiobook.js";
 import { AudiobookProviderError, MAX_CLIP_BYTES } from "./doubao.js";
 import { defaultTtsProfile, TTS_CLONE_MODEL, TTS_DESIGN_MODEL, type TtsProfile } from "../../shared/tts.js";
 import { mimoCloneVoice, type TtsProvider } from "../../shared/ttsVoices.js";
@@ -130,6 +130,16 @@ export function createAudiobookLibrary(booksDir: string, directory: string, synt
     return loadProfile ? indexAudiobook(base.revision, base.plan, base.segments, await loadProfile()) : base;
   }
 
+  async function hasPlan(revision: string | null) {
+    if (!revision || !audiobookDigest.safeParse(revision).success) return false;
+    try {
+      return (await fs.stat(planPath(revision))).isFile();
+    } catch (cause) {
+      if (missing(cause)) return false;
+      throw cause;
+    }
+  }
+
   async function writePlan(book: IndexedAudiobook) {
     await fs.mkdir(root(book.revision), { recursive: true });
     const temporary = path.join(root(book.revision), `.${randomUUID()}.json`);
@@ -175,7 +185,7 @@ export function createAudiobookLibrary(booksDir: string, directory: string, synt
     }
   }
 
-  async function getClip(book: IndexedAudiobook, position: AudiobookPosition, blockHash?: string, allowSynthesis = true): Promise<AudiobookClip | null> {
+  async function getClip(book: IndexedAudiobook, position: AudiobookPosition, blockHash?: string, checkSynthesis?: () => Promise<void>): Promise<AudiobookClip | null> {
     const current = book.positions.get(audiobookPositionKey(position));
     if (current === undefined) return null;
     const segment = book.segments[current]!;
@@ -184,10 +194,10 @@ export function createAudiobookLibrary(booksDir: string, directory: string, synt
     const identity = identityForBook(book, segment);
     let meta = (await readClip(book.revision, identity.key))?.meta;
     if (!meta) {
-      if (!allowSynthesis) throw new AudiobookProviderError("这一段还没有音频，请正式账号先播放生成");
+      await checkSynthesis?.();
+      if (!configured(book.profile)) throw new AudiobookProviderError("此段还没有音频，语音合成总开关已关闭");
       let task = inFlight.get(identity.key);
       if (!task) {
-        if (!configured(book.profile)) throw new AudiobookProviderError("此段还没有音频，服务器尚未启用按需合成");
         if (inFlight.size >= 4) throw new AudiobookProviderError("当前合成请求较多，请稍后再试");
         task = (async () => {
           await fs.mkdir(root(book.revision), { recursive: true });
@@ -236,7 +246,12 @@ export function createAudiobookLibrary(booksDir: string, directory: string, synt
     return { planDigest: book.planDigest, blocks: [...blocks.values()] };
   }
 
-  return { directory, root, readSource, index, writePlan, readClip, stageClip, publishClip, getClip, availability,
-    synthesisEnabled: async () => { const profile = loadProfile ? await loadProfile() : defaultTtsProfile(); return configured(profile) && !!await loadApiKey(profile.provider); } };
+  async function synthesisStatus(): Promise<AudiobookSynthesisStatus> {
+    const profile = loadProfile ? await loadProfile() : defaultTtsProfile();
+    if (!configured(profile)) return "disabled";
+    return await loadApiKey(profile.provider) ? "enabled" : "missing-key";
+  }
+
+  return { directory, root, readSource, index, hasPlan, writePlan, readClip, stageClip, publishClip, getClip, availability, synthesisStatus };
 }
 export type AudiobookLibrary = ReturnType<typeof createAudiobookLibrary>;

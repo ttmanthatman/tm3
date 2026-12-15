@@ -94,7 +94,7 @@ onBeforeUnmount(() => controller?.abort());
       <template v-if="status">
         <p v-if="status.ready">已绑定有声书文本，共 {{ status.sections }} 节、{{ status.segments }} 个片段，已缓存 {{ status.cachedClips }} 段音频。</p>
         <p v-else>这本书还没有绑定有声书文本。</p>
-        <p v-if="!status.synthesisEnabled">服务器暂未启用新音频合成，已有音频仍可播放。</p>
+        <p v-if="status.ready && !status.synthesisEnabled">新音频合成暂不可用。请检查书架上的单本设置与 AI 设置里的语音合成总开关。已有音频仍可播放。</p>
       </template>
       <p>上传这本书的预处理 JSON，或包含已有音频的 ZIP。校验通过后可确认绑定。</p>
       <input ref="input" type="file" accept=".zip,.json,application/zip,application/json" hidden @change="importFile" />
@@ -112,7 +112,7 @@ onBeforeUnmount(() => controller?.abort());
           <dt>已有音频</dt><dd>{{ preview.clips }} 段{{ preview.voices.length ? ` · ${preview.voices.join("、")}` : "" }}</dd>
         </dl>
         <p v-if="preview.replacing">将更新当前朗读文本。已有音频按原文和音色校验后复用。</p>
-        <p v-else-if="!preview.clips">绑定后，正式账号播放到尚无音频的片段时会按需合成。</p>
+        <p v-else-if="!preview.clips">绑定后，可在书架上为这本书开启语音合成。</p>
         <div class="audiobook-transfer-buttons">
           <button class="primary-btn" type="button" :disabled="transferBusy" @click="bind">确认绑定到这本书</button>
           <button class="mini-btn" type="button" :disabled="transferBusy" @click="transfer(signal => discard(signal))">取消导入</button>
