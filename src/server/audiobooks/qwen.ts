@@ -54,11 +54,21 @@ async function bounded(response: Response, maximum: number) {
 
 export function qwenPcm(wav: Buffer) {
   if (wav.length < 44 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") return fail("千问没有返回有效的 WAV 音频");
+  const riffSize = wav.readUInt32LE(4);
+  const riffCanHaveUnknownDataSize = riffSize === wav.length - 8
+    || riffSize === 0xffff_ffff || (riffSize >= 0x7fff_ff00 && riffSize <= 0x7fff_ffff);
   let validFormat = false;
   const data: Buffer[] = [];
   for (let at = 12; at + 8 <= wav.length;) {
-    const kind = wav.toString("ascii", at, at + 4), size = wav.readUInt32LE(at + 4), from = at + 8;
-    if (from + size > wav.length) return fail("千问返回了不完整的音频");
+    const kind = wav.toString("ascii", at, at + 4);
+    const declaredSize = wav.readUInt32LE(at + 4);
+    const from = at + 8;
+    // DashScope can leave both lengths near INT32_MAX. Streamed WAV also uses UINT32_MAX for unknown data length.
+    // Only consume bytes through EOF for a data chunk with a recognized placeholder and a valid PCM format.
+    const signedSizePlaceholder = declaredSize >= 0x7fff_ff00 && declaredSize <= 0x7fff_ffff;
+    const sizeIsUnknown = kind === "data" && riffCanHaveUnknownDataSize && (declaredSize === 0xffff_ffff || signedSizePlaceholder);
+    const size = sizeIsUnknown ? wav.length - from : declaredSize;
+    if (from + size > wav.length || (sizeIsUnknown && !validFormat)) return fail("千问返回了不完整的音频");
     if (kind === "fmt ") {
       validFormat = size >= 16 && wav.readUInt16LE(from) === 1 && wav.readUInt16LE(from + 2) === 1
         && wav.readUInt32LE(from + 4) === 24000 && wav.readUInt16LE(from + 14) === 16;

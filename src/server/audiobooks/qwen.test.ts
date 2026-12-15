@@ -10,6 +10,12 @@ function wav() {
   b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(4800, 40);
   return b;
 }
+function streamingWav(audio = wav(), riffSize = 0x7fff_ffbf, dataSize = 0x7fff_ff9b) {
+  const stream = Buffer.from(audio);
+  stream.writeUInt32LE(riffSize, 4);
+  stream.writeUInt32LE(dataSize, 40);
+  return stream;
+}
 const segment = (text: string) => ({ position: { section: "chapter.xhtml", block: 0, part: 0 }, text, start: 0, end: text.length, blockHash: digest(text) });
 
 test("Qwen splits by weighted characters without changing text or graphemes", () => {
@@ -20,6 +26,23 @@ test("Qwen splits by weighted characters without changing text or graphemes", ()
   assert.equal(qwenCharacters("中文。 A"), 7);
   assert.equal(qwenPcm(wav()).length, 4800);
   assert.throws(() => qwenPcm(wav().subarray(0, 50)), /不完整/);
+});
+
+test("Qwen uses the received PCM bytes for WAV streaming placeholders", () => {
+  const audio = wav();
+  audio.writeInt16LE(-1234, 44);
+  audio.writeInt16LE(1234, audio.length - 2);
+
+  assert.deepEqual(qwenPcm(streamingWav(audio)), qwenPcm(audio));
+  assert.deepEqual(qwenPcm(streamingWav(audio, 0xffff_ffff, 0xffff_ffff)), qwenPcm(audio));
+  assert.throws(() => qwenPcm(streamingWav(audio.subarray(0, -1))), /音频编码与预期不符/);
+  assert.throws(() => qwenPcm(streamingWav(audio.subarray(0, 44))), /音频编码与预期不符/);
+  assert.deepEqual(qwenPcm(streamingWav(audio, audio.length - 8)), qwenPcm(audio));
+  assert.throws(() => qwenPcm(streamingWav(audio, audio.length)), /不完整/);
+  assert.throws(() => qwenPcm(streamingWav(audio, 0x7fff_ffbf, 5000)), /不完整/);
+
+  audio.writeUInt16LE(2, 22);
+  assert.throws(() => qwenPcm(streamingWav(audio)), /不完整/);
 });
 
 test("Qwen sends Kai/Maia original text, combines long paragraphs and stores actual character usage", async t => {
@@ -49,7 +72,7 @@ test("Qwen checks media origin and never sends credentials to audio downloads or
     assert.equal(String(url), `https://${allowedHost}${signedPath}`);
     assert.equal(init.headers, undefined);
     assert.equal(init.redirect, "error");
-    return new Response(wav());
+    return new Response(streamingWav());
   });
   for (const url of ["http://127.0.0.1/secret", `http://${allowedHost}.example.org/`,
     `http://user@${allowedHost}/audio.wav`, `http://${allowedHost}:8080/audio.wav`]) {
