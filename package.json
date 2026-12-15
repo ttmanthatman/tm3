@@ -78,6 +78,7 @@
     "fastify": "^5.12.8",
     "foliate-js": "^1.0.1",
     "heic-decode": "^2.1.0",
+    "htmlparser2": "12.0.0",
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.1",
     "lucide-vue-next": "^0.468.0",

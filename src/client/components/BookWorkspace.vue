@@ -4,7 +4,7 @@
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
+import { Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
 import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
@@ -42,6 +42,8 @@ import { bookTextModel } from "../features/books/bookTextModel";
 import { useBookPanelGeometry } from "../features/books/useBookPanelGeometry";
 import { useBookProgress } from "../features/books/useBookProgress";
 import { useBookFileDownload } from "../features/books/useBookFileDownload";
+import BookAudiobookControls from "../features/books/BookAudiobookControls.vue";
+import { useAudiobook } from "../features/books/useAudiobook";
 import BookReadingActions from "../features/books/BookReadingActions.vue";
 import BookShelfItem from "../features/books/BookShelfItem.vue";
 import BookReaderPresence from "../features/books/BookReaderPresence.vue";
@@ -165,6 +167,12 @@ const readerOpen = ref(false);
 const openingBook = ref(false);
 const readerError = ref("");
 const activeBook = ref<BookDTO | null>(null);
+const audiobook = useAudiobook({
+  book: () => activeBook.value,
+  account: () => store.account?.id,
+  active: () => props.active && readerOpen.value
+});
+const { open: audiobookOpen, enabled: audiobookEnabled } = audiobook;
 
 const fixedLayout = ref(false);
 const style = ref<ReaderStyle>(loadStyle());
@@ -628,6 +636,7 @@ function onContinuousScrollDirection(direction: "down" | "up") {
 
 function onContinuousDocumentLoad(doc: Document, index: number) {
   locations.bind(doc, index);
+  audiobook.bind(doc, locations.sectionHref(index));
   quoteNavigation.bind(doc, index);
   noteHighlights.bind(doc, index);
   bindSelection(doc);
@@ -646,7 +655,7 @@ function onContinuousDocumentLoad(doc: Document, index: number) {
       followBookLink(anchor, href);
       return;
     }
-    if (hasTextSelection(doc)) return;
+    if (hasTextSelection(doc) || audiobook.handleClick(doc, event)) return;
     toggleChrome();
   });
   bindDocumentTouch(doc);
@@ -781,7 +790,7 @@ function onDocClick(doc: Document, event: MouseEvent) {
     return;
   }
   if (isLinkClick(event)) return;
-  if (hasTextSelection(doc)) return; // 选中文字后不翻页
+  if (hasTextSelection(doc) || audiobook.handleClick(doc, event)) return; // 选中文字后不翻页
   const width = doc.defaultView?.innerWidth ?? 1;
   const ratio = event.clientX / width;
   const action = bookTapAction(style.value.flow, ratio);
@@ -936,6 +945,7 @@ function onViewLoad(event: Event) {
   if (!doc) return;
   if (!fixedLayout.value) applyBookTypography(doc, style.value);
   locations.bind(doc, detail.index ?? 0);
+  audiobook.bind(doc, locations.sectionHref(detail.index ?? 0));
   quoteNavigation.bind(doc, detail.index ?? 0);
   noteHighlights.bind(doc, detail.index ?? 0);
   bindSelection(doc);
@@ -1069,11 +1079,15 @@ defineExpose({ reload: loadShelf });
       </header>
 
       <footer class="book-bar book-bottom" :class="{ 'bar-hidden': !chromeVisible }">
+        <BookAudiobookControls v-if="audiobookOpen" :audio="audiobook" />
+        <div class="book-footer-main">
+          <button v-if="audiobookEnabled" class="book-bar-btn" type="button" aria-label="有声书" :aria-expanded="audiobookOpen" @click="audiobook.toggle"><Headphones :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="图书收藏夹" @click="actions?.showFavorites()"><Heart :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="我的阅读笔记" @click="showBookNotes"><NotebookPen :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="从这里邀请共读" @click="activeBook && inviteBook(activeBook, sliderValue)"><Send :size="17" /></button>
         <span class="book-progress-label">{{ progressLabel }}</span>
         <input type="range" min="0" max="1" step="0.001" :value="sliderValue" aria-label="阅读进度" @input="onSliderInput" />
+        </div>
       </footer>
 
       <div v-if="footnoteOpen" class="book-footnote-backdrop" @click.self="closeFootnote">
@@ -1277,7 +1291,8 @@ defineExpose({ reload: loadShelf });
 }
 .book-top { top: 0; flex-direction: column; align-items: stretch; padding: calc(8px + var(--safe-top, 0px)) 12px 8px; border-bottom: 1px solid rgba(90, 72, 50, .14); }
 .book-top-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.book-bottom { bottom: 0; padding: 8px 12px calc(8px + var(--safe-bottom, 0px)); border-top: 1px solid rgba(90, 72, 50, .14); }
+.book-footer-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.book-bottom { bottom: 0; flex-direction: column; align-items: stretch; padding: 8px 12px calc(8px + var(--safe-bottom, 0px)); border-top: 1px solid rgba(90, 72, 50, .14); }
 .book-reader[data-theme="dark"] .book-bar { background: rgba(38, 33, 28, .94); }
 .book-reader[data-theme="dark"] .book-top { border-bottom-color: rgba(232, 221, 201, .16); }
 .book-reader[data-theme="dark"] .book-bottom { border-top-color: rgba(232, 221, 201, .16); }

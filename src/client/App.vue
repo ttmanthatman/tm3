@@ -457,6 +457,7 @@ const BibleStudyLogPanel = defineAsyncComponent(() => import("./features/bible-s
 const BibleStudyWorkspace = defineAsyncComponent(() => import("./features/bible-study/BibleStudyWorkspace.vue"));
 const AssistantToolsSettingsPanel = defineAsyncComponent(() => import("./features/admin/AssistantToolsSettingsPanel.vue"));
 const AiAsrSettingsPanel = defineAsyncComponent(() => import("./features/admin/AiAsrSettingsPanel.vue"));
+const AiTtsSettingsPanel = defineAsyncComponent(() => import("./features/admin/AiTtsSettingsPanel.vue"));
 const AdminPanel = defineAsyncComponent(() => import("./features/admin/AdminPanel.vue"));
 const SettingsPanel = defineAsyncComponent(() => import("./features/settings/SettingsPanel.vue"));
 const ReceptionManager = defineAsyncComponent(() => import("./features/reception/ReceptionManager.vue"));
@@ -5432,6 +5433,9 @@ const messageRowBindings = {
             <BookOpen :size="17" />
             <span>相关经文<small>提示词与频率限制</small></span>
           </button>
+          <button type="button" :class="{ active: aiSettingsTab === 'tts' }" @click="aiSettingsTab = 'tts'">
+            <Mic :size="17" /><span>语音合成<small>有声书、音色与接口 Key</small></span>
+          </button>
           <button type="button" :class="{ active: aiSettingsTab === 'asr' }" @click="aiSettingsTab = 'asr'">
             <Mic :size="17" />
             <span>语音识别<small>语音消息转文字</small></span>
@@ -5441,7 +5445,7 @@ const messageRowBindings = {
           </button>
         </nav>
 
-        <form class="form-grid ai-settings-form" @submit.prevent="aiSettingsTab !== 'tools' && saveAiSettings()">
+        <form class="form-grid ai-settings-form" @submit.prevent="!['tools', 'tts'].includes(aiSettingsTab) && saveAiSettings()">
           <template v-if="aiSettingsTab === 'llm'">
             <section class="ai-settings-subsection ai-settings-card">
               <div class="ai-section-title">
@@ -5581,6 +5585,9 @@ const messageRowBindings = {
           <template v-else-if="aiSettingsTab === 'tools'">
             <AssistantToolsSettingsPanel />
           </template>
+          <template v-else-if="aiSettingsTab === 'tts'">
+            <AiTtsSettingsPanel />
+          </template>
           <template v-else-if="aiSettingsTab === 'asr'">
             <AiAsrSettingsPanel v-model:edit="aiSettingsEdit.asr" :configured="aiSettings?.asr" />
           </template>
@@ -5603,7 +5610,7 @@ const messageRowBindings = {
             </section>
           </template>
 
-          <div v-if="aiSettingsTab !== 'tools'" class="ai-settings-savebar">
+          <div v-if="!['tools', 'tts'].includes(aiSettingsTab)" class="ai-settings-savebar">
             <p v-if="aiSettingsMsg" class="settings-note">{{ aiSettingsMsg }}</p>
             <button class="primary-btn" type="submit" :disabled="aiSettingsBusy">{{ aiSettingsBusy ? "保存中" : "保存 AI 设置" }}</button>
           </div>
