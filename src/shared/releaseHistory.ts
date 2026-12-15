@@ -1433,11 +1433,22 @@ const RELEASE_2_18_1_NOTES = [
   "发送 YouTube 播放列表链接后，消息气泡按原顺序显示各集缩略图和标题。点击任一集可在聊天室内流式播放，并在同一播放器切换视频。"
 ] as const
 
+const RELEASE_2_18_2_NOTES = [
+  "修复服务器直连 YouTube 受限时，聊天室里的公开视频无法播放的问题。服务器可为 YouTube 视频和播放列表配置专用代理。",
+  "图书室新增「比抖音还好看」视频墙，可在站内观看管理员添加的视频。",
+  "管理员可指定视频墙上以大卡展示的视频。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.19.0",
+    date: "2026-12-15",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.18.2",
     date: "2026-12-13",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_18_2_NOTES
   },
   {
     version: "2.18.1",
