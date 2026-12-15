@@ -84,6 +84,13 @@ jobs:
       - name: Generate Prisma client
         run: npm run prisma:generate
 
+      - name: Install FFmpeg for audio tests
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
       - name: Run source checks
         env:
           FULL: ${{ steps.plan.outputs.full }}

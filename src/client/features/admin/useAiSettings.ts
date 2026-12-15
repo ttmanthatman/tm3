@@ -60,9 +60,9 @@ export function useAiSettings(options: UseAiSettingsOptions) {
   let aiSettingsLoad: Promise<void> | undefined;
   const aiSettingsMsg = ref("");
   const aiSettingsShowAdvanced = ref(false);
-  const aiSettingsTab = ref<"llm" | "virtuals" | "verses" | "asr" | "tools">("llm");
+  const aiSettingsTab = ref<"llm" | "virtuals" | "verses" | "asr" | "tts" | "tools">("llm");
 
-  async function openAiSettingsPage(tab: "llm" | "virtuals" | "verses" | "asr" = "llm") {
+  async function openAiSettingsPage(tab: "llm" | "virtuals" | "verses" | "asr" | "tts" = "llm") {
     if (!store.account?.isAdmin) return;
     options.saveReadPosition();
     options.showAdmin.value = false;

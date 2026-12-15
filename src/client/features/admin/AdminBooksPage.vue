@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from "vue";
 import { BookUp2, LoaderCircle, Trash2 } from "lucide-vue-next";
 import type { AdminBookDTO } from "@shared/types";
+import AdminAudiobookTransfer from "./AdminAudiobookTransfer.vue";
 import AppModal from "../../components/ui/AppModal.vue";
 import { api, getToken } from "../../api";
 
@@ -14,6 +15,7 @@ const error = ref("");
 const uploading = ref(false);
 const uploadError = ref("");
 const actionBusy = ref(false);
+const audiobookTarget = ref<AdminBookDTO | null>(null);
 const deleteTarget = ref<AdminBookDTO | null>(null);
 const view = ref<"published" | "unpublished" | "trash">("published");
 const tabs = [
@@ -153,12 +155,14 @@ onMounted(loadBooks);
         <span class="admin-books-actions">
           <button v-if="book.deletedAt" class="mini-btn" type="button" :disabled="actionBusy" :aria-label="`恢复《${book.title}》`" @click="changeStatus(book, 'restore')">恢复</button>
           <template v-else>
+            <button class="mini-btn" type="button" :aria-label="`管理《${book.title}》有声书`" @click="audiobookTarget = book">有声书</button>
             <button class="mini-btn" type="button" :disabled="actionBusy" :aria-label="`${book.isPublished ? '下架' : '上架'}《${book.title}》`" @click="changeStatus(book, book.isPublished ? 'unpublish' : 'publish')">{{ book.isPublished ? "下架" : "上架" }}</button>
             <button class="mini-btn danger-action" type="button" :disabled="actionBusy" :aria-label="`删除《${book.title}》`" @click="deleteTarget = book"><Trash2 :size="15" />删除</button>
           </template>
         </span>
       </li>
     </ul>
+    <AdminAudiobookTransfer v-if="audiobookTarget" :book="audiobookTarget" @close="audiobookTarget = null" />
     <AppModal :open="!!deleteTarget" title="移入回收站" :busy="actionBusy" @close="deleteTarget = null">
       <p class="admin-books-confirm">确定将《{{ deleteTarget?.title }}》移入回收站？图书将从书架隐藏，文件、阅读进度和笔记均会保留，可在回收站恢复。</p>
       <div class="admin-books-actions admin-books-confirm">

@@ -34,6 +34,9 @@ import { registerBibleRoutes } from "./routes/bible.js";
 import { registerBibleAudioRoutes } from "./routes/bibleAudio.js";
 import { chatRecordItemRef, registerForwardRoutes } from "./routes/forward.js";
 import { registerBooksRoutes } from "./routes/books.js";
+import { registerAudiobookRoutes } from "./routes/audiobooks.js";
+import { createTtsSettingsStore } from "./audiobooks/ttsSettings.js";
+import { registerTtsSettingsRoutes } from "./routes/ttsSettings.js";
 import { registerStoryRoutes } from "./routes/stories.js";
 import { registerStoryGraceRoutes } from "./routes/storyGrace.js";
 import { storyGender } from "../shared/stories.js";
@@ -273,6 +276,7 @@ function socketCorsOrigin(origin: string | undefined, callback: (error: Error | 
 const prisma = new PrismaClient();
 const appearanceService = createAppearanceService({ prisma });
 const aiSettingsStore = createAiSettingsStore({ prisma, secret: AI_SETTINGS_SECRET });
+const ttsSettingsStore = createTtsSettingsStore(prisma, aiSettingsStore);
 const voiceAsrService = createVoiceAsrService({ aiSettings: aiSettingsStore });
 
 function redactRequestUrl(rawUrl?: string) {
@@ -3969,6 +3973,19 @@ registerBooksRoutes(app, {
   requireAdmin,
   authFor: (request) => (request as AuthedRequest).auth,
   imageWebpEffort: IMAGE_WEBP_EFFORT
+});
+
+registerTtsSettingsRoutes(app, { requireAdmin, store: ttsSettingsStore });
+
+registerAudiobookRoutes(app, {
+  prisma,
+  booksDir: BOOKS_DIR,
+  directory: path.join(STORAGE_ROOT, "audiobooks"),
+  requireAuth,
+  requireAdmin,
+  authFor: (request) => (request as AuthedRequest).auth,
+  loadApiKey: ttsSettingsStore.apiKey,
+  loadProfile: ttsSettingsStore.profile
 });
 
 registerBibleAudioRoutes(app, {
