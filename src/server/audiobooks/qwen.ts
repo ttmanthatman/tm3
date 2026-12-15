@@ -118,8 +118,10 @@ export async function synthesizeQwen(segment: AudiobookSegment, voice: Audiobook
     } else {
       let url: URL;
       try { url = new URL(audio.url ?? ""); } catch { return fail("千问没有返回音频地址"); }
-      if (url.protocol !== "https:" || url.username || url.password || url.port
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port
         || !/^dashscope-result(?:-[a-z0-9]+)?\.oss-(?:cn-beijing|ap-southeast-1)\.aliyuncs\.com$/.test(url.hostname)) return fail("千问返回了不受信任的音频地址");
+      // DashScope can return an HTTP OSS link. Keep the signed path and query and fetch it over TLS.
+      url.protocol = "https:";
       const download = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(60_000) });
       if (!download.ok) { await download.body?.cancel(); return fail("千问音频下载失败"); }
       wav = await bounded(download, 16 * 1024 * 1024);

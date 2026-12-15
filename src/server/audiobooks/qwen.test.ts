@@ -41,15 +41,27 @@ test("Qwen sends Kai/Maia original text, combines long paragraphs and stores act
 });
 
 test("Qwen checks media origin and never sends credentials to audio downloads or falls back", async t => {
-  const fetcher = t.mock.method(globalThis, "fetch", async (_url: unknown, _init: RequestInit = {}) => new Response(JSON.stringify({ output: { audio: { url: "http://127.0.0.1/secret" } }, usage: { characters: 2 } })));
-  await assert.rejects(synthesizeQwen(segment("好"), "Kai", "test-key"), /不受信任/);
-  assert.equal(fetcher.mock.callCount(), 1);
-  fetcher.mock.mockImplementation(async (_url: unknown, init: RequestInit = {}) => {
-    if (init.method === "POST") return new Response(JSON.stringify({ output: { audio: { url: "https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/audio.wav" } }, usage: { characters: 2 } }));
-    assert.equal(init.headers, undefined); assert.equal(init.redirect, "error");
+  const signedPath = "/audio/segment.wav?Expires=1766113409&OSSAccessKeyId=example&Signature=a%2Bb%3D";
+  const allowedHost = "dashscope-result-bj.oss-cn-beijing.aliyuncs.com";
+  let mediaUrl = "";
+  const fetcher = t.mock.method(globalThis, "fetch", async (url: URL | string, init: RequestInit = {}) => {
+    if (init.method === "POST") return Response.json({ output: { audio: { url: mediaUrl } }, usage: { characters: 2 } });
+    assert.equal(String(url), `https://${allowedHost}${signedPath}`);
+    assert.equal(init.headers, undefined);
+    assert.equal(init.redirect, "error");
     return new Response(wav());
   });
-  assert.equal((await synthesizeQwen(segment("好"), "Kai", "test-key")).usage.characters, 2);
+  for (const url of ["http://127.0.0.1/secret", `http://${allowedHost}.example.org/`,
+    `http://user@${allowedHost}/audio.wav`, `http://${allowedHost}:8080/audio.wav`]) {
+    mediaUrl = url;
+    const count = fetcher.mock.callCount();
+    await assert.rejects(synthesizeQwen(segment("好"), "Kai", "test-key"), /不受信任/);
+    assert.equal(fetcher.mock.callCount(), count + 1);
+  }
+  for (const protocol of ["http", "https"]) {
+    mediaUrl = `${protocol}://${allowedHost}${signedPath}`;
+    assert.equal((await synthesizeQwen(segment("好"), "Kai", "test-key")).usage.characters, 2);
+  }
   fetcher.mock.mockImplementation(async () => new Response("secret echoed upstream", { status: 403 }));
   await assert.rejects(synthesizeQwen(segment("好"), "Kai", "test-key"), /HTTP 403/);
   const count = fetcher.mock.callCount();
