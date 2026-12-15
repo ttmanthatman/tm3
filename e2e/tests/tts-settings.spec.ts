@@ -3,6 +3,8 @@ import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { defaultTtsConfig, type TtsSettingsDTO } from "../../src/shared/tts.js";
 import { TTS_VOICES } from "../../src/shared/ttsVoices.js";
 
+test.use({ serviceWorkers: "block" });
+
 function silentSample() {
   const samples = 8000;
   const wav = Buffer.alloc(44 + samples * 2);
