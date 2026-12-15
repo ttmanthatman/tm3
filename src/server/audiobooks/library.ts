@@ -4,15 +4,15 @@ import path from "node:path";
 import { z } from "zod";
 import { AUDIOBOOK_QWEN_MODEL, AUDIOBOOK_MIMO_MODEL, AUDIOBOOK_LEGACY_MODEL, AUDIOBOOK_DEFAULT_VOICE, AUDIOBOOK_PREFETCH_CHARACTERS, audiobookEmotionSchema, audiobookDigest, audiobookPosition, audiobookPositionKey, audiobookVoiceSchema, audiobookMimoVoiceSchema, audiobookQwenVoiceSchema, audiobookWordSchema, type AudiobookClip, type AudiobookPosition, type AudiobookVoice, type AudiobookWord } from "../../shared/audiobook.js";
 import { AudiobookProviderError, MAX_CLIP_BYTES } from "./doubao.js";
-import { defaultTtsProfile, TTS_DESIGN_MODEL, type TtsProfile } from "../../shared/tts.js";
-import type { TtsProvider } from "../../shared/ttsVoices.js";
+import { defaultTtsProfile, TTS_CLONE_MODEL, TTS_DESIGN_MODEL, type TtsProfile } from "../../shared/tts.js";
+import { mimoCloneVoice, type TtsProvider } from "../../shared/ttsVoices.js";
 import { isMimoVoice, modelForVoice, settingsForAudiobook, textForAudiobook, voiceForProfile, profileFingerprint, synthesizeForProfile } from "./provider.js";
 import { AudiobookInputError, audiobookPlanSchema, digest, prepareAudiobook, readAudiobookSource, type AudiobookPlan, type AudiobookSegment } from "./source.js";
 
 export const audiobookMetaSchema = z.strictObject({
   key: audiobookDigest,
   revision: audiobookDigest,
-  model: z.enum([AUDIOBOOK_QWEN_MODEL, AUDIOBOOK_MIMO_MODEL, AUDIOBOOK_LEGACY_MODEL, TTS_DESIGN_MODEL]),
+  model: z.enum([AUDIOBOOK_QWEN_MODEL, AUDIOBOOK_MIMO_MODEL, AUDIOBOOK_LEGACY_MODEL, TTS_DESIGN_MODEL, TTS_CLONE_MODEL]),
   voice: audiobookVoiceSchema,
   settingsDigest: audiobookDigest,
   settings: z.union([z.object({
@@ -22,7 +22,9 @@ export const audiobookMetaSchema = z.strictObject({
   }).strict(), z.object({ model: z.enum([AUDIOBOOK_MIMO_MODEL, TTS_DESIGN_MODEL]), stream: z.literal(false),
     audio: z.object({ format: z.literal("mp3"), voice: audiobookMimoVoiceSchema.optional() }).strict(),
     instruction: z.string().min(1).max(4000)
-  }).strict(), z.object({ model: z.literal(AUDIOBOOK_QWEN_MODEL),
+  }).strict(), z.strictObject({ model: z.literal(TTS_CLONE_MODEL), stream: z.literal(false),
+    audio: z.strictObject({ format: z.literal("mp3") }), instruction: z.string().min(1).max(4000), referenceDigest: audiobookDigest
+  }), z.object({ model: z.literal(AUDIOBOOK_QWEN_MODEL),
     input: z.object({ voice: audiobookQwenVoiceSchema, language_type: z.literal("Chinese") }).strict(),
     chunkCharacters: z.literal(600),
     encoding: z.object({ format: z.literal("mp3"), sampleRate: z.literal(24000), channels: z.literal(1), bitRate: z.literal(64000) }).strict()
@@ -47,6 +49,8 @@ export const audiobookMetaSchema = z.strictObject({
   if (meta.timing !== "paragraph" || meta.words.length || !meta.settings) return false;
   if (meta.model === AUDIOBOOK_MIMO_MODEL) return isMimoVoice(meta.voice) && "audio" in meta.settings && meta.settings.model === meta.model && meta.settings.audio.voice === meta.voice;
   if (meta.model === TTS_DESIGN_MODEL) return /^design:[a-f0-9]{64}$/.test(meta.voice) && "audio" in meta.settings && meta.settings.model === meta.model && !meta.settings.audio.voice;
+  if (meta.model === TTS_CLONE_MODEL) return "model" in meta.settings && meta.settings.model === TTS_CLONE_MODEL
+    && mimoCloneVoice(meta.voice)?.referenceDigest === meta.settings.referenceDigest;
   return audiobookQwenVoiceSchema.safeParse(meta.voice).success && "input" in meta.settings && meta.settings.model === meta.model && meta.settings.input.voice === meta.voice;
 }, "音频模型、音色或定位精度不匹配");
 export type AudiobookMeta = z.infer<typeof audiobookMetaSchema>;

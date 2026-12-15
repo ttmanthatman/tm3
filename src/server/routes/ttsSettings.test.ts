@@ -29,7 +29,7 @@ test("TTS admin settings keep provider credentials independent, encrypted and ou
   assert.ok(rows.get("aiAudiobookMimoApiKeyEncrypted")?.startsWith("v1:")); assert.equal(transactions, 1);
   assert.equal(await store.apiKey("mimo"), "fake-mimo-key");
   const dto = saved.json<TtsSettingsDTO>(); assert.equal(dto.provider, "mimo"); assert.equal(dto.credentials.doubao, true);
-  const switched = { ...dto, credentials: keys(), provider: "doubao" }; assert.equal((await save(switched)).statusCode, 200);
+  const switched = { enabled: dto.enabled, providers: dto.providers, credentials: keys(), provider: "doubao" }; assert.equal((await save(switched)).statusCode, 200);
   assert.equal(await store.apiKey("mimo"), "fake-mimo-key"); assert.equal((await store.profile()).provider, "doubao");
   switched.credentials.mimo.clearApiKey = true; assert.equal((await save(switched)).statusCode, 200);
   assert.equal(await store.apiKey("mimo"), undefined); assert.equal(await store.apiKey("doubao"), "fake-doubao-key");

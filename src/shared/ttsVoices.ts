@@ -1,6 +1,17 @@
 export type TtsProvider = "mimo" | "doubao" | "qwen";
 export type TtsVoice = { id: string; name: string; gender: "male" | "female" | "unknown"; language: string; previewUrl?: string };
 
+// These application presets use fixed, operator-provisioned reference WAV files.
+export type MimoCloneVoice = TtsVoice & { referenceDigest: string; referenceBytes: number };
+export const MIMO_CLONE_VOICES: readonly MimoCloneVoice[] = [
+  { id: "mimo-clone-qinwen-3", name: "浑厚钦文 3.0（MiMo 复刻）", gender: "male", language: "中文",
+    referenceDigest: "7390affbe92d60a2aafc3b85b47031a00bd98fca5c7b563a7c7389dba93f3dd6", referenceBytes: 1028814 },
+  { id: "mimo-clone-meiyu-3", name: "从容美玉 3.0（MiMo 复刻）", gender: "female", language: "中文",
+    referenceDigest: "41d35b79bdc996d1dbef94a0706b64be66b13aa234b8b5c148e13710836d9eff", referenceBytes: 178638 }
+];
+
+export const mimoCloneVoice = (id: string) => MIMO_CLONE_VOICES.find(voice => voice.id === id);
+
 // Official catalog snapshot, checked 2026-12-15. IDs are scoped to the provider/model.
 export const TTS_VOICES: Record<TtsProvider, TtsVoice[]> = {
   "mimo": [
