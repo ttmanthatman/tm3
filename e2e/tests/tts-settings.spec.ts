@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { defaultTtsConfig, type TtsSettingsDTO } from "../../src/shared/tts.js";
-import { TTS_VOICES } from "../../src/shared/ttsVoices.js";
+import { MIMO_CLONE_VOICES, TTS_VOICES } from "../../src/shared/ttsVoices.js";
 
 test.use({ serviceWorkers: "block" });
 
@@ -17,12 +17,13 @@ function silentSample() {
 }
 
 test("管理员可试听官方音色、使用未保存的 Key 试听并分别配置有声书服务", async ({ page }, info) => {
-  let settings: TtsSettingsDTO = { ...defaultTtsConfig(), credentials: { mimo: false, doubao: false, qwen: false } };
+  let settings: TtsSettingsDTO = { ...defaultTtsConfig(), credentials: { mimo: false, doubao: false, qwen: false },
+    mimoCloneVoices: MIMO_CLONE_VOICES.map(voice => voice.id) };
   const requests: unknown[] = [];
   await page.route("**/api/admin/ai-settings/tts", async route => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
-      settings = { enabled: body.enabled, provider: body.provider, providers: body.providers, credentials: { ...settings.credentials } };
+      settings = { ...settings, enabled: body.enabled, provider: body.provider, providers: body.providers, credentials: { ...settings.credentials } };
       for (const id of ["mimo", "doubao", "qwen"] as const) {
         if (body.credentials[id].clearApiKey) settings.credentials[id] = false;
         else if (body.credentials[id].apiKey) settings.credentials[id] = true;
@@ -54,8 +55,8 @@ test("管理员可试听官方音色、使用未保存的 Key 试听并分别配
 
   const panel = page.getByRole("region", { name: "语音合成设置", exact: true });
   const providerNav = panel.getByRole("navigation", { name: "配置语音合成服务" });
-  const catalog = panel.getByRole("region", { name: "官方音色库" });
-  const search = catalog.getByLabel("搜索官方音色");
+  const catalog = panel.getByRole("region", { name: "音色库" });
+  const search = catalog.getByLabel("搜索音色");
   const player = catalog.getByLabel("音色试听播放器");
   const save = panel.getByRole("button", { name: "保存语音合成设置", exact: true });
   const preview = panel.getByRole("button", { name: "合成试听旁白音色", exact: true });
@@ -64,7 +65,8 @@ test("管理员可试听官方音色、使用未保存的 Key 试听并分别配
   await expect(panel.getByLabel("听书使用的服务", { exact: true })).toHaveValue("mimo");
   await expect(preview).toBeDisabled();
   await expect(panel.getByText("合成试听需要 API Key", { exact: true }).first()).toBeVisible();
-  await expect(male.locator("option")).toHaveCount(9);
+  await expect(male.locator("option")).toHaveCount(11);
+  for (const voice of MIMO_CLONE_VOICES) await expect(male.locator(`option[value="${voice.id}"]`)).toHaveCount(1);
 
   for (const { provider, voice } of official) {
     await providerNav.getByRole("button", { name: new RegExp(provider) }).click();
@@ -110,5 +112,18 @@ test("管理员可试听官方音色、使用未保存的 Key 试听并分别配
   await expect(preview).toBeEnabled();
   expect(settings.providers.mimo.maleMode).toBe("design");
   expect(settings.provider).toBe("mimo");
+
+  const [maleClone, femaleClone] = MIMO_CLONE_VOICES;
+  const female = panel.getByRole("combobox", { name: "女性角色音色", exact: true });
+  await search.fill("浑厚钦文");
+  await catalog.getByRole("button", { name: `将 ${maleClone!.name} 设为旁白音色` }).click();
+  await expect(male).toHaveValue(maleClone!.id);
+  await female.selectOption(femaleClone!.id);
+  await preview.click();
+  await expect(player).toHaveAttribute("src", /^blob:/);
+  expect(requests.at(-1)).toMatchObject({ provider: "mimo", mode: "preset", voice: maleClone!.id, apiKey: "" });
+  await save.click();
+  await expect(panel.getByRole("button", { name: "保存语音合成设置", exact: true })).toBeEnabled();
+  expect(settings.providers.mimo).toMatchObject({ maleMode: "preset", maleVoice: maleClone!.id, femaleVoice: femaleClone!.id });
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("e2e-not-a-real-secret");
 });

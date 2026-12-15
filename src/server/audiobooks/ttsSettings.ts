@@ -3,6 +3,7 @@ import { z } from "zod";
 import { defaultTtsConfig, ttsConfig, ttsProvider, validTtsConfig, type TtsProfile, type TtsSettingsDTO } from "../../shared/tts.js";
 import type { TtsProvider } from "../../shared/ttsVoices.js";
 import type { AiSettingsStore } from "../aiSettings.js";
+import { configuredMimoCloneVoices } from "./mimoReferences.js";
 
 const keys = { mimo: "aiAudiobookMimoApiKeyEncrypted", doubao: "aiAudiobookDoubaoApiKeyEncrypted", qwen: "aiAudiobookQwenApiKeyEncrypted" } as const;
 const envKeys = { mimo: "MIMO_API_KEY", doubao: "DOUBAO_TTS_API_KEY", qwen: "DASHSCOPE_API_KEY" } as const;
@@ -22,9 +23,9 @@ export function createTtsSettingsStore(prisma: Pick<PrismaClient, "setting" | "$
     ])) as Record<TtsProvider, string>;
     return { config, secrets };
   }
-  async function dto(): Promise<TtsSettingsDTO> {
-    const { config, secrets } = await load();
-    return { ...config, credentials: { mimo: !!secrets.mimo, doubao: !!secrets.doubao, qwen: !!secrets.qwen } };
+  async function dto(availableReferences?: string[]): Promise<TtsSettingsDTO> {
+    const [{ config, secrets }, mimoCloneVoices] = await Promise.all([load(), availableReferences ?? configuredMimoCloneVoices()]);
+    return { ...config, credentials: { mimo: !!secrets.mimo, doubao: !!secrets.doubao, qwen: !!secrets.qwen }, mimoCloneVoices };
   }
   async function profile(): Promise<TtsProfile> {
     const { config } = await load(); return { ...config.providers[config.provider], provider: config.provider, enabled: config.enabled };
@@ -32,13 +33,14 @@ export function createTtsSettingsStore(prisma: Pick<PrismaClient, "setting" | "$
   async function apiKey(provider: TtsProvider = "mimo") { return (await load()).secrets[provider] || undefined; }
   async function save(input: z.infer<typeof ttsSettingsInput>) {
     const { credentials, ...config } = ttsSettingsInput.parse(input);
+    const availableReferences = await configuredMimoCloneVoices();
     const entries = [{ key: "aiAudiobookTtsSettings", value: JSON.stringify(config) }];
     for (const provider of ttsProvider.options) {
       const key = credentials[provider];
       if (key.clearApiKey || key.apiKey.trim()) entries.push({ key: keys[provider], value: key.clearApiKey ? "" : crypto.encryptAiApiKey(key.apiKey.trim()) });
     }
     await prisma.$transaction(entries.map(({ key, value }) => prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } })));
-    return dto();
+    return dto(availableReferences);
   }
   return { dto, profile, apiKey, save };
 }

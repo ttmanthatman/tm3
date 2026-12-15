@@ -5,6 +5,9 @@ import { bindAudiobookImport } from "./bundle.js";
 import { identityForBook, type AudiobookEdition, type AudiobookLibrary, type AudiobookMeta, type IndexedAudiobook } from "./library.js";
 import { AudiobookInputError, digest } from "./source.js";
 import { AUDIOBOOK_VOICES } from "../../shared/audiobook.js";
+import { mimoCloneVoice } from "../../shared/ttsVoices.js";
+
+const voiceLabel = (id: string) => mimoCloneVoice(id)?.name ?? AUDIOBOOK_VOICES[id as keyof typeof AUDIOBOOK_VOICES] ?? id;
 
 const PREVIEW_LIFETIME = 30 * 60 * 1000;
 type PendingImport = {
@@ -29,7 +32,7 @@ export async function audiobookSummary(library: AudiobookLibrary, book: IndexedA
       const key = identity.key;
       if (keys.has(key) && await library.readClip(book.revision, key)) {
         cachedClips++;
-        cachedVoices.add(AUDIOBOOK_VOICES[identity.voice as keyof typeof AUDIOBOOK_VOICES] ?? identity.voice);
+        cachedVoices.add(voiceLabel(identity.voice));
       }
   }
   return { segments: book.segments.length, characters: book.segments.reduce((sum, segment) => sum + segment.text.length, 0),
@@ -62,7 +65,7 @@ export function createAudiobookImports(library: AudiobookLibrary) {
       segments: staged.book.segments.length, characters: staged.book.segments.reduce((sum, segment) => sum + segment.text.length, 0),
       sections: new Set(staged.book.segments.map(segment => segment.position.section)).size,
       clips: staged.clips.length,
-      voices: [...new Set(staged.clips.map(clip => AUDIOBOOK_VOICES[clip.voice as keyof typeof AUDIOBOOK_VOICES] ?? clip.voice))],
+      voices: [...new Set(staged.clips.map(clip => voiceLabel(clip.voice)))],
       replacing: !!current && planHash(current) !== planHash(staged.book) };
   }
 

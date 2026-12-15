@@ -6,7 +6,7 @@ import {
   defaultTtsConfig, TTS_MODELS, TTS_PREVIEW_MAX_LENGTH, TTS_PREVIEW_TEXT, TTS_PROMPTS,
   validTtsHost, validTtsVoice, type TtsPreviewInput, type TtsSettingsDTO, type TtsSettingsEdit
 } from "@shared/tts";
-import { TTS_VOICES, TTS_VOICE_SOURCES, type TtsProvider, type TtsVoice } from "@shared/ttsVoices";
+import { MIMO_CLONE_VOICES, mimoCloneVoice, TTS_VOICES, TTS_VOICE_SOURCES, type TtsProvider, type TtsVoice } from "@shared/ttsVoices";
 
 const labels = { mimo: "小米 MiMo", doubao: "豆包 TTS 3.0", qwen: "Qwen3-TTS-Flash" };
 const roles = { male: "旁白音色", female: "女性角色音色" } as const;
@@ -35,7 +35,10 @@ const config = computed(() => draft.value.providers[selected.value]);
 const credential = computed(() => draft.value.credentials[selected.value]);
 const keyAvailable = computed(() => !credential.value.clearApiKey &&
   (!!credential.value.apiKey.trim() || !!saved.value?.credentials[selected.value]));
-const catalog = computed(() => TTS_VOICES[selected.value]);
+const clonePresets = computed(() => selected.value === "mimo"
+  ? MIMO_CLONE_VOICES.filter(voice => saved.value?.mimoCloneVoices?.includes(voice.id))
+  : []);
+const catalog = computed(() => [...TTS_VOICES[selected.value], ...clonePresets.value]);
 const voices = computed(() => catalog.value.filter(voice =>
   `${voice.name} ${voice.id} ${voice.language}`.toLowerCase().includes(search.value.trim().toLowerCase())));
 const presetFor = (role: Role) => config.value[`${role}Mode`] === "preset"
@@ -110,6 +113,10 @@ async function playPreview(url: string, label: string, kind: "官方样音" | "�
 
 function previewUnavailable(role: Role) {
   if (!keyAvailable.value) return "合成试听需要 API Key";
+  if (selected.value === "mimo" && config.value[`${role}Mode`] === "preset") {
+    const clone = mimoCloneVoice(config.value[`${role}Voice`]);
+    if (clone && !clonePresets.value.includes(clone)) return "服务器尚未配置此复刻音色的参考音频";
+  }
   if (!validTtsVoice(selected.value, config.value[`${role}Mode`], config.value[`${role}Voice`], config.value[`${role}Prompt`])) {
     return "请先填写有效的音色 ID 或设计提示词";
   }
@@ -220,7 +227,7 @@ onMounted(load);
             <strong>{{ title }}</strong>
             <label v-if="selected !== 'qwen'">音色来源
               <select v-model="config[`${role}Mode`]" :aria-label="`${title}来源`" @change="selectMode(role)">
-                <option value="preset">官方预置</option>
+                <option value="preset">预置音色</option>
                 <option v-if="selected === 'mimo'" value="design">文字设计</option>
                 <option v-if="selected === 'doubao'" value="custom">自定义音色 ID</option>
               </select>
@@ -228,6 +235,8 @@ onMounted(load);
             <label v-if="config[`${role}Mode`] === 'preset'">音色
               <select v-model="config[`${role}Voice`]" :aria-label="title">
                 <option v-for="voice in catalog" :key="voice.id" :value="voice.id">{{ voice.name }} · {{ voice.language }}</option>
+                <option v-if="selected === 'mimo' && mimoCloneVoice(config[`${role}Voice`]) && !presetFor(role)"
+                  :value="config[`${role}Voice`]" disabled>{{ mimoCloneVoice(config[`${role}Voice`])?.name }}（缺少参考音频）</option>
               </select>
             </label>
             <label v-else-if="config[`${role}Mode`] === 'custom'">自定义音色 ID
@@ -256,11 +265,12 @@ onMounted(load);
       </fieldset>
     </section>
 
-    <section class="ai-settings-subsection ai-settings-card" aria-label="官方音色库">
+    <section class="ai-settings-subsection ai-settings-card" aria-label="音色库">
       <div class="tts-catalog-heading">
         <div class="ai-section-title">
-          <strong>官方音色库 <small>{{ catalog.length }} 款</small></strong>
+          <strong>音色库 <small>{{ catalog.length }} 款</small></strong>
           <small>官方样音无需 API Key，可直接试听。</small>
+          <small v-if="clonePresets.length">MiMo 复刻预置使用固定参考音频，通过 MiMo API Key 合成试听。</small>
         </div>
         <a :href="TTS_VOICE_SOURCES[selected]" target="_blank" rel="noopener noreferrer">查看官方音色</a>
       </div>
@@ -273,8 +283,8 @@ onMounted(load);
           @error="previewMessage = '音频加载失败，请重试'" />
         <p v-if="previewMessage" role="status" class="tts-note">{{ previewMessage }}</p>
       </div>
-      <label>搜索官方音色
-        <input v-model="search" type="search" aria-label="搜索官方音色" placeholder="输入名称、音色 ID 或语言" />
+      <label>搜索音色
+        <input v-model="search" type="search" aria-label="搜索音色" placeholder="输入名称、音色 ID 或语言" />
       </label>
       <ul v-if="voices.length" :key="selected" class="tts-voice-list">
         <li v-for="voice in voices" :key="voice.id" class="tts-voice">

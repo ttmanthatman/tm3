@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AUDIOBOOK_LEGACY_DEFAULT_VOICE } from "../../shared/audiobook.js";
-import { synthesizeMimo } from "./mimo.js";
+import { MIMO_CLONE_VOICES } from "../../shared/ttsVoices.js";
+import { settingsForMimo, synthesizeMimo } from "./mimo.js";
 import { digest } from "./source.js";
 
 const segment = { position: { section: "chapter.xhtml", block: 3, part: 0 }, start: 0, end: 6, text: "你好，读者！", blockHash: digest("你好，读者！") };
@@ -36,4 +37,35 @@ test("MiMo errors never fall back to Doubao, expose provider responses or cache 
   assert.equal(fetcher.mock.callCount(), 1);
   fetcher.mock.mockImplementation(async () => response("length"));
   await assert.rejects(synthesizeMimo(segment, "白桦", "test-key"), /没有返回完整音频/);
+});
+
+test("MiMo clone presets reuse their fixed reference for new text and retain paragraph mapping", async t => {
+  const requests: { model: string; audio: { format: string; voice: string }; messages: { content: string }[]; referenceDigest?: string }[] = [];
+  const fetcher = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)));
+    return response();
+  });
+  for (const voice of MIMO_CLONE_VOICES) {
+    const reference = Buffer.from(`test ${voice.id}`);
+    const results = [];
+    const settings = settingsForMimo(segment, voice.id);
+    assert.ok("referenceDigest" in settings);
+    assert.equal(settings.referenceDigest, voice.referenceDigest);
+    for (const text of ["测试第一段。", "测试下一段。"]) {
+      results.push(await synthesizeMimo({ ...segment, text }, voice.id, "test-key", undefined, async preset => {
+        assert.equal(preset.id, voice.id);
+        return reference;
+      }));
+      const body = requests.at(-1)!;
+      assert.equal(body.model, "mimo-v2.5-tts-voiceclone");
+      assert.deepEqual(body.audio, { format: "mp3", voice: `data:audio/wav;base64,${reference.toString("base64")}` });
+      assert.equal(body.messages[1]!.content, text);
+      assert.equal(body.referenceDigest, undefined);
+    }
+    for (const clip of results) assert.deepEqual(clip.words, []);
+
+    const count = fetcher.mock.callCount();
+    await assert.rejects(synthesizeMimo(segment, voice.id, "test-key", undefined, async () => null), /尚未配置/);
+    assert.equal(fetcher.mock.callCount(), count);
+  }
 });

@@ -1,8 +1,10 @@
 import { Readable } from "node:stream";
-import { TTS_DESIGN_MODEL } from "../../shared/tts.js";
+import { TTS_CLONE_MODEL, TTS_DESIGN_MODEL } from "../../shared/tts.js";
 import { z } from "zod";
 import { AUDIOBOOK_MIMO_MODEL, audiobookMimoVoiceSchema, type AudiobookEmotion, type AudiobookVoice, type AudiobookWord } from "../../shared/audiobook.js";
 import { AudiobookProviderError, MAX_CLIP_BYTES, looksLikeMp3 } from "./doubao.js";
+import { mimoCloneVoice } from "../../shared/ttsVoices.js";
+import { loadMimoReference } from "./mimoReferences.js";
 import type { AudiobookSegment } from "./source.js";
 
 export const mimoEmotionInstructions: Record<AudiobookEmotion, string> = {
@@ -17,9 +19,11 @@ export const mimoProfile = { model: AUDIOBOOK_MIMO_MODEL, voices: ["白桦", "�
   instruction: mimoNarrationInstruction, emotions: mimoEmotionInstructions };
 
 export function settingsForMimo(segment: AudiobookSegment, voice: AudiobookVoice, designPrompt?: string) {
-  const selected = designPrompt ? undefined : audiobookMimoVoiceSchema.parse(voice);
-  return { model: designPrompt ? TTS_DESIGN_MODEL : AUDIOBOOK_MIMO_MODEL, stream: false as const, audio: { format: "mp3" as const, ...(selected ? { voice: selected } : {}) },
-    instruction: (designPrompt ? designPrompt + "\n" : "") + mimoNarrationInstruction + mimoEmotionInstructions[segment.emotion ?? "neutral"] } as const;
+  const instruction = (designPrompt ? designPrompt + "\n" : "") + mimoNarrationInstruction + mimoEmotionInstructions[segment.emotion ?? "neutral"];
+  if (designPrompt) return { model: TTS_DESIGN_MODEL, stream: false, audio: { format: "mp3" }, instruction } as const;
+  const clone = mimoCloneVoice(voice);
+  if (clone) return { model: TTS_CLONE_MODEL, stream: false, audio: { format: "mp3" }, instruction, referenceDigest: clone.referenceDigest } as const;
+  return { model: AUDIOBOOK_MIMO_MODEL, stream: false, audio: { format: "mp3", voice: audiobookMimoVoiceSchema.parse(voice) }, instruction } as const;
 }
 
 export type AudiobookUsage = { promptTokens: number; completionTokens: number; totalTokens: number };
@@ -30,14 +34,24 @@ const responseSchema = z.object({
   usage: z.object({ prompt_tokens: z.number().int().nonnegative(), completion_tokens: z.number().int().nonnegative(), total_tokens: z.number().int().nonnegative() }).nullish()
 });
 
-export async function synthesizeMimo(segment: AudiobookSegment, voice: AudiobookVoice, apiKey: string | undefined, customSettings?: ReturnType<typeof settingsForMimo>): Promise<{ audio: Buffer; words: AudiobookWord[]; usage?: AudiobookUsage }> {
+export async function synthesizeMimo(segment: AudiobookSegment, voice: AudiobookVoice, apiKey: string | undefined,
+  customSettings?: ReturnType<typeof settingsForMimo>, readReference = loadMimoReference
+): Promise<{ audio: Buffer; words: AudiobookWord[]; usage?: AudiobookUsage }> {
   if (!apiKey) throw new AudiobookProviderError("服务器尚未配置 MiMo 有声书凭证");
-  if (!customSettings && !audiobookMimoVoiceSchema.safeParse(voice).success) throw new AudiobookProviderError("MiMo 音色不在官方预置列表中");
-  const { instruction, ...settings } = customSettings ?? settingsForMimo(segment, voice);
+  const clone = mimoCloneVoice(voice);
+  if (!customSettings && !clone && !audiobookMimoVoiceSchema.safeParse(voice).success) throw new AudiobookProviderError("MiMo 音色不在官方预置列表中");
+  const { instruction, referenceDigest, ...settings } = customSettings ?? settingsForMimo(segment, voice);
+  let output: { format: "mp3"; voice?: string } = settings.audio;
+  if (settings.model === TTS_CLONE_MODEL) {
+    if (!clone || referenceDigest !== clone.referenceDigest) throw new AudiobookProviderError("MiMo 复刻音色配置无效");
+    const reference = await readReference(clone);
+    if (!reference) throw new AudiobookProviderError("服务器尚未配置此 MiMo 复刻音色的参考音频");
+    output = { format: "mp3", voice: `data:audio/wav;base64,${reference.toString("base64")}` };
+  }
   const response = await fetch("https://api.xiaomimimo.com/v1/chat/completions", {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(120_000),
     headers: { "api-key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...settings, messages: [{ role: "user", content: instruction }, { role: "assistant", content: segment.text }] })
+    body: JSON.stringify({ ...settings, audio: output, messages: [{ role: "user", content: instruction }, { role: "assistant", content: segment.text }] })
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();

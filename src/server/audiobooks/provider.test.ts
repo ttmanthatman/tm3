@@ -8,7 +8,8 @@ import JSZip from "jszip";
 import { AUDIOBOOK_LEGACY_DEFAULT_VOICE, AUDIOBOOK_PREPROCESSOR } from "../../shared/audiobook.js";
 import { settingsForMimo } from "./mimo.js";
 import { settingsForQwen } from "./qwen.js";
-import { defaultTtsProfile, TTS_DESIGN_MODEL } from "../../shared/tts.js";
+import { defaultTtsProfile, TTS_CLONE_MODEL, TTS_DESIGN_MODEL } from "../../shared/tts.js";
+import { MIMO_CLONE_VOICES } from "../../shared/ttsVoices.js";
 import { doubaoSettings } from "./doubao.js";
 import { exportAudiobook, importAudiobook } from "./bundle.js";
 import { audiobookIdentity, audiobookMetaSchema, createAudiobookLibrary, indexAudiobook } from "./library.js";
@@ -74,6 +75,20 @@ test("switching provider isolates cache while preserving and migrating legacy au
   const qwenStage = path.join(directory, "qwen-stage");
   await library.stageClip(qwenStage, qwenMeta, oldAudio);
   await library.publishClip(qwenStage, qwenMeta);
+  const [maleClone, femaleClone] = MIMO_CLONE_VOICES;
+  const cloneProfile = { ...defaultTtsProfile(), maleVoice: maleClone!.id, femaleVoice: femaleClone!.id };
+  const clonedBook = indexAudiobook(source.revision, plan, segments, cloneProfile);
+  assert.notEqual(clonedBook.planDigest, book.planDigest);
+  const clone = audiobookIdentity(book.revision, segment, maleClone!.id);
+  assert.equal(clone.model, TTS_CLONE_MODEL);
+  assert.notEqual(clone.key, mimo.key);
+  const cloneSettings = settingsForMimo(segment, maleClone!.id);
+  const cloneMeta = audiobookMetaSchema.parse({ ...clone, settings: cloneSettings, timing: "paragraph",
+    audioDigest: digest(oldAudio), bytes: oldAudio.length, words: [] });
+  assert.equal(audiobookMetaSchema.safeParse({ ...cloneMeta, settings: { ...cloneSettings, referenceDigest: femaleClone!.referenceDigest } }).success, false);
+  const cloneStage = path.join(directory, "clone-stage");
+  await library.stageClip(cloneStage, cloneMeta, oldAudio);
+  await library.publishClip(cloneStage, cloneMeta);
   const chunks: Buffer[] = [];
   for await (const chunk of exportAudiobook(library, book)) chunks.push(Buffer.from(chunk));
   const bundle = path.join(directory, "bundle.zip");
@@ -81,10 +96,12 @@ test("switching provider isolates cache while preserving and migrating legacy au
   const target = createAudiobookLibrary(directory, path.join(directory, "to"));
   const staging = path.join(directory, "staging");
   await fs.mkdir(staging);
-  assert.deepEqual(await importAudiobook(target, { revision: book.revision, fileName }, bundle, staging), { clips: 3, segments: 1 });
+  assert.deepEqual(await importAudiobook(target, { revision: book.revision, fileName }, bundle, staging), { clips: 4, segments: 1 });
   assert.deepEqual((await target.readClip(book.revision, old.key))?.meta.words, oldMeta.words);
   assert.equal((await target.readClip(book.revision, mimo.key))?.meta.model, "mimo-v2.5-tts");
   assert.equal((await target.readClip(book.revision, qwen.key))?.meta.model, "qwen3-tts-flash");
+  assert.deepEqual((await target.readClip(book.revision, clone.key))?.meta.settings, cloneSettings);
+  assert.equal((await target.getClip(clonedBook, segment.position, undefined, false))?.key, clone.key);
   assert.deepEqual((await target.getClip(book, segment.position, undefined, false))?.words, []);
 
   let profile = defaultTtsProfile(), generated = 0;
@@ -112,7 +129,7 @@ test("switching provider isolates cache while preserving and migrating legacy au
   assert.equal(designedMeta.model, TTS_DESIGN_MODEL);
   assert.ok(designedMeta.settings && "instruction" in designedMeta.settings);
   assert.match(designedMeta.settings.instruction, /中年男性/);
-  assert.ok("audio" in designedMeta.settings && !designedMeta.settings.audio.voice);
+  assert.ok("audio" in designedMeta.settings && designedMeta.settings.model === TTS_DESIGN_MODEL && !designedMeta.settings.audio.voice);
   profile = { ...profile, malePrompt: "青年男性，清晰明亮" };
   const redesigned = (await dynamic.index(edition))!;
   assert.notEqual(redesigned.planDigest, designed.planDigest);
