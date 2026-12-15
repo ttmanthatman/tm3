@@ -66,7 +66,7 @@ export function qwenPcm(wav: Buffer) {
     const signedSizePlaceholder = declaredSize >= 0x7fff_ff00 && declaredSize <= 0x7fff_ffff;
     const completeRiff = riffSize === wav.length - 8;
     const streamingRiff = riffSize === 0xffff_ffff || (riffSize >= 0x7fff_ff00 && riffSize <= 0x7fff_ffff);
-    const sizeIsUnknown = kind === "data" && validFormat && (completeRiff || streamingRiff)
+    const sizeIsUnknown: boolean = kind === "data" && validFormat && (completeRiff || streamingRiff)
       && (declaredSize === 0xffff_ffff || signedSizePlaceholder);
     const size = sizeIsUnknown ? wav.length - from : declaredSize;
     if (from + size > wav.length) return fail("千问返回了不完整的音频");
