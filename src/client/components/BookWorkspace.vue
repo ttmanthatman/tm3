@@ -4,7 +4,7 @@
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
+import { Columns2, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
 import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
@@ -49,6 +49,7 @@ import BookReadingActions from "../features/books/BookReadingActions.vue";
 import BookShelfItem from "../features/books/BookShelfItem.vue";
 import BookReaderPresence from "../features/books/BookReaderPresence.vue";
 import { useBookSelection } from "../features/books/useBookSelection";
+import BookNoteSplit from "../features/books/BookNoteSplit.vue";
 import { useBookNoteHighlights } from "../features/books/useBookNoteHighlights";
 import { useBookQuoteNavigation } from "../features/books/useBookQuoteNavigation";
 import { useChatStore } from "../store";
@@ -66,6 +67,17 @@ const syncState = preciseProgress.state;
 const dismissedSyncConflict = ref<string | null>(null);
 const syncConflictKey = computed(() => `${activeBook.value?.id}:${syncState.value.remote?.revision}`);
 const syncConflictVisible = computed(() => syncState.value.status === "conflict" && dismissedSyncConflict.value !== syncConflictKey.value);
+const noteSplit = ref<InstanceType<typeof BookNoteSplit> | null>(null);
+const noteSplitOpen = ref(false);
+const canSplitNotes = computed(() => !!store.account && !store.account.isGuest);
+const noteWidth = ref(34);
+const noteSplitStyle = computed(() => noteSplitOpen.value && canSplitNotes.value
+  ? { "--note-width": `max(min(155px, 44%), ${noteWidth.value}%)` } : {});
+const bottomBarElement = ref<HTMLElement | null>(null);
+async function toggleNoteSplit() {
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
+  noteSplitOpen.value = !noteSplitOpen.value;
+}
 const noteHighlights = useBookNoteHighlights({
   publication: () => locations.publication(),
   sectionHref: index => locations.sectionHref(index),
@@ -74,7 +86,7 @@ const noteHighlights = useBookNoteHighlights({
   accountId: () => store.account?.isGuest ? undefined : store.account?.id,
   sectionFractions: () => epubBook ? sectionFractions(epubBook.sections) : [0, 1],
   chapter: (index) => tocSectionLabels.get(index) ?? "",
-  openNote: (note) => actions.value?.openNote(note)
+  openNote: (note) => noteSplit.value ? noteSplit.value.focus(note.id) : actions.value?.openNote(note)
 });
 const noteHighlightsError = noteHighlights.error;
 const locations = createBookReaderLocations(() => epubBook, () => activeBook.value?.id);
@@ -123,7 +135,15 @@ function inviteBook(book: BookDTO, fraction = book.id === activeBook.value?.id ?
     actions.value?.share({ ...context, ...(locator ? { locator } : {}) });
   }
 }
-function showBookNotes() { const context = currentContext(); if (context) void actions.value?.showNotes(context); }
+async function showBookNotes() {
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
+  const context = currentContext();
+  if (context) void actions.value?.showNotes(context);
+}
+async function showBookFavorites() {
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
+  actions.value?.showFavorites();
+}
 function jumpToLocation(location: BookLocation) {
   clearSelection();
   void quoteNavigation.jump(location);
@@ -376,7 +396,9 @@ async function handleCacheClick(book: BookDTO) {
   }
 }
 
-function backToShelf() {
+async function backToShelf() {
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return false;
+  noteSplitOpen.value = false;
   closeBookView();
   readerOpen.value = false;
   openingBook.value = false;
@@ -384,10 +406,11 @@ function backToShelf() {
   activeBook.value = null;
   emit("reading-change", { active: false, bookTitle: null });
   void loadShelf();
+  return true;
 }
 
-function emitClose() {
-  if (readerOpen.value) backToShelf();
+async function emitClose() {
+  if (readerOpen.value && !await backToShelf()) return;
   emit("close");
 }
 
@@ -431,6 +454,7 @@ function closeBookView() {
 }
 
 async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
   closeBookView();
   const request = ++openSequence;
   const controller = new AbortController();
@@ -699,7 +723,10 @@ window.addEventListener("pagehide", flushProgress);
 function applyLayout() {
   if (!view) return;
   const stage = bookStage.value;
-  const metrics = readerLayoutMetrics(style.value, stage?.clientWidth ?? 0, stage?.clientHeight ?? 0);
+  // Keep connectors out of a second text column on wide pages.
+  const singleColumn = noteSplitOpen.value && canSplitNotes.value;
+  const metrics = readerLayoutMetrics(style.value, stage?.clientWidth ?? 0, stage?.clientHeight ?? 0, singleColumn);
+  view.renderer.setAttribute("max-column-count", singleColumn ? "1" : "2");
   view.renderer.setAttribute("margin", `${metrics.margin}px`);
   view.renderer.setAttribute("max-inline-size", `${metrics.maxInlineSize}px`);
   view.renderer.setAttribute("gap", `${metrics.gapPct}%`);
@@ -716,7 +743,7 @@ function onReaderResize() {
     if (view && props.active) applyLayout();
   }, 150);
 }
-watch(() => [props.split, props.active], onReaderResize, { flush: "post" });
+watch(() => [props.split, props.active, noteSplitOpen.value, noteWidth.value], onReaderResize, { flush: "post" });
 
 function applyStyle() {
   persistStyle();
@@ -732,8 +759,9 @@ function setTheme(theme: ReaderStyle["theme"]) {
   applyStyle();
 }
 
-function setFlow(flow: ReaderStyle["flow"]) {
+async function setFlow(flow: ReaderStyle["flow"]) {
   if (style.value.flow === flow || fixedLayout.value) return;
+  if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
   style.value = { ...style.value, flow };
   persistStyle();
   const location = currentReadingLocation();
@@ -979,7 +1007,8 @@ function onKeydown(event: KeyboardEvent) {
     if (footnoteOpen.value) closeFootnote();
     else if (settingsOpen.value) settingsOpen.value = false;
     else if (tocOpen.value) tocOpen.value = false;
-    else backToShelf();
+    else if (noteSplitOpen.value) void toggleNoteSplit();
+    else void backToShelf();
   }
 }
 
@@ -1068,6 +1097,7 @@ defineExpose({ reload: loadShelf });
       ref="readerElement"
       class="book-reader"
       :data-theme="style.theme"
+      :style="noteSplitStyle"
     >
       <div ref="bookStage" class="book-stage" @click="onStageZoneClick" @wheel="onDocWheel"></div>
       <button
@@ -1106,17 +1136,24 @@ defineExpose({ reload: loadShelf });
         <BookReaderPresence v-if="activeBook" :book-title="activeBook.title" :readers="readers ?? []" />
       </header>
 
-      <footer class="book-bar book-bottom" :class="{ 'bar-hidden': !chromeVisible }">
+      <footer ref="bottomBarElement" class="book-bar book-bottom" :class="{ 'bar-hidden': !chromeVisible }">
         <BookAudiobookControls v-if="audiobookOpen" :audio="audiobook" />
         <div class="book-footer-main">
           <button v-if="audiobookEnabled" class="book-bar-btn" type="button" aria-label="有声书" :aria-expanded="audiobookOpen" @click="audiobook.toggle"><Headphones :size="17" /></button>
-          <button class="book-bar-btn" type="button" aria-label="图书收藏夹" @click="actions?.showFavorites()"><Heart :size="17" /></button>
+          <button class="book-bar-btn" type="button" aria-label="图书收藏夹" @click="showBookFavorites"><Heart :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="我的阅读笔记" @click="showBookNotes"><NotebookPen :size="17" /></button>
+          <button v-if="canSplitNotes" class="book-bar-btn" :class="{ active: noteSplitOpen }" type="button"
+            aria-label="笔记分屏" title="笔记分屏" :aria-pressed="noteSplitOpen" @click="toggleNoteSplit"><Columns2 :size="18" /></button>
           <button class="book-bar-btn" type="button" aria-label="从这里邀请共读" @click="activeBook && inviteBook(activeBook, sliderValue)"><Send :size="17" /></button>
         <span class="book-progress-label">{{ progressLabel }}</span>
         <input type="range" min="0" max="1" step="0.001" :value="sliderValue" aria-label="阅读进度" @input="onSliderInput" />
         </div>
       </footer>
+
+      <BookNoteSplit v-if="noteSplitOpen && canSplitNotes && bookStage && topBarElement && bottomBarElement && readerOpen"
+        ref="noteSplit" :key="store.account?.id" :source="noteHighlights" :stage="bookStage"
+        :top-bar="topBarElement" :bottom-bar="bottomBarElement" :chrome="chromeVisible" :active="active" :width="noteWidth"
+        @resize="noteWidth = $event" @close="toggleNoteSplit" @library="showBookNotes" @edit="actions?.editNote($event)" />
 
       <div v-if="footnoteOpen" class="book-footnote-backdrop" @click.self="closeFootnote">
         <section class="book-footnote" role="dialog" aria-modal="true" aria-label="脚注">
@@ -1297,7 +1334,7 @@ defineExpose({ reload: loadShelf });
 .book-reader[data-theme="light"] { background: #ffffff; color: #1c1c1e; }
 .book-reader[data-theme="sepia"] { background: #f7f0e0; color: #3f3222; }
 .book-reader[data-theme="dark"] { background: #161617; color: #e5e5ea; }
-.book-stage { position: absolute; inset: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px); }
+.book-stage { position: absolute; inset: var(--safe-top, 0px) calc(var(--safe-right, 0px) + var(--note-width, 0px)) var(--safe-bottom, 0px) var(--safe-left, 0px); }
 .book-note-load-error { position: absolute; z-index: 40; top: calc(64px + var(--safe-top, 0px)); left: 12px; right: 12px; padding: 8px; border-radius: 6px; background: #fff0ed; color: #9b2c2c; }
 .book-stage :deep(foliate-view) { width: 100%; height: 100%; display: block; }
 .book-stage :deep(.book-continuous-scroll) { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -1315,7 +1352,7 @@ defineExpose({ reload: loadShelf });
   cursor: pointer;
 }
 .book-page-zone.previous { left: 0; }
-.book-page-zone.next { right: 0; }
+.book-page-zone.next { right: var(--note-width, 0px); }
 /* 阅读器控制条与书架顶栏同一套暖纸视觉：同底色、同分隔线、同按钮字色 */
 .book-bar {
   position: absolute;
@@ -1370,6 +1407,11 @@ defineExpose({ reload: loadShelf });
 .book-progress-label { font-size: 12px; color: #97836a; width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 .book-reader[data-theme="dark"] .book-progress-label { color: #a89a86; }
 .book-bottom input { flex: 1; min-width: 0; }
+.book-bottom { container-type: inline-size; }
+@container (max-width: 400px) {
+  .book-footer-main { gap: 2px; }
+  .book-footer-main .book-bar-btn { min-width: 38px; }
+}
 
 .book-footnote-backdrop {
   position: absolute;

@@ -150,7 +150,13 @@ async function shareStory(context: BookReadingContext) {
   catch (error) { notice.value = error instanceof Error ? error.message : "摘录卡片生成失败"; }
   finally { storyBusy.value = false; }
 }
-defineExpose({ showFavorites: () => { favoritesOpen.value = true; }, share, showNotes: loadNotes, openNote: (note: BookNoteDTO) => { if (available.value) viewedNote.value = note; } });
+defineExpose({
+  showFavorites: () => { favoritesOpen.value = true; },
+  share,
+  showNotes: loadNotes,
+  openNote: (note: BookNoteDTO) => { if (available.value) viewedNote.value = note; },
+  editNote: (note: BookNoteDTO) => { if (available.value) edit(noteContext(note), note); }
+});
 </script>
 
 <template>

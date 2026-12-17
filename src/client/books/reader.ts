@@ -325,10 +325,10 @@ export type ReaderLayoutMetrics = {
 // - gapPct：foliate 把 gap 百分比 a 折算成 px 的公式是 a/(1+a)×舞台宽，
 //   反解 a = 边距/(舞台宽 − 边距)，得到 px 后恰好等于边距；
 //   分页时它是栏间距，滚动时它是正文两侧 padding。
-export function readerLayoutMetrics(style: ReaderStyle, stageWidth: number, stageHeight: number): ReaderLayoutMetrics {
+export function readerLayoutMetrics(style: ReaderStyle, stageWidth: number, stageHeight: number, singleColumn = false): ReaderLayoutMetrics {
   const margin = style.margin;
   if (!stageWidth) return { margin, maxInlineSize: 720, gapPct: 7 };
-  const spread = style.flow === "paginated" && stageWidth > stageHeight ? 2 : 1;
+  const spread = !singleColumn && style.flow === "paginated" && stageWidth > stageHeight ? 2 : 1;
   const textWidth = Math.max(240, stageWidth - margin * 2);
   const maxInlineSize = Math.round(textWidth / spread);
   const gapPct = Math.round((margin / Math.max(1, stageWidth - margin)) * 1000) / 10;
