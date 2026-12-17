@@ -75,7 +75,9 @@ type NoteHighlightOptions = {
   startFraction: number;
   endFraction: number;
   onOpen: (note: BookNoteDTO) => void;
+  onLayout?: (areas: BookNoteArea[]) => void;
 };
+export type BookNoteArea = { note: BookNoteDTO; rects: DOMRect[] };
 export type BookNoteHighlights = { refresh: () => void; destroy: () => void };
 type HighlightWindow = Window & {
   CSS?: { highlights?: HighlightRegistry };
@@ -172,6 +174,7 @@ export function renderBookNoteHighlights(doc: Document, notes: readonly BookNote
       const rect = rects.at(-1);
       return { note, rects, rect, key: rect ? `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}` : "" };
     });
+    options.onLayout?.(areas);
     const entries = new Map<string, { count: number; next: number }>();
     for (const { rect, key } of areas) {
       if (!rect) continue;

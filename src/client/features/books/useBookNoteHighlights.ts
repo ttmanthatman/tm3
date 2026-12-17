@@ -1,9 +1,11 @@
-import { onScopeDispose, ref } from "vue";
+import { onScopeDispose, ref, shallowRef } from "vue";
 import type { BookNoteDTO } from "@shared/bookNotes";
 import { bookNotesClient } from "./bookNotesClient";
-import { bookNoteRangeFraction, renderBookNoteHighlights, type BookNoteHighlights } from "./bookNoteHighlights";
+import { bookNoteRangeFraction, renderBookNoteHighlights, type BookNoteArea, type BookNoteHighlights } from "./bookNoteHighlights";
 import type { BookReadingContext } from "./bookReading";
 import type { BookPublication } from "./bookLocator";
+
+type Section = { index: number; marks: BookNoteHighlights | null; areas: BookNoteArea[] };
 
 export function useBookNoteHighlights(options: {
   bookId: () => number | undefined;
@@ -16,17 +18,27 @@ export function useBookNoteHighlights(options: {
   cfiRange?: (cfi: string, doc: Document) => Range | null;
 }) {
   const error = ref("");
-  const documents = new Map<Document, { index: number; marks: BookNoteHighlights | null }>();
-  let notes: BookNoteDTO[] = [];
+  const documents = new Map<Document, Section>();
+  const layout = ref(0);
+  const notes = shallowRef<BookNoteDTO[]>([]);
+  const loading = ref(false);
   let sequence = 0;
-  function render(doc: Document, entry: { index: number; marks: BookNoteHighlights | null }) {
+  function saved(note: BookNoteDTO) {
+    if (options.bookId() !== note.bookId) return;
+    // An older list response must not replace a completed inline edit.
+    if (loading.value) void reload();
+    notes.value = notes.value.map(item => item.id === note.id ? note : item);
+  }
+  function render(doc: Document, entry: Section) {
     entry.marks?.destroy();
+    entry.areas = []; layout.value++;
     const starts = options.sectionFractions();
-    entry.marks = renderBookNoteHighlights(doc, notes, {
+    entry.marks = renderBookNoteHighlights(doc, notes.value, {
       publication: options.publication?.(), sectionHref: options.sectionHref?.(entry.index), cfiRange: cfi => options.cfiRange?.(cfi, doc) ?? null,
       startFraction: starts[entry.index] ?? 0,
       endFraction: starts[entry.index + 1] ?? 1,
-      onOpen: options.openNote
+      onLayout(areas) { entry.areas = areas; layout.value++; },
+      onOpen(note) { options.openNote(notes.value.find(item => item.id === note.id) ?? note); }
     });
   }
   function bind(doc: Document, index: number) {
@@ -36,28 +48,28 @@ export function useBookNoteHighlights(options: {
       }
     }
     documents.get(doc)?.marks?.destroy();
-    const entry = { index, marks: null as BookNoteHighlights | null };
+    const entry: Section = { index, marks: null, areas: [] };
     documents.set(doc, entry); render(doc, entry);
   }
   async function reload(bookId = options.bookId()) {
     if (!bookId || bookId !== options.bookId() || !options.accountId()) return;
     const request = ++sequence, accountId = options.accountId();
-    error.value = "";
+    error.value = ""; loading.value = true;
     try {
       const result = await bookNotesClient.list(bookId);
       if (request !== sequence || options.bookId() !== bookId || options.accountId() !== accountId) return;
-      notes = result.notes;
+      notes.value = result.notes;
       for (const [doc, entry] of documents) render(doc, entry);
     } catch (cause) {
       if (request === sequence) error.value = cause instanceof Error ? cause.message : "笔记高亮读取失败";
-    }
+    } finally { if (request === sequence) loading.value = false; }
   }
-  function unbind(doc: Document) { documents.get(doc)?.marks?.destroy(); documents.delete(doc); }
+  function unbind(doc: Document) { documents.get(doc)?.marks?.destroy(); documents.delete(doc); layout.value++; }
   function refresh() { for (const entry of documents.values()) entry.marks?.refresh(); }
   function reset() {
     sequence++;
     for (const entry of documents.values()) entry.marks?.destroy();
-    documents.clear(); notes = []; error.value = "";
+    documents.clear(); layout.value++; notes.value = []; loading.value = false; error.value = "";
   }
   function selectionContext(doc: Document, context: BookReadingContext): BookReadingContext {
     const entry = documents.get(doc), selected = doc.getSelection();
@@ -72,5 +84,5 @@ export function useBookNoteHighlights(options: {
     return { ...context, fraction, chapter: options.chapter(entry.index) || context.chapter };
   }
   onScopeDispose(reset);
-  return { error, bind, unbind, reload, refresh, reset, selectionContext };
+  return { error, documents, notes, loading, layout, saved, bind, unbind, reload, refresh, reset, selectionContext };
 }

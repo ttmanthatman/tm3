@@ -149,6 +149,8 @@ test("readerLayoutMetrics maps margin to foliate layout attributes", () => {
   const gapPx = (desktop.gapPct / 100) / (1 + desktop.gapPct / 100) * 1849;
   assert.ok(Math.abs(gapPx - 16) < 1);
   assert.equal(desktop.margin, 16);
+  const withNotes = readerLayoutMetrics({ ...DEFAULT_READER_STYLE, margin: 16, flow: "paginated" }, 1100, 800, true);
+  assert.equal(withNotes.maxInlineSize, 1100 - 32);
 
   // 竖屏/滚动：单栏，栏宽 = 舞台宽 − 边距×2
   const portrait = readerLayoutMetrics({ ...DEFAULT_READER_STYLE, margin: 48, flow: "paginated" }, 390, 844);

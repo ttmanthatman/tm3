@@ -1447,11 +1447,21 @@ const RELEASE_2_19_0_NOTES = [
   "MiMo 新增「浑厚钦文 3.0」男声和「从容美玉 3.0」女声复刻预置，可试听并选作旁白或女性角色。"
 ] as const
 
+const RELEASE_2_19_1_NOTES = [
+  "点击图书正文中的已有笔记先查看内容，点「编辑」才进入编辑界面。笔记弹窗适配窄屏和短窗口，并移除重复的书名和说明。",
+  "书架支持单本及批量开启或关闭有声书合成，已有音频仍可播放。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.19.2",
+    date: "2026-12-17",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.19.1",
     date: "2026-12-17",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_19_1_NOTES
   },
   {
     version: "2.19.0",

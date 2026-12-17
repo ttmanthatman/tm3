@@ -35,13 +35,13 @@ const CHAPTER = `<?xml version="1.0" encoding="utf-8"?>
   </body>
 </html>`;
 
-async function buildEpub(title = "移动阅读回归") {
+async function buildEpub(title = "移动阅读回归", chapter = CHAPTER) {
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip");
   zip.file("META-INF/container.xml", CONTAINER);
   zip.file("OEBPS/content.opf", OPF.replace("<dc:title>移动阅读回归</dc:title>", `<dc:title>${title}</dc:title>`));
   zip.file("OEBPS/cover.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=", "base64"));
-  zip.file("OEBPS/ch1.xhtml", CHAPTER);
+  zip.file("OEBPS/ch1.xhtml", chapter);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
 
@@ -820,3 +820,117 @@ test("图书管理支持下架、删除确认、回收站恢复，并保留阅�
   expect((await (await request.get(`/api/books/${book.id}/notes`, { headers })).json()).notes).toEqual([expect.objectContaining({ id: noteId, text: "恢复后仍在的笔记" })]);
   expect(await (await request.get(`/api/books/${book.id}/file`, { headers })).body()).toEqual(epub);
 });
+
+for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrolled", "paginated"] as const) {
+  test(`随文笔记分屏跟随原文并直接编辑（${engine} · ${flow}）`, async ({ browser, request, baseURL }) => {
+    test.setTimeout(75_000);
+    const { token } = await (await request.post("/api/auth/login", { data: E2E_ADMIN })).json();
+    const headers = { Authorization: `Bearer ${token}` };
+    const title = flow === "scrolled" ? "山间行记" : "林中漫步";
+    const chapter = CHAPTER.replace("这是用于验证手机点按控制栏的正文。", "山谷里有一条通往古寺的小径。")
+      .replace("这里有一个脚注", "当地人称它为松风古道")
+      .replace('<div style="height: 1800px"></div>', `
+      <p>春天刚到的时候，山间还留着一点积雪。沿着河岸往上走，树枝间能听到清脆的鸟鸣。</p>
+      <p>阳光从树叶间落下来，在石阶上铺出细碎的光斑。</p>
+      <p>我停下脚步，等着远处的钟声再次响起。</p>
+      <div style="height: 1800px"></div>`);
+    const upload = await request.post("/api/admin/books", { headers, multipart: { file: {
+      name: "notes.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title, chapter)
+    } } });
+    const { book } = await upload.json();
+    const path = `/api/books/${book.id}/notes/v2`;
+    const owned = engine === "webkit" ? await webkit.launch() : null;
+    const context = await (owned ?? browser).newContext({ baseURL, serviceWorkers: "block", viewport: { width: 1360, height: 860 } });
+    const page = await context.newPage();
+    const quotes = ["山间还留着一点积雪", "树枝间能听到清脆的鸟鸣", "在石阶上铺出细碎的光斑"];
+    const ids = quotes.map(() => randomUUID());
+    try {
+      for (const [i, quote] of quotes.entries()) {
+        const result = await request.put(`${path}/${ids[i]}`, { headers, data: {
+          quote, chapter: "第一章", fraction: .1, text: ["初春的时间线索。", "这里从视觉转到了听觉。", "光影的变化呼应了前文。"][i],
+          color: ["#34a853", "#4285f4", "#f9ab00"][i]
+        } });
+        expect(result.ok()).toBe(true);
+      }
+      await blockPublicNetwork(page);
+      await page.addInitScript(mode => localStorage.setItem("book-reader-style", JSON.stringify({ flow: mode })), flow);
+      await login(page);
+      headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
+      await page.getByRole("button", { name: "打开图书室" }).click();
+      await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+      await page.getByRole("button", { name: `阅读《${title}》` }).click();
+      const doc = await readingFrame(page);
+      await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
+      if (flow === "scrolled") await doc.locator("#tap-target").click();
+      const full = page.getByRole("button", { name: "图书室全屏", exact: true });
+      if (await full.count()) await full.click();
+      const stage = page.locator(".book-stage");
+      const originalWidth = (await stage.boundingBox())!.width;
+      await page.getByRole("button", { name: "笔记分屏", exact: true }).click();
+      const rail = page.getByRole("complementary", { name: "随文笔记" });
+      const editor = rail.getByRole("textbox", { name: `编辑笔记：${quotes[0]}` });
+      const line = page.locator(`[data-link="${ids[0]}"] circle`).first();
+      const mark = doc.locator(`[data-book-note-id="${ids[0]}"]`);
+      await expect(rail.locator("article")).toHaveCount(3);
+      await expect.poll(async () => (await stage.boundingBox())!.width).toBeLessThan(originalWidth - 100);
+      const aligned = async () => {
+        const dot = await line.boundingBox(), rect = await mark.boundingBox();
+        return dot && rect ? Math.hypot(dot.x + dot.width / 2 - rect.x - rect.width, dot.y + dot.height / 2 - rect.y - rect.height) : Infinity;
+      };
+      await expect.poll(aligned).toBeLessThan(3);
+      await expect.poll(async () => (await doc.locator("#tap-target").boundingBox())!.width).toBeGreaterThan(560);
+      await expect.poll(async () => (await doc.locator("#tap-target").boundingBox())!.width).toBeLessThan(900);
+      await page.screenshot({ path: `output/e2e/notes-${engine}-${flow}.png` });
+      await mark.click();
+      await expect(editor).toBeFocused();
+      await editor.fill("第一次修改");
+      await rail.getByRole("textbox").nth(1).click();
+      await expect.poll(async () => (await (await request.get(path, { headers })).json()).notes.find((n: { id: string }) => n.id === ids[0]).text).toBe("第一次修改");
+      await editor.click();
+      await editor.fill("第二次修改");
+      await editor.press("Control+Enter");
+      await expect(editor).not.toBeFocused();
+      const grip = rail.getByRole("separator");
+      const width = (await rail.boundingBox())!.width;
+      await grip.press("ArrowLeft");
+      await expect.poll(async () => (await rail.boundingBox())!.width).toBeGreaterThan(width);
+      await expect.poll(aligned).toBeLessThan(3);
+      if (flow === "scrolled") {
+        const previous = (await line.boundingBox())!.y;
+        const cardTop = (await editor.boundingBox())!.y;
+        await page.locator("[data-continuous-reader]").evaluate(el => { el.scrollTop += 80; });
+        await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(previous - 65);
+        await expect.poll(aligned).toBeLessThan(3);
+        await expect.poll(async () => (await editor.boundingBox())!.y).toBeLessThan(cardTop - 60);
+        await page.locator("[data-continuous-reader]").evaluate(el => { el.scrollTop = 0; });
+      }
+      for (const width of [390, 360, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(async () => (await doc.locator("#tap-target").boundingBox())!.width < 260).toBe(width < 500);
+        await expect(rail.locator("article")).toHaveCount(3);
+        await expect.poll(aligned).toBeLessThan(3);
+        await expect.poll(() => rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await expect(editor).toHaveValue("第二次修改");
+        await page.screenshot({ path: `output/e2e/notes-${engine}-${flow}-${width}.png` });
+      }
+      const close = rail.getByRole("button", { name: "关闭笔记分屏" });
+      const url = `**${path}/${ids[0]}`;
+      const offline = page.waitForResponse(response => response.url().endsWith(`${path}/${ids[0]}`) && response.status() === 503);
+      await page.route(url, route => route.fulfill({ status: 503, json: { message: "模拟网络错误" } }));
+      await editor.fill("失败后重试的内容");
+      await close.click();
+      await offline;
+      await expect(rail.getByRole("alert")).toBeVisible();
+      await expect(editor).toHaveValue("失败后重试的内容");
+      await page.unroute(url);
+      await rail.getByRole("button", { name: "重试", exact: true }).click();
+      await expect(rail.getByRole("alert")).toHaveCount(0);
+      await close.click();
+      await expect(rail).toHaveCount(0);
+      await expect.poll(async () => (await stage.boundingBox())!.width).toBeGreaterThan(1200);
+    } finally {
+      await context.close(); await owned?.close();
+      await request.delete(`/api/admin/books/${book.id}`, { headers });
+    }
+  });
+}
