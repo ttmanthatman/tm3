@@ -73,11 +73,25 @@ for (const workspaceLayer of [5, 80]) {
     }, workspaceLayer);
     try {
       let previousTheme = "";
-      for (const width of [360, 390, 1280]) {
-        await page.setViewportSize({ width, height: 702 });
-        await page.evaluate(() => (window as LibraryWindow).bookLibraryFixture.edit());
+      for (const viewport of [{ width: 360, height: 702 }, { width: 390, height: 340 }, { width: 876, height: 947 }, { width: 1280, height: 702 }]) {
+        await page.setViewportSize(viewport);
+        const noteText = "导入的笔记。".repeat(600);
+        await page.evaluate((text) => {
+          const fixture = (window as LibraryWindow).bookLibraryFixture;
+          fixture.view({ ...fixture.note, text });
+        }, noteText);
+        const viewer = page.getByRole("dialog", { name: "查看阅读笔记", exact: true });
+        await expect(viewer.getByRole("region", { name: "笔记内容" })).toHaveText(noteText);
+        await expect(viewer.getByRole("button")).toHaveCount(1);
+        await expect(viewer.getByRole("textbox")).toHaveCount(0);
+        const edit = viewer.getByRole("button", { name: "编辑", exact: true });
+        await expect(edit).toBeInViewport({ ratio: 1 });
+        await edit.click();
+        await expect(viewer).toHaveCount(0);
         const editor = page.getByRole("dialog", { name: "阅读笔记", exact: true });
         await expect(editor).toBeVisible();
+        await expect(editor.getByLabel("笔记内容")).toHaveValue(noteText);
+        await expect(editor).not.toContainText(/示例图书|第一章|关闭时自动保存草稿/);
         const theme = await editor.locator(".book-action-dialog").evaluate(el => getComputedStyle(el).backgroundImage);
         expect(theme).toContain("linear-gradient");
         expect(theme).not.toBe(previousTheme);
@@ -90,12 +104,16 @@ for (const workspaceLayer of [5, 80]) {
         expect(overlap).toBe(true);
         await editor.getByLabel("笔记内容").fill("较长的感言。".repeat(400));
         expect(await editor.locator(".book-action-dialog").evaluate(el => getComputedStyle(el).backgroundImage)).toBe(theme);
-        await editor.locator(".book-action-dialog").evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await editor.locator(".book-note-body").evaluate(el => { el.scrollTop = el.scrollHeight; });
         const close = editor.getByRole("button", { name: "关闭", exact: true });
-        await expect(close).toBeInViewport();
+        await expect(close).toBeInViewport({ ratio: 1 });
+        const panelBox = (await editor.locator(".book-action-dialog").boundingBox())!;
+        const closeBox = (await close.boundingBox())!;
+        expect(closeBox.y).toBeGreaterThan(panelBox.y);
+        expect(closeBox.x + closeBox.width).toBeLessThan(panelBox.x + panelBox.width);
         expect(await editor.locator(".book-action-dialog").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         // Restore unchanged content so closing cannot write fixture data.
-        await editor.getByLabel("笔记内容").fill("导入的笔记");
+        await editor.getByLabel("笔记内容").fill(noteText);
         await editor.press("Escape");
         await expect(editor).toHaveCount(0);
       }
@@ -124,7 +142,9 @@ test("book colors are a preview until explicit collection, with accessible cance
     await expect(toolbar).toHaveCount(0);
     expect(writes).toHaveLength(1);
     expect(writes[0].color).toBe("#34a853");
-    await page.evaluate(() => { const fixture = (window as LibraryWindow).bookLibraryFixture; fixture.edit({ ...fixture.note, color: "#34a853" }); });
+    await page.evaluate(() => { const fixture = (window as LibraryWindow).bookLibraryFixture; fixture.view({ ...fixture.note, color: "#34a853" }); });
+    const viewer = page.getByRole("dialog", { name: "查看阅读笔记", exact: true });
+    await viewer.getByRole("button", { name: "编辑", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "阅读笔记", exact: true });
     await editor.getByRole("button", { name: "取消收藏", exact: true }).click();
     await expect(editor).toHaveCount(0);
@@ -132,7 +152,8 @@ test("book colors are a preview until explicit collection, with accessible cance
     expect(writes[1].color).toBeUndefined();
     expect(writes[1].text).toBe("导入的笔记");
     expect(deletes).toBe(0);
-    await page.evaluate(() => (window as LibraryWindow).bookLibraryFixture.edit());
+    await page.evaluate(() => (window as LibraryWindow).bookLibraryFixture.view());
+    await viewer.getByRole("button", { name: "编辑", exact: true }).click();
     await editor.getByRole("button", { name: "删除笔记", exact: true }).click();
     const confirmation = page.getByRole("dialog", { name: "删除这条阅读笔记？", exact: true });
     await confirmation.getByRole("button", { name: "取消", exact: true }).click();
