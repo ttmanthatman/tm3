@@ -630,8 +630,11 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await expect(frame.locator(`[data-book-note-id="${noteId}"]`)).toBeVisible();
       await library.getByRole("button", { name: "回到原文" }).click();
       await expect(library).toHaveCount(0);
+      await page.addStyleTag({ content: ":root { --reading-comment-font: cursive !important; }" });
+      const chatFont = await page.locator(".app-shell").evaluate(el => getComputedStyle(el).fontFamily);
       await frame.locator(`[data-book-note-id="${noteId}"]`).click();
       await expect(ownViewer).toContainText(`已修改 ${flow}`);
+      await expect(ownViewer.locator(".book-note-text")).toHaveCSS("font-family", chatFont);
       await expect(ownViewer.locator(".handwriting-message canvas")).toHaveCount(1);
       await ownViewer.press("Escape");
       await expect(ownViewer).toHaveCount(0);
@@ -645,10 +648,12 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await expect(noteCard).toBeVisible();
       await expect(noteCard.locator("..").locator(".reading-share-comment")).toHaveText(`笔记之外的感言 ${flow}`);
       await expect(noteCard.locator(".reading-share-note")).not.toContainText("笔记之外的感言");
+      await expect(noteCard.locator(".reading-share-note")).toHaveCSS("font-family", "cursive");
       await expect(page.locator(".book-share-message").filter({ hasText: `摘录之外的感言 ${flow}` }).locator("blockquote")).toContainText(notes[0].quote);
       await noteCard.getByRole("button", { name: `查看阅读笔记：${book.title}` }).click();
       const sharedViewer = page.getByRole("dialog", { name: "阅读笔记", exact: true });
       await expect(sharedViewer).toContainText(`摘录笔记 ${flow}`);
+      await expect(sharedViewer.locator(".book-note-text")).toHaveCSS("font-family", chatFont);
       await expect(sharedViewer.locator(".handwriting-message canvas")).toHaveCount(1);
       await sharedViewer.getByRole("button", { name: "关闭", exact: true }).click();
       const noteLink = noteCard.getByRole("link", { name: "跳转到原书位置" });
