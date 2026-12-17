@@ -15,7 +15,24 @@
   background-attachment: local;
   box-shadow: 0 24px 80px #35142655;
 }
-.book-action-dialog .modal-head, .book-action-dialog .book-note-heading { position: sticky; top: -20px; z-index: 2; background: var(--book-dialog-heading, #54203d); margin: -20px -20px 16px; padding: 16px 20px; border-bottom: 1px solid #fff2; }
+.book-action-dialog .modal-head { position: sticky; top: -20px; z-index: 2; background: var(--book-dialog-heading, #54203d); margin: -20px -20px 16px; padding: 16px 20px; border-bottom: 1px solid #fff2; }
+.small-modal.book-note-viewer, .small-modal.book-note-editor {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  padding: 16px;
+  overflow: hidden;
+}
+.small-modal.book-note-viewer { width: min(460px, 100%); }
+.book-note-body {
+  min-height: 0;
+  margin: 0 -5px;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.book-note-viewer .book-note-body > p { margin: 0; overflow-wrap: anywhere; }
+.book-note-viewer footer { flex: none; justify-content: flex-end; }
 .book-action-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; border: 1px solid #fff5; border-radius: 10px; padding: 6px 12px; color: #fff7ed; background: #fff2; font: inherit; cursor: pointer; }
 .book-action-dialog button:hover:not(:disabled) { background: #fff3; }
 .book-action-dialog button:disabled { opacity: .5; cursor: default; }

@@ -38,26 +38,24 @@ defineExpose({ edit: editor.edit });
 <template>
   <BookDialog :open="!!context" aria-label="阅读笔记" :busy="busy || handwritingOpen || deleteConfirmOpen" content-class="book-action-dialog book-note-editor" @close="editor.close">
     <template v-if="context">
-      <div class="book-note-heading">
-        <p>《{{ context.title }}》<span v-if="context.chapter"> · {{ context.chapter }}</span></p>
-        <button type="button" aria-label="关闭" :disabled="busy" @click="editor.close"><X :size="20" /></button>
+      <button class="book-note-close" type="button" aria-label="关闭" :disabled="busy" @click="editor.close"><X :size="20" /></button>
+      <div class="book-note-body">
+        <blockquote>{{ context.quote }}</blockquote>
+        <label>笔记内容<textarea v-model="text" :maxlength="BOOK_NOTE_TEXT_MAX" :disabled="busy" rows="6" placeholder="记下此刻的想法…" /></label>
+        <BookNoteContent :note="{ text: '', handwriting }" :active="!handwritingOpen" />
+        <p v-if="error" role="alert">{{ error }}</p>
+        <footer>
+          <button type="button" :disabled="busy || !hasContent" @click="editor.save(false)">{{ busy ? '保存中…' : '保存笔记' }}</button>
+          <button type="button" aria-label="手写笔记" title="手写笔记" :disabled="busy" @click="openHandwriting"><Brush :size="19" /></button>
+          <button v-if="handwriting" type="button" aria-label="清除手写内容" title="清除手写内容" :disabled="busy" @click="handwriting = null"><Trash2 :size="18" /></button>
+          <button class="book-note-share" type="button" aria-label="分享笔记到聊天室" title="分享笔记到聊天室" :disabled="busy || !hasContent" @click="share"><Send :size="19" /></button>
+        </footer>
+        <div v-if="existing" class="book-note-manage">
+          <button v-if="color" type="button" :disabled="busy" @click="editor.unfavorite">取消收藏</button>
+          <button type="button" :disabled="busy" @click="deleteConfirmOpen = true"><Trash2 :size="16" />{{ color ? '删除笔记与收藏' : '删除笔记' }}</button>
+        </div>
+        <small v-if="color">取消收藏会移除收藏颜色，保留笔记内容。</small>
       </div>
-      <blockquote>{{ context.quote }}</blockquote>
-      <label>笔记内容<textarea v-model="text" :maxlength="BOOK_NOTE_TEXT_MAX" :disabled="busy" rows="6" placeholder="记下此刻的想法…" /></label>
-      <BookNoteContent :note="{ text: '', handwriting }" :active="!handwritingOpen" />
-      <p v-if="error" role="alert">{{ error }}</p>
-      <footer>
-        <button type="button" :disabled="busy || !hasContent" @click="editor.save(false)">{{ busy ? '保存中…' : '保存笔记' }}</button>
-        <button type="button" aria-label="手写笔记" title="手写笔记" :disabled="busy" @click="openHandwriting"><Brush :size="19" /></button>
-        <button v-if="handwriting" type="button" aria-label="清除手写内容" title="清除手写内容" :disabled="busy" @click="handwriting = null"><Trash2 :size="18" /></button>
-        <button class="book-note-share" type="button" aria-label="分享笔记到聊天室" title="分享笔记到聊天室" :disabled="busy || !hasContent" @click="share"><Send :size="19" /></button>
-      </footer>
-      <div v-if="existing" class="book-note-manage">
-        <button v-if="color" type="button" :disabled="busy" @click="editor.unfavorite">取消收藏</button>
-        <button type="button" :disabled="busy" @click="deleteConfirmOpen = true"><Trash2 :size="16" />{{ color ? '删除笔记与收藏' : '删除笔记' }}</button>
-      </div>
-      <small v-if="color">取消收藏会移除收藏颜色，保留笔记内容。</small>
-      <small>关闭时自动保存草稿；分享后所选聊天室的成员可以查看。</small>
     </template>
   </BookDialog>
   <ConfirmDialog :open="deleteConfirmOpen" title="删除这条阅读笔记？" message="将同时移除这段文字的笔记、收藏和高亮。删除后无法恢复。" :busy="busy" :error="error" confirm-text="删除" danger @close="deleteConfirmOpen = false" @confirm="editor.remove" />
@@ -68,9 +66,8 @@ defineExpose({ edit: editor.edit });
     @draft-change="changeInk" @preferences-change="savePreferences" @close="handwritingOpen = false" @submit="finishInk" />
 </template>
 <style scoped>
-.book-note-heading { position: sticky; top: -20px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; padding: 4px 0 12px; }
-.book-note-heading p { margin: 6px 0; flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
-.book-note-heading button { flex-shrink: 0; }
+.book-note-close { align-self: flex-end; flex: none; width: 40px; height: 40px; padding: 0; }
+.book-note-body > blockquote { margin-top: 0; }
 .book-note-manage { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #fff3; }
 .book-note-share { margin-left: auto; }
 small { display: block; margin-top: 14px; line-height: 1.7; }

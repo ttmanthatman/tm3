@@ -516,6 +516,10 @@ for (const flow of ["scrolled", "paginated"] as const) {
       if (flow === "paginated") await page.setViewportSize({ width: 390, height: 844 });
       await expect(frame.locator(`[data-book-note-id="${noteId}"]`)).toBeVisible();
       await frame.locator(`[data-book-note-id="${noteId}"]`).click();
+      const ownViewer = page.getByRole("dialog", { name: "查看阅读笔记", exact: true });
+      await expect(ownViewer).toContainText(`摘录笔记 ${flow}`);
+      await expect(editor).toHaveCount(0);
+      await ownViewer.getByRole("button", { name: "编辑", exact: true }).click();
       await expect(editor.getByLabel("笔记内容")).toHaveValue(`摘录笔记 ${flow}`);
       await editor.getByRole("button", { name: "手写笔记", exact: true }).click();
       const writer = page.getByRole("dialog", { name: "逐字手写" });
@@ -626,6 +630,11 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await expect(frame.locator(`[data-book-note-id="${noteId}"]`)).toBeVisible();
       await library.getByRole("button", { name: "回到原文" }).click();
       await expect(library).toHaveCount(0);
+      await frame.locator(`[data-book-note-id="${noteId}"]`).click();
+      await expect(ownViewer).toContainText(`已修改 ${flow}`);
+      await expect(ownViewer.locator(".handwriting-message canvas")).toHaveCount(1);
+      await ownViewer.press("Escape");
+      await expect(ownViewer).toHaveCount(0);
       const sharedFraction = Number(await page.getByRole("slider", { name: "阅读进度" }).inputValue());
       await page.getByRole("button", { name: "从这里邀请共读" }).click();
       await expect(invitation).toContainText(`${Math.round(sharedFraction * 100)}%`);

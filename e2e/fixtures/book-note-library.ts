@@ -34,7 +34,7 @@ export async function mountBookNoteLibrary(root: HTMLElement) {
   return {
     note, pending, changed,
     select: () => { selection.value = { bookId: note.bookId, title: note.bookTitle, quote: note.quote, chapter: note.chapter, fraction: note.fraction }; },
-    edit: (next = note) => { actions.value?.openNote(next); },
+    view: (next = note) => { actions.value?.openNote(next); },
     open: () => { void actions.value?.showNotes({ bookId: 1, title: "示例图书", quote: "", chapter: "第一章", fraction: .15 }); },
     changeAccount: () => { if (store.account) store.account = { ...store.account, id: 2 }; },
     destroy: () => { app.unmount(); bookNotesClient.list = originalList; }

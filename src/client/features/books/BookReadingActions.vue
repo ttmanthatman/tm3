@@ -3,7 +3,7 @@ import "../stories/stories.css";
 import "./bookNotes.css";
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
 import { BookOpen, Heart, NotebookPen, Send, Sparkles, X } from "lucide-vue-next";
-import { BOOK_QUOTE_MAX, legacyBookNote, type BookNoteDTO, type BookNoteSharePayload } from "@shared/bookNotes";
+import { BOOK_QUOTE_MAX, bookNoteHasContent, legacyBookNote, type BookNoteDTO, type BookNoteSharePayload } from "@shared/bookNotes";
 import { bookLocatorSchema } from "@shared/bookLocator";
 import BookDialog from "./BookDialog.vue";
 import ConfirmDialog from "../../components/ui/ConfirmDialog.vue";
@@ -35,6 +35,7 @@ watch([shareChannelId, shareComment], () => { shareRequestId = crypto.randomUUID
 const editor = ref<InstanceType<typeof BookNoteEditor> | null>(null);
 const noteBusy = ref(false);
 const noteEditorOpen = ref(false);
+const viewedNote = ref<BookNoteDTO | null>(null);
 const sharedNote = ref<BookNoteDTO | null>(null);
 const libraryContext = ref<BookReadingContext | null>(null);
 const notes = ref<BookNoteDTO[]>([]);
@@ -96,6 +97,12 @@ async function sendShare() {
   emit('clear');
 }
 function edit(context: BookReadingContext, existing?: BookNoteDTO) { editor.value?.edit(context, existing); }
+function editViewedNote() {
+  const note = viewedNote.value;
+  if (!note) return;
+  viewedNote.value = null;
+  edit(noteContext(note), note);
+}
 function notesSaved(bookId: number) {
   emit('clear'); emit('notes-changed', bookId);
   if (libraryContext.value) void loadNotes(libraryContext.value);
@@ -117,7 +124,7 @@ function closeLibrary() {
   libraryContext.value = null;
   notes.value = []; notesError.value = ""; notesBusy.value = false;
 }
-watch(() => store.account?.id, () => { closeLibrary(); shareContext.value = null; sharedNote.value = null; });
+watch(() => store.account?.id, () => { closeLibrary(); viewedNote.value = null; shareContext.value = null; sharedNote.value = null; });
 onBeforeUnmount(() => { notesSequence++; });
 function noteContext(note: BookNoteDTO): BookReadingContext {
   return { bookId: note.bookId, title: note.bookTitle, chapter: note.chapter, fraction: note.fraction, quote: note.quote, ...(note.locator ? { locator: note.locator } : {}) };
@@ -143,7 +150,7 @@ async function shareStory(context: BookReadingContext) {
   catch (error) { notice.value = error instanceof Error ? error.message : "摘录卡片生成失败"; }
   finally { storyBusy.value = false; }
 }
-defineExpose({ showFavorites: () => { favoritesOpen.value = true; }, share, showNotes: loadNotes, openNote: (note: BookNoteDTO) => edit(noteContext(note), note) });
+defineExpose({ showFavorites: () => { favoritesOpen.value = true; }, share, showNotes: loadNotes, openNote: (note: BookNoteDTO) => { if (available.value) viewedNote.value = note; } });
 </script>
 
 <template>
@@ -191,6 +198,15 @@ defineExpose({ showFavorites: () => { favoritesOpen.value = true; }, share, show
     </template>
   </BookDialog>
   <BookDialog :open="favoritesOpen" title="图书收藏夹" content-class="book-action-dialog" @close="favoritesOpen = false; emit('favorites-changed')"><BookFavorites v-if="favoritesOpen" @changed="emit('notes-changed', $event)" @navigate="favoritesOpen = false; emit('jump', $event); emit('favorites-changed')" /></BookDialog>
+  <BookDialog :open="!!viewedNote" aria-label="查看阅读笔记" content-class="book-action-dialog book-note-viewer" @close="viewedNote = null">
+    <template v-if="viewedNote">
+      <div class="book-note-body" role="region" aria-label="笔记内容" tabindex="0">
+        <BookNoteContent v-if="bookNoteHasContent(viewedNote)" :note="viewedNote" />
+        <p v-else>{{ viewedNote.quote }}</p>
+      </div>
+      <footer><button type="button" @click="editViewedNote">编辑</button></footer>
+    </template>
+  </BookDialog>
   <BookNoteEditor ref="editor" @open="noteEditorOpen = $event" @saved="notesSaved" @share="shareNote" />
   <ConfirmDialog :open="!!deleteNote" title="删除这条阅读笔记？" message="删除后无法恢复。" :busy="noteBusy" confirm-text="删除" @close="deleteNote = null" @confirm="removeNote" />
   </div>
