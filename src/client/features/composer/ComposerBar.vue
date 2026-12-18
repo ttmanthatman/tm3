@@ -62,6 +62,7 @@ const props = defineProps<{
   onBottleReading: (active: boolean) => void;
   openSocial: (mode: "poll" | "bottle") => void;
   emojiContextKey: string;
+  sendSticker: (file: File) => void;
   closeComposerPanels: () => void;
   selectedMusicMention: MusicTrackDTO | null;
   listenMusicMentions: MusicTrackDTO[];
@@ -157,6 +158,11 @@ function bindPreviewAudioEl(el: Element | ComponentPublicInstance | null) {
 }
 
 const studyRoom = computed(() => isBibleStudyRoom(appearanceStore.currentChannel?.directKey));
+const stickersAvailable = computed(() => {
+  const { account, currentChannel } = appearanceStore;
+  return !!account && !account.isGuest && !studyRoom.value && !props.prayerOnly && !props.graceOnly
+    && (currentChannel?.kind === "standard" || currentChannel?.kind === "direct") && currentChannel.canWrite !== false;
+});
 const bottleShore = ref<InstanceType<typeof BottleShore> | null>(null);
 defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requestMotionPermission() });
 </script>
@@ -224,8 +230,10 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
           :context-key="emojiContextKey"
           :composer-panel="composerPanel"
           :disabled="isRecording"
+          :stickers-available="stickersAvailable"
           @open="closeComposerPanels"
           @choose="chooseEmoji"
+          @sticker="sendSticker"
         />
         <button
           v-if="canSendText"

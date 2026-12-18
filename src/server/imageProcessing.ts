@@ -69,6 +69,33 @@ export async function compressImageFile(inputPath: string, outputDir: string, op
   }
 }
 
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+export async function hasPngAnimation(filePath: string) {
+  const file = await fs.promises.open(filePath, "r");
+  const chunk = Buffer.alloc(8);
+  try {
+    const { size } = await file.stat();
+    if ((await file.read(chunk, 0, 8, 0)).bytesRead !== 8 || !chunk.equals(PNG_SIGNATURE)) return false;
+
+    // APNG's animation control chunk must occur before the first image data chunk.
+    for (let offset = 8; offset + 12 <= size;) {
+      if ((await file.read(chunk, 0, 8, offset)).bytesRead !== 8) return false;
+      const length = chunk.readUInt32BE(0);
+      const type = chunk.toString("latin1", 4, 8);
+      const dataOffset = offset + 8;
+      offset = dataOffset + length + 4; // Include the CRC.
+      if (offset > size || type === "IDAT" || type === "IEND") return false;
+      if (type === "acTL") {
+        return length === 8 && (await file.read(chunk, 0, 8, dataOffset)).bytesRead === 8 && chunk.readUInt32BE(0) > 0;
+      }
+    }
+    return false;
+  } finally {
+    await file.close();
+  }
+}
+
 export async function validateStoredImage(filePath: string, expectedFormat?: "gif" | "png") {
   try {
     const metadata = await sharp(filePath, { failOn: "error", limitInputPixels: 40_000_000 }).metadata();
@@ -112,6 +139,8 @@ export async function writeImageThumbnail(storedPath: string) {
     const source = sharp(storedPath, { animated: true, failOn: "error", limitInputPixels: 40_000_000 });
     const metadata = await source.metadata();
     if (!metadata.width || !metadata.height || Math.max(metadata.width, metadata.height) <= IMAGE_THUMB_MAX_DIMENSION) return;
+    // Sharp does not expose APNG frames to the thumbnail encoder.
+    if (metadata.format === "png" && await hasPngAnimation(storedPath)) return;
     await sharp(storedPath, { animated: true, failOn: "error", limitInputPixels: 40_000_000 })
       .rotate()
       .resize({ width: IMAGE_THUMB_MAX_DIMENSION, height: IMAGE_THUMB_MAX_DIMENSION, fit: "inside", withoutEnlargement: true })
