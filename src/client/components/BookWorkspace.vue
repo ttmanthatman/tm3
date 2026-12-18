@@ -4,7 +4,7 @@
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { Columns2, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
+import { ArrowLeft, Columns2, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
 import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
@@ -145,6 +145,7 @@ async function showBookFavorites() {
   actions.value?.showFavorites();
 }
 function jumpToLocation(location: BookLocation) {
+  linkReturn.value = null;
   clearSelection();
   void quoteNavigation.jump(location);
 }
@@ -212,6 +213,8 @@ const chapterLabel = ref("");
 const progressLabel = ref("0%");
 const sliderValue = ref(0);
 const footnoteOpen = ref(false);
+const linkReturn = ref<(() => Promise<unknown>) | null>(null);
+const linkReturnBusy = ref(false);
 const footnoteError = ref("");
 const footnoteText = ref("");
 const footnoteHost = ref<HTMLElement | null>(null);
@@ -426,6 +429,7 @@ function closeBookView() {
   noteHighlights.reset();
   resetSelection();
   closeFootnote();
+  linkReturn.value = null;
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -606,10 +610,11 @@ function showNavigationError(cause: unknown) {
 }
 
 function jumpTo(href: string) {
+  linkReturn.value = null;
   quoteNavigation.clear();
   tocOpen.value = false;
   if (continuousReader) void continuousReader.goToHref(href).catch(showNavigationError);
-  else void (view as unknown as { goTo(target: string): Promise<void> })?.goTo?.(href);
+  else void view?.goTo(href);
 }
 
 type RelocateDetail = {
@@ -682,9 +687,9 @@ function onContinuousDocumentLoad(doc: Document, index: number) {
       const rawHref = anchor.getAttribute("href");
       if (!rawHref) return;
       event.preventDefault();
-      if (openCurrentDocumentFootnote(doc, anchor, rawHref)) return;
+      if (rawHref.startsWith("#") && openCurrentDocumentFootnote(doc, anchor, rawHref)) return;
       const href = epubBook?.sections[index]?.resolveHref?.(rawHref) ?? rawHref;
-      followBookLink(anchor, href);
+      followBookLink(anchor, href, index);
       return;
     }
     if (hasTextSelection(doc) || audiobook.handleClick(doc, event)) return;
@@ -932,7 +937,7 @@ function bindDocumentTouch(doc: Document) {
   doc.addEventListener("touchcancel", onDocTouchEnd, { passive: true });
 }
 
-function followBookLink(anchor: Element, href: string) {
+function followBookLink(anchor: Element, href: string, index: number) {
   if (!epubBook) return;
   const resolution = resolveBookLink(epubBook, footnoteHandler, anchor, href);
   if (resolution.kind === "footnote") {
@@ -943,7 +948,24 @@ function followBookLink(anchor: Element, href: string) {
   } else if (resolution.kind === "external") {
     window.open(href, "_blank", "noopener");
   } else if (continuousReader) {
-    void continuousReader.goToHref(href).catch(showNavigationError);
+    const reader = continuousReader;
+    const returnToSource = href.includes("#") ? reader.captureLinkReturn(index) : null;
+    void reader.goToHref(href).then(navigated => {
+      if (navigated && continuousReader === reader) linkReturn.value = returnToSource;
+    }).catch(showNavigationError);
+  }
+}
+
+async function returnFromBookLink() {
+  const restore = linkReturn.value;
+  if (!restore || linkReturnBusy.value) return;
+  linkReturnBusy.value = true;
+  try {
+    if (await restore() && linkReturn.value === restore) linkReturn.value = null;
+  } catch (error) {
+    showNavigationError(error);
+  } finally {
+    linkReturnBusy.value = false;
   }
 }
 
@@ -951,11 +973,25 @@ function onViewLink(event: Event) {
   if (!epubBook) return;
   const detail = (event as CustomEvent<{ a: Element; href: string }>).detail;
   const ownerDocument = detail.a.ownerDocument;
-  if (ownerDocument && openCurrentDocumentFootnote(ownerDocument, detail.a, detail.href)) {
+  const rawHref = detail.a.getAttribute("href") ?? "";
+  if (ownerDocument && rawHref.startsWith("#") && openCurrentDocumentFootnote(ownerDocument, detail.a, rawHref)) {
     event.preventDefault();
     return;
   }
   const resolution = resolveBookLink(epubBook, footnoteHandler, detail.a, detail.href);
+  if (resolution.kind === "navigate" && view) {
+    const reader = view;
+    const cfi = detail.href.includes("#") ? reader.lastLocation?.cfi : undefined;
+    if (!cfi) {
+      linkReturn.value = null;
+      return;
+    }
+    event.preventDefault();
+    void reader.goTo(detail.href).then(navigated => {
+      if (navigated && view === reader) linkReturn.value = () => reader.goTo(cfi);
+    }).catch(showNavigationError);
+    return;
+  }
   if (resolution.kind !== "footnote") return;
   event.preventDefault();
   void resolution.task.catch(() => {
@@ -991,6 +1027,7 @@ function onViewLoad(event: Event) {
 }
 
 function onSliderInput(event: Event) {
+  linkReturn.value = null;
   quoteNavigation.clear();
   const value = Number((event.target as HTMLInputElement).value);
   if (continuousReader) void continuousReader.goToFraction(value).catch(showNavigationError);
@@ -1155,11 +1192,15 @@ defineExpose({ reload: loadShelf });
         :top-bar="topBarElement" :bottom-bar="bottomBarElement" :chrome="chromeVisible" :active="active" :width="noteWidth"
         @resize="noteWidth = $event" @close="toggleNoteSplit" @library="showBookNotes" @edit="actions?.editNote($event)" />
 
+      <button v-if="linkReturn" type="button" class="book-bar-btn book-link-return" :disabled="linkReturnBusy" @click="returnFromBookLink">
+        <ArrowLeft :size="18" aria-hidden="true" />返回原处
+      </button>
+
       <div v-if="footnoteOpen" class="book-footnote-backdrop" @click.self="closeFootnote">
         <section class="book-footnote" role="dialog" aria-modal="true" aria-label="脚注">
           <header class="book-footnote-head">
             <strong>脚注</strong>
-            <button class="book-bar-btn" type="button" aria-label="关闭脚注" @click="closeFootnote"><X :size="18" /></button>
+            <button class="book-bar-btn" type="button" @click="closeFootnote"><ArrowLeft :size="18" aria-hidden="true" />返回正文</button>
           </header>
           <div v-if="footnoteError" class="book-footnote-error">{{ footnoteError }}</div>
           <div v-else-if="footnoteText" class="book-footnote-text">{{ footnoteText }}</div>
@@ -1413,6 +1454,15 @@ defineExpose({ reload: loadShelf });
   .book-footer-main .book-bar-btn { min-width: 38px; }
 }
 
+.book-link-return {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(72px + var(--safe-bottom, 0px));
+  left: calc(12px + var(--safe-left, 0px));
+  background: #faf7f0;
+  box-shadow: 0 2px 12px #0003;
+}
+.book-reader[data-theme="dark"] .book-link-return { background: #26211c; }
 .book-footnote-backdrop {
   position: absolute;
   inset: 0;

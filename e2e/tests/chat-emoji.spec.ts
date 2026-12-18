@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { launchWebKitServer } from "../helpers/webkit.js";
-import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
+import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 
 for (const scenario of [
   { width: 360, height: 780, browserName: "chromium" as const },
@@ -100,3 +100,68 @@ for (const scenario of [
     }
   });
 }
+
+test("动图表情可上传、按账号访问、发送原文件和移除", async ({ page, request }) => {
+  const name = `验收动图-${Date.now()}`;
+  const gif = Buffer.from("R0lGODlhEAAQAIAAAExpcf8AACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFMgAAACwAAAAAEAAQAAACDoyPqcvtD6OctNqLsz4FACH5BAUyAAAALAAAAAAQABAAgExpcQAA/wIOjI+py+0Po5y02ouzPgUAOw==", "base64");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  await page.goto("/");
+  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  const panel = page.getByRole("dialog", { name: "微信表情" });
+  const openStickerPanel = async () => {
+    await page.getByRole("button", { name: "表情", exact: true }).click();
+    await panel.getByRole("button", { name: "动图表情", exact: true }).click();
+  };
+  const textarea = page.locator(".composer textarea");
+  await textarea.fill("保留的文字草稿");
+  await openStickerPanel();
+  const upload = panel.getByLabel("选择动图文件");
+  await upload.setInputFiles({ name: "invalid.gif", mimeType: "image/gif", buffer: Buffer.from("invalid") });
+  await expect(panel.getByRole("alert")).toContainText("invalid.gif");
+  await upload.setInputFiles({ name: `${name}.gif`, mimeType: "image/gif", buffer: gif });
+  await expect(panel.getByRole("button", { name: `发送 ${name}` })).toBeEnabled();
+  await expect.poll(() => panel.locator(".chat-sticker-grid img").first().evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
+  const list = await request.get("/api/chat-stickers", { headers });
+  const { stickers } = await list.json();
+  const id = stickers.find((sticker: { name: string }) => sticker.name === name).id;
+  const asset = `/api/chat-stickers/${encodeURIComponent(id)}/content`;
+  expect((await request.get(asset)).status()).toBe(401);
+  const member = { ...E2E_MEMBER, username: `sticker-member-${Date.now()}` };
+  const registered = await request.post("/api/admin/accounts", { headers, data: member });
+  expect(registered.ok()).toBe(true);
+  const { account } = await registered.json();
+  try {
+    const memberLogin = await request.post("/api/auth/login", { data: member });
+    expect(memberLogin.ok()).toBe(true);
+    const memberHeaders = { Authorization: `Bearer ${(await memberLogin.json()).token}` };
+    expect((await request.get(asset, { headers: memberHeaders })).status()).toBe(404);
+    await request.delete(`/api/chat-stickers/${encodeURIComponent(id)}`, { headers: memberHeaders });
+  } finally {
+    await request.delete(`/api/admin/accounts/${account.id}`, { headers });
+  }
+  expect(await (await request.get(asset, { headers })).body()).toEqual(gif);
+
+  const publish = page.waitForResponse(response => response.url().endsWith("/api/files/upload") && response.request().method() === "POST");
+  await panel.getByRole("button", { name: `发送 ${name}` }).click();
+  const published = await publish;
+  expect(published.ok()).toBe(true);
+  const { message } = await published.json();
+  expect(message).toMatchObject({ type: "image", fileName: `${name}.gif` });
+  expect(await (await request.get(`/api/files/${message.id}`, { headers })).body()).toEqual(gif);
+  await expect(textarea).toHaveValue("保留的文字草稿");
+
+  await page.reload();
+  await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  await openStickerPanel();
+  await expect(panel.getByRole("button", { name: `发送 ${name}` })).toBeEnabled();
+  await panel.getByRole("button", { name: "管理", exact: true }).click();
+  await panel.getByRole("button", { name: `移除 ${name}` }).click();
+  await expect(panel.getByRole("button", { name: `移除 ${name}` })).toHaveCount(0);
+  expect((await request.get(asset, { headers })).status()).toBe(404);
+  expect(await (await request.get(`/api/files/${message.id}`, { headers })).body()).toEqual(gif);
+});

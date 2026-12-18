@@ -5204,6 +5204,7 @@ const chatHeaderBindings = computed(() => ({
   jumpToMessageInChannel: jumpToSearchMessage
 }));
 const composerBindings = computed(() => ({
+  sendSticker: (file: File) => { void uploadPickedFile(file, true); },
   emojiContextKey: `${store.account?.id}:${store.currentChannelId}:${store.prayerOnly}:${store.graceOnly}`,
   closeComposerPanels: () => { composerPanel.value = null; },
   selectedMusicMention: selectedMusicMention.value,

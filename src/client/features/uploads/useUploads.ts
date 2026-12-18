@@ -33,7 +33,7 @@ interface UseUploadsOptions {
   keepOriginalImages: Ref<boolean>;
   isMusicChannel: () => boolean;
   scrollBottom: (smooth?: boolean) => void;
-  uploadFile: (file: File, options?: { voice?: boolean; durationMs?: number; waveform?: number[]; pendingMessageId?: number; originalImage?: boolean; channelId?: number }) => Promise<{ success: boolean; duplicate: boolean; skipped: boolean }>;
+  uploadFile: (file: File, options?: { voice?: boolean; durationMs?: number; waveform?: number[]; pendingMessageId?: number; originalImage?: boolean; channelId?: number; suppressAlert?: boolean }) => Promise<{ success: boolean; duplicate: boolean; skipped: boolean }>;
   // While a story workspace/composer covers the chat pane, drops there must
   // never silently publish into the channel.
   dragBlocked?: () => boolean;
@@ -249,15 +249,15 @@ export function useUploads(options: UseUploadsOptions) {
     return options.keepOriginalImages.value && isImageFile(file);
   }
 
-  async function uploadPickedFile(file: File) {
+  async function uploadPickedFile(file: File, sticker = false) {
     if (options.isMusicChannel() && !/\.(mp3|m4a)$/i.test(file.name)) {
       alert("音乐频道只支持上传 MP3 和 M4A 文件");
       return { success: false, duplicate: false, skipped: false };
     }
-    const uploadOptions = { originalImage: shouldKeepOriginalImage(file) };
+    const uploadOptions = { originalImage: sticker || shouldKeepOriginalImage(file) };
     const pending = await pushPendingFileMessage(file, uploadOptions);
     if (!pending) return { success: false, duplicate: false, skipped: true };
-    return options.uploadFile(file, { ...uploadOptions, pendingMessageId: pending.id, channelId: pending.channelId });
+    return options.uploadFile(file, { ...uploadOptions, pendingMessageId: pending.id, channelId: pending.channelId, suppressAlert: sticker });
   }
 
   function handlePickedFile(event: Event) {

@@ -30,7 +30,9 @@ const CHAPTER = `<?xml version="1.0" encoding="utf-8"?>
     <h1>第一章</h1>
     <p id="tap-target">这是用于验证手机点按控制栏的正文。</p>
     <p>这里有一个脚注<a id="fnref" epub:type="noteref" href="#fn1">1</a>。</p>
+    <p>也有一条旧版尾注<a id="legacy-ref" href="#legacy-note">[2]</a>。</p>
     <div style="height: 1800px"></div>
+    <p id="legacy-note">这条旧版尾注没有回链。</p>
     <aside id="fn1" epub:type="footnote"><p>《大离婚》同类 EPUB 脚注内容。</p><a epub:type="backlink" href="#fnref">返回</a></aside>
   </body>
 </html>`;
@@ -317,7 +319,18 @@ test("iPhone 滚动控制栏、滚动边距和同页 EPUB 脚注可用", async (
     await page.touchscreen.tap(footnoteBox.x + footnoteBox.width / 2, footnoteBox.y + footnoteBox.height / 2);
     const footnote = page.getByRole("dialog", { name: "脚注" });
     await expect(footnote).toContainText("《大离婚》同类 EPUB 脚注内容。");
-    await expect(footnote).not.toContainText("返回");
+    const scrolledAt = await continuous.evaluate(element => element.scrollTop);
+    await footnote.getByRole("button", { name: "返回正文" }).click();
+    await expect(footnote).toBeHidden();
+    await expect.poll(() => continuous.evaluate(element => element.scrollTop)).toBeCloseTo(scrolledAt, 0);
+
+    await frame.locator("#legacy-ref").click();
+    const returnButton = page.getByRole("button", { name: "返回原处" });
+    await expect(returnButton).toBeVisible();
+    await expect.poll(() => continuous.evaluate(element => element.scrollTop)).toBeGreaterThan(scrolledAt + 500);
+    await returnButton.click();
+    await expect(returnButton).toBeHidden();
+    await expect.poll(() => continuous.evaluate(element => element.scrollTop)).toBeCloseTo(scrolledAt, 0);
   } finally {
     await context.close();
     await request.delete(`/api/admin/books/${book.id}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -380,6 +393,44 @@ async function readingFrame(page: Page): Promise<Frame> {
   }).toBe(true);
   return match!;
 }
+
+
+test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) => {
+  test.setTimeout(60_000);
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+  const title = `分页脚注-${randomUUID().slice(0, 8)}`;
+  const upload = await request.post("/api/admin/books", { headers, multipart: {
+    file: { name: "paginated-footnote.epub", mimeType: "application/epub+zip",
+      buffer: await buildEpub(title, CHAPTER.replace('<div style="height: 1800px"></div>',
+        `<div>${Array.from({ length: 70 }, (_, index) => `<p>分页占位段落 ${index}。</p>`).join("")}</div>`)) }
+  } });
+  expect(upload.ok()).toBe(true);
+  const { book } = await upload.json() as { book: { id: number } };
+  const browser = await webkit.launch();
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await blockPublicNetwork(page);
+    await page.addInitScript(() => localStorage.setItem("book-reader-style", JSON.stringify({ flow: "paginated" })));
+    await login(page);
+    await page.getByRole("button", { name: "打开图书室" }).click();
+    await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+    await page.getByRole("button", { name: `阅读《${title}》` }).click();
+    const frame = await readingFrame(page);
+    await frame.locator("#legacy-ref").click();
+    const back = page.getByRole("button", { name: "返回原处" });
+    await expect(back).toBeVisible();
+    await expect(frame.locator("#legacy-note")).toBeInViewport();
+    await back.click();
+    await expect(back).toBeHidden();
+    await expect(frame.locator("#legacy-ref")).toBeInViewport();
+  } finally {
+    await context.close();
+    await browser.close();
+    await request.delete(`/api/admin/books/${book.id}`, { headers });
+  }
+});
 
 
 for (const flow of ["scrolled", "paginated"] as const) {

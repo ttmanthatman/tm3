@@ -246,6 +246,7 @@ export function resolveBookLink(
 type FoliateView = HTMLElement & {
   open(book: unknown): Promise<void>;
   close(): void;
+  goTo(target: string): Promise<unknown>;
   goToFraction(fraction: number): Promise<void>;
   getSectionFractions(): number[];
   renderer: {
@@ -261,7 +262,7 @@ type FoliateView = HTMLElement & {
     page?: number;
     pages?: number;
   };
-  lastLocation?: { range?: Range };
+  lastLocation?: { cfi?: string; range?: Range };
   book: EpubBook & {
     // foliate 的节对象；load() 预取该节内容（内部带缓存与引用计数，重复调用便宜）
   } | null;
@@ -476,28 +477,47 @@ export class ContinuousBookReader {
     this.reportLocation();
   }
 
-  async goToHref(href: string): Promise<void> {
+  async goToHref(href: string): Promise<boolean> {
+    const resolved = this.book.resolveHref?.(href);
+    if (!resolved) return false;
+    return this.goToSectionPosition(resolved.index, doc => {
+      const anchor = resolved.anchor?.(doc);
+      const rect = anchor && typeof anchor !== "number" && "getBoundingClientRect" in anchor
+        ? anchor.getBoundingClientRect()
+        : null;
+      return rect?.top ?? 0;
+    });
+  }
+
+  captureLinkReturn(index: number): () => Promise<boolean> {
+    const wrapper = this.wrappers[index];
+    const offset = this.element.scrollTop - wrapper.offsetTop;
+    const visible = this.captureAnchor();
+    const anchor = visible?.doc === this.frames[index]?.contentDocument ? visible : null;
+    const inset = anchor ? anchor.top - this.element.getBoundingClientRect().top : 0;
+    return () => this.goToSectionPosition(index, doc => {
+      const top = anchor ? bookViewAnchorTop({ ...anchor, doc }) : null;
+      return top === null ? offset : top - wrapper.getBoundingClientRect().top - inset;
+    });
+  }
+
+  private async goToSectionPosition(index: number, offset: (doc: Document) => number): Promise<boolean> {
     const request = ++this.navigation;
     this.layoutAnchor = null;
-    const resolved = this.book.resolveHref?.(href);
-    if (!resolved) return;
-    this.targetIndex = resolved.index;
+    this.targetIndex = index;
     this.pendingNavigation = { request };
-    try { await this.loadSection(resolved.index, false, true); }
+    try { await this.loadSection(index, false, true); }
     finally { if (this.pendingNavigation?.request === request) this.pendingNavigation = null; }
-    if (this.destroyed || request !== this.navigation) return;
-    const wrapper = this.wrappers[resolved.index];
-    const doc = this.frames[resolved.index]?.contentDocument;
-    if (!wrapper || !doc) return;
-    const anchor = resolved.anchor?.(doc);
-    const rect = anchor && typeof anchor !== "number" && "getBoundingClientRect" in anchor
-      ? anchor.getBoundingClientRect()
-      : null;
-    this.scrollTo(wrapper.offsetTop + (rect?.top ?? 0));
-    this.prefetch(resolved.index + 1);
+    if (this.destroyed || request !== this.navigation) return false;
+    const wrapper = this.wrappers[index];
+    const doc = this.frames[index]?.contentDocument;
+    if (!wrapper || !doc) return false;
+    this.scrollTo(wrapper.offsetTop + offset(doc));
+    this.prefetch(index + 1);
     this.lastAnchor = this.captureAnchor();
     this.reportLocation();
     this.prefetchViewport();
+    return true;
   }
 
   setStyle(style: ReaderStyle): void {

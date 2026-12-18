@@ -71,6 +71,7 @@ import { registerTranscribeRoutes } from "./routes/transcribe.js";
 import { registerMessageSearchRoutes } from "./routes/messageSearch.js";
 import { createVoiceAsrService } from "./voiceAsr.js";
 import { registerWallpaperRoutes } from "./routes/wallpaper.js";
+import { registerChatStickerRoutes } from "./routes/chatStickers.js";
 import { createAppearanceService, registerAppearanceRoutes, saveImageUpload } from "./routes/appearance.js";
 import { registerReadingFontRoutes } from "./routes/readingFont.js";
 import { registerAuthRoutes } from "./routes/auth.js";
@@ -4390,6 +4391,12 @@ registerNotificationsRoutes(app, {
 });
 
 registerWhyTopicsRoutes(app, { requireAuth });
+
+registerChatStickerRoutes(app, {
+  directory: path.join(STORAGE_ROOT, "chat-stickers"),
+  requireAuth,
+  authFor: request => (request as AuthedRequest).auth
+});
 
 registerWallpaperRoutes(app, { prisma, requireAuth, appearance: appearanceService, changed: (accountId) => {
   if (accountId) io.to(`acct:${accountId}`).emit("wallpaper:updated");
