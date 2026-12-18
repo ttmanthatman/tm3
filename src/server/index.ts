@@ -61,6 +61,7 @@ import { createCalendarScheduler } from "./services/calendar.js";
 import { registerChainRoutes } from "./routes/chains.js";
 import { registerAdminLogRoutes } from "./routes/adminLogs.js";
 import { configuredUpdateBranch, registerAdminUpdateRoutes, UPDATE_REPO_URL } from "./routes/adminUpdate.js";
+import { registerThemePackRoutes } from "./routes/themePacks.js";
 import { registerThemeStylesRoutes } from "./routes/themeStyles.js";
 import { createThemeStylesService } from "./services/themeStyles.js";
 import { currentBuildInfo } from "./buildInfo.js";
@@ -4337,6 +4338,7 @@ registerWeChatRelayRoutes(app, {
 registerSystemRoutes(app);
 
 registerAdminUpdateRoutes(app, { requireAdmin });
+registerThemePackRoutes(app, requireAdmin);
 registerThemeStylesRoutes(app, {
   requireAdmin, io,
   styles: createThemeStylesService({

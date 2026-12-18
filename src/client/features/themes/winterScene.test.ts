@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { winterSceneFrame, winterWallpaperSettings } from "./winterScene.js";
-import { winterPanoramas, winterScene } from "./winterScenes.js";
 import { initialWallpaperPanOffset, wallpaperPanBounds } from "../../../shared/wallpaperPan.js";
+import { readFileSync } from "node:fs";
+import { wallpaperScene } from "./winterScenes.js";
+import { themeManifest } from "../../../shared/themePack.js";
+
+function resources(name: string) {
+  return themeManifest.parse(JSON.parse(readFileSync(`public/themes/${name}/theme.json`, "utf8"))).resources;
+}
+const winterScene = (orientation: "portrait" | "landscape", symbol: "cross" | "star") =>
+  wallpaperScene(resources("christmas"), orientation, symbol);
+const winterPanoramas = ["sunny-winter", "old-town-winter"].map(name => wallpaperScene(resources(name), "landscape", "cross"));
 
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
 

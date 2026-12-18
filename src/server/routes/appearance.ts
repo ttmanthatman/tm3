@@ -1,4 +1,5 @@
-import { builtInThemes, defaultPalette, surfaceDefaults, THEME_FONTS, type ThemeSurface } from "../../shared/themes.js";
+import { bundledThemes, readThemeResources } from "../services/themePacks.js";
+import { defaultPalette, surfaceDefaults, THEME_FONTS, type ThemeSurface } from "../../shared/themes.js";
 import { cleanRainbowOrbit, RAINBOW_MAX_COLORS, RAINBOW_MAX_WIDTH } from "../../shared/rainbowOrbit.js";
 import crypto from "node:crypto";
 import { parseReadingFont, READING_FONT_SETTING } from "../../shared/readingFont.js";
@@ -40,7 +41,7 @@ import { compressImageFile, IMAGE_EXTENSIONS, shortStorageFileName, validateStor
 import { parseJsonField } from "../textUtils.js";
 import { BG_DIR, PARALLAX_DIR, safeUnlink } from "../storageDirs.js";
 
-export const THEMES = new Set(builtInThemes.map(theme => theme.id));
+export const THEMES = new Set(bundledThemes.map(theme => theme.id));
 const WALLPAPER_FITS = new Set(["cover", "contain", "stretch", "repeat", "pan"]);
 const LOGIN_BACKGROUND_FITS = new Set(["cover", "contain", "stretch", "repeat"]);
 const LOGIN_FORM_POSITIONS = new Set(["top", "middle", "bottom"]);
@@ -108,8 +109,9 @@ export function cleanCustomThemes(input: unknown): ThemeDTO[] {
       const name = String(row.name || "").trim().slice(0, 24) || "自定义主题";
       return {
         id, name, palette: cleanThemePalette(row.palette),
+        ...(typeof row.pack === "string" && row.pack ? { pack: row.pack } : {}),
         font: THEME_FONTS.find(font => font === row.font) || "system",
-        wallpaper: row.wallpaper === "winter" || row.wallpaper === "sunny-winter" || row.wallpaper === "old-town-winter"
+        wallpaper: (row.wallpaper === "package" && !!row.pack) || row.wallpaper === "winter" || row.wallpaper === "sunny-winter" || row.wallpaper === "old-town-winter"
           ? row.wallpaper : "shared" as const,
         snowCaps: row.snowCaps === true, snowfall: row.snowfall === true
       };
@@ -210,7 +212,9 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
       prayerBubbleOtherColor: cleanHexColor(settings.get("prayerBubbleOtherColor"), "#fffaf0"),
       flashEffect: cleanFlashEffect(parseJsonField(settings.get("flashEffect"), DEFAULT_FLASH_EFFECT)),
       handwritingSettings: normalizeHandwritingGlobalSettings(parseJsonField(settings.get("handwritingSettings"), null)),
-      customThemes,
+      bundledThemes,
+      customThemes: await Promise.all(customThemes.map(async theme => theme.pack
+        ? { ...theme, resources: await readThemeResources(theme.pack) } : theme)),
       winterTowerSymbol: settings.get("winterTowerSymbol") === "star" ? "star" : "cross",
       defaultTheme: THEMES.has(defaultTheme) || customThemes.some(theme => theme.id === defaultTheme) ? defaultTheme : "wechat",
       rainbowOrbit: cleanRainbowOrbit(parseJsonField(settings.get("rainbowOrbit"), null)),
@@ -446,6 +450,13 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
       })
       .parse(request.body);
     const custom = body.customThemes === undefined ? undefined : cleanCustomThemes(body.customThemes);
+    if (custom) {
+      for (const theme of custom) {
+        if (theme.pack && !await readThemeResources(theme.pack)) {
+          return reply.code(400).send({ success: false, message: "找不到主题资源，请重新上传主题包" });
+        }
+      }
+    }
     if (body.defaultTheme && !THEMES.has(body.defaultTheme)) {
       const exists = custom ? custom.some(theme => theme.id === body.defaultTheme) : await themeExists(body.defaultTheme);
       if (!exists) return reply.code(400).send({ success: false, message: "默认主题不存在" });

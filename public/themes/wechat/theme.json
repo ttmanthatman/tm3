@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "wechat",
+  "name": "微信绿",
+  "palette": {
+    "accent": "#1aad19",
+    "accentDark": "#129611",
+    "buttonText": "#ffffff",
+    "bg": "#ededed",
+    "chatBg": "#ededed",
+    "panel": "#f7f7f7",
+    "line": "#d9d9d9",
+    "text": "#111111",
+    "muted": "#7b7b7b",
+    "bubbleOther": "#ffffff",
+    "bubbleOtherText": "#111111",
+    "bubbleMine": "#95ec69",
+    "bubbleMineText": "#111111"
+  },
+  "resources": {}
+}

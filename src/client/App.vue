@@ -252,8 +252,9 @@ import { useMessageSelection } from "./features/messages/useMessageSelection";
 import { useHandwritingPreferences } from "./features/handwriting/handwritingPreferences";
 import { HANDWRITING_DEFAULT_GLOBAL_SETTINGS, HANDWRITING_DEFAULT_PREFERENCES } from "@shared/handwriting";
 import type { AccountDTO } from "@shared/types";
-import { builtInThemes, CHRISTMAS_THEME, resolveTheme, selectedTheme } from "@shared/themes";
-import { useDocumentTheme } from "./features/themes/presentation";
+import { builtInThemes, resolveTheme, selectedTheme } from "@shared/themes";
+import { resolveResources } from "./features/themes/winterScenes";
+import { useDocumentTheme, themeBubbleStyle } from "./features/themes/presentation";
 import BubbleSnowCap from "./features/themes/BubbleSnowCap.vue";
 import ThemeSnowfall from "./features/themes/ThemeSnowfall.vue";
 import { useWinterScene } from "./features/themes/useWinterScene";
@@ -2252,7 +2253,7 @@ const chatSubtitleText = computed(() => {
 const isAdmin = computed(() => !!store.account?.isAdmin);
 const canPinCurrentChannel = computed(() => !store.prayerOnly && !store.graceOnly && !!currentChannel.value?.canPin);
 const visiblePinned = computed(() => (!store.prayerOnly && !store.graceOnly && store.pinned ? store.pinned : null));
-const themeOptions = computed<ThemeDTO[]>(() => [...builtInThemes, ...(store.appearance.customThemes || [])]);
+const themeOptions = computed<ThemeDTO[]>(() => [...(store.appearance.bundledThemes ?? builtInThemes), ...(store.appearance.customThemes || [])]);
 const activeTheme = computed(() => selectedTheme(store.account?.theme, themeOptions.value));
 const activeThemeConfig = computed(() => resolveTheme(themeOptions.value, store.account?.theme, store.appearance.defaultTheme));
 const activePalette = computed(() => activeThemeConfig.value.palette);
@@ -2262,8 +2263,12 @@ const activeFlashColor = computed(() => {
   const colors = flashEffect.value.colors;
   return colors[flashEffectStep.value % colors.length] || colors[0];
 });
+const themeArt = computed(() => resolveResources(activeThemeConfig.value, store.appearance.bundledThemes ?? []));
+const bubbleStyles = computed(() => ({
+  mine: themeBubbleStyle(activeThemeConfig.value, true), other: themeBubbleStyle(activeThemeConfig.value, false)
+}));
 const themeWallpaper = computed(() => !store.wallpaper || store.wallpaper.preference.mode === "follow"
-  ? activeThemeConfig.value.wallpaper : undefined);
+  ? themeArt.value : undefined);
 const { active: winterWallpaperActive, scene: winterScene, frameStyle: winterFrameStyle, settings: winterSettings } =
   useWinterScene(chatPane, themeWallpaper, computed(() => store.appearance.winterTowerSymbol || "cross"),
     computed(() => store.appearance),
@@ -5719,7 +5724,7 @@ const messageRowBindings = {
     </section>
   </main>
 
-  <main v-else class="app-shell" :data-skin="activeThemeConfig.id" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
+  <main v-else class="app-shell" :data-skin="activeThemeConfig.id" :data-chrome="themeArt.chrome ? 'framed' : undefined" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
     <section v-if="staleVersionVisible" class="version-refresh-banner">
       <span>{{ staleVersionMessage }}</span>
       <button class="mini-btn secondary" @click="reloadToLatestVersion">立即刷新</button>
@@ -5809,7 +5814,7 @@ const messageRowBindings = {
         <button class="icon-btn desktop-only" @click="channelsCollapsed = true" aria-label="收起频道"><PanelLeftClose :size="20" /></button>
         <button class="icon-btn mobile-only" @click="showChannels = false" aria-label="关闭频道"><X :size="20" /></button>
       </header>
-      <ChristmasChannelBanner v-if="activeThemeConfig.id === CHRISTMAS_THEME" />
+      <ChristmasChannelBanner v-if="themeArt.banner" :banner="themeArt.banner" />
       <div class="channel-list">
       <template v-for="channel in store.channels" :key="channel.id">
         <div
@@ -5917,8 +5922,8 @@ const messageRowBindings = {
         draggable="false"
       />
       <ParallaxBackground :kit="activeParallaxKit" :offset="parallaxOffset" />
-      <WinterWallpaperMotion v-if="winterWallpaperActive && (!wallpaperPanActive || wallpaperPanReady) && !chatWorkspaceHidden && !showSettings && !showAdmin" :scene="winterScene" :frame-style="winterFrameStyle" :lights-enabled="snowfallEnabled && !!activeThemeConfig.snowfall" />
-      <ThemeSnowfall v-if="snowfallEnabled && activeThemeConfig.snowfall && !chatWorkspaceHidden && !showSettings && !showAdmin" />
+      <WinterWallpaperMotion v-if="winterWallpaperActive && (!wallpaperPanActive || wallpaperPanReady) && !chatWorkspaceHidden && !showSettings && !showAdmin" :scene="winterScene" :frame-style="winterFrameStyle" :lights-enabled="snowfallEnabled && (activeThemeConfig.wallpaper !== 'winter' || !!activeThemeConfig.snowfall)" />
+      <ThemeSnowfall :image="themeArt.particles" :seconds="themeArt.fallSeconds" v-if="themeArt.particles && snowfallEnabled && activeThemeConfig.snowfall && !chatWorkspaceHidden && !showSettings && !showAdmin" />
       <OopsTextPhysicsLayer ref="oopsPhysicsLayer" @active-change="handleOopsActiveChange" />
       <canvas v-if="rainActive" ref="rainCanvas" class="rain-canvas" aria-hidden="true"></canvas>
       <canvas ref="dripLayer" class="drip-layer" aria-hidden="true"></canvas>
@@ -6332,7 +6337,7 @@ const messageRowBindings = {
               <div
                 class="bubble"
                 :class="[{ 'media-bubble': row.message.type === 'image' || row.message.type === 'file', 'handwriting-bubble': row.message.type === 'handwriting', 'link-preview-bubble': !!linkPreviewFor(row.message), 'prayer-bubble': row.message.type === 'prayer', 'grace-bubble': row.message.type === 'grace', 'chain-bubble': row.message.type === 'chain', 'music-playlist-bubble': row.message.type === 'music_playlist', 'text-selectable': textSelectableMessageId === row.message.id }, messageEffectClass(row.message)]"
-                :style="messageEffectStyle(row.message)"
+                :style="[row.message.type === 'text' && !messageEffect(row.message) ? (isMine(row.message) ? bubbleStyles.mine : bubbleStyles.other) : undefined, messageEffectStyle(row.message)]"
                 :data-message-effect="messageEffect(row.message) || null"
                 :data-chain-bubble="row.message.type === 'chain' ? 'true' : null"
                 @pointerdown="beginMessageLongPress(row.message, $event)"
@@ -6344,7 +6349,7 @@ const messageRowBindings = {
                 @click.capture="suppressMessageLongPressClick(row.message, $event)"
                 @click="handleBubbleClick(row.message, $event)"
               >
-                <BubbleSnowCap v-if="activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting'" :message-id="row.message.id" />
+                <BubbleSnowCap :images="themeArt.caps" :placement="themeArt.capStyle" v-if="themeArt.caps && activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting'" :message-id="row.message.id" />
                 <button v-if="row.message.replyTo" class="reply-preview" @click.stop="jumpToReply(row.message.replyTo.id)">
                   <MessageSquareQuote :size="14" />
                   {{ row.message.replyTo.senderName }}：{{ row.message.replyTo.content || row.message.replyTo.type }}
@@ -6594,7 +6599,7 @@ const messageRowBindings = {
       <SocialComposer :mode="socialMode" :channel-id="store.currentChannelId" @request-bottle-motion="composerBarRef?.requestBottleMotion()" @close="socialMode = null" />
       <ComposerBar
         v-if="!showingFavoriteSurface && !isMusicChannel"
-        :input-radius="activeThemeConfig.id === CHRISTMAS_THEME ? 10 : 6"
+        :input-radius="themeArt.inputRadius ?? 6"
         :channel-id="store.currentChannelId"
         :on-bottle-reading="(active) => { bottleReading = active; }"
         :open-social="(mode) => { socialMode = mode; }"

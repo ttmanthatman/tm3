@@ -541,3 +541,66 @@ for (const theme of [
     }
   });
 }
+
+test("a portable theme can be exported, changed, previewed and installed without changing the application", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { default: JSZip } = await import("jszip");
+  const { readFile } = await import("node:fs/promises");
+  const headers = await login(page, E2E_ADMIN);
+  const previous = await (await page.request.get("/api/settings/appearance")).json();
+  try {
+    await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
+    await page.getByRole("menuitem", { name: "系统设置" }).click();
+    await page.getByRole("button", { name: /外观与体验/ }).click();
+    await page.getByRole("button", { name: /主题皮肤/ }).click();
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.getByRole("button", { name: "上传主题包" })).toBeVisible();
+      expect(await page.locator(".theme-admin-row").evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
+    }
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: /导出主题包.*冬夜公园/ }).click();
+    const zip = await JSZip.loadAsync(await readFile(await (await download).path()));
+    const manifest = JSON.parse(await zip.file("theme.json")!.async("text"));
+    manifest.name = "花园试装";
+    manifest.id = "garden";
+    const art = manifest.resources;
+    delete art.chrome;
+    art.capStyle = { align: "center", width: 80, height: 12 };
+    art.bubble = { radius: 17, mineEnd: "#824384", shadow: true };
+    for (const scene of [art.landscape, art.portrait]) {
+      scene.layers = [{ image: art.caps[0], x: 600, y: 400, width: 140, height: 20, motion: "float" }];
+    }
+    zip.file("theme.json", JSON.stringify(manifest));
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+    await page.getByLabel("选择主题包").setInputFiles({ name: "garden.zip", mimeType: "application/zip", buffer });
+    await expect(page.getByLabel("主题名称")).toHaveValue("花园试装");
+    await expect(page.locator(".mock-history .art-layer")).toHaveAttribute("data-motion", "float");
+    await expect(page.locator(".mock-history .preview-message.mine")).toHaveCSS("border-radius", "17px");
+    expect((await (await page.request.get("/api/settings/appearance")).json()).customThemes).toEqual(previous.customThemes);
+    await page.getByRole("button", { name: "完成编辑" }).click();
+    await page.getByLabel("全站默认主题").selectOption("garden");
+    const saved = page.waitForResponse(response => response.url().endsWith("/api/admin/appearance") && response.request().method() === "POST");
+    await page.getByRole("button", { name: "保存外观" }).click();
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(page.locator(".app-shell")).toHaveAttribute("data-skin", "garden");
+    await expect(page.locator(".chat-pane")).toHaveCSS("background-image", /api\/theme-assets/);
+    await expect(page.locator(".art-layer img")).toHaveJSProperty("complete", true);
+    await expect.poll(() => page.locator(".art-layer img").evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.locator(".composer textarea").fill("来自主题包");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    const bubble = page.locator(".bubble").filter({ hasText: "来自主题包" }).last();
+    await expect(bubble).toHaveCSS("border-radius", "17px");
+    await expect(bubble).toHaveCSS("background-image", /linear-gradient/);
+    await expect(bubble.locator(".bubble-snow-cap")).toHaveCSS("background-image", /api\/theme-assets/);
+    await expect(bubble.locator(".bubble-snow-cap")).toHaveCSS("height", "12px");
+    await expect(page.locator(".art-layer img")).toHaveCSS("animation-name", /art-float/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator(".art-layer img")).toHaveCSS("animation-name", "none");
+  } finally {
+    await page.request.post("/api/admin/appearance", {
+      headers, data: { defaultTheme: previous.defaultTheme, customThemes: previous.customThemes }
+    });
+  }
+});

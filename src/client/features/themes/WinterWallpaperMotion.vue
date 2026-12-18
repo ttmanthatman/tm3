@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from "vue";
 import { observeDecorationVisibility } from "../../components/decorations/decorationVisibility";
 import { beijingClockTime, createBeijingClock } from "./beijingClock";
 import type { WinterScene } from "./winterScenes";
 import WinterTowerClock from "./WinterTowerClock.vue";
 
-defineProps<{ scene: WinterScene; frameStyle: CSSProperties; lightsEnabled: boolean }>();
+const props = defineProps<{ scene: WinterScene; frameStyle: CSSProperties; lightsEnabled: boolean }>();
 const host = ref<HTMLElement | null>(null);
 const visible = ref(false);
 const time = ref(beijingClockTime(Date.now()));
 const clock = createBeijingClock(value => { time.value = value; });
+const hour = computed(() => Number(time.value.label.slice(0, 2)));
+const layers = computed(() => props.scene.layers?.filter(layer => !layer.hours || layer.hours.includes(hour.value)));
+const timed = computed(() => props.scene.clocks.length > 0 || !!props.scene.layers?.some(layer => layer.hours));
+watch(() => visible.value && timed.value, active => clock.setActive(active));
 let stopVisibility: (() => void) | undefined;
 onMounted(() => {
   if (host.value) stopVisibility = observeDecorationVisibility(host.value, value => {
     visible.value = value;
-    clock.setActive(value);
   });
 });
 onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
@@ -24,6 +27,11 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
   <div ref="host" class="winter-wallpaper-motion" aria-hidden="true" :data-orientation="scene.orientation" :data-symbol="scene.symbol">
     <div v-if="scene.sunlight" class="winter-sunlight"></div>
     <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
+      <div v-for="(layer, index) in layers" :key="layer.image + index" class="art-layer"
+        :data-motion="lightsEnabled ? layer.motion : 'still'"
+        :style="{ left: layer.x + 'px', top: layer.y + 'px', width: layer.width + 'px', height: layer.height + 'px', opacity: layer.opacity }">
+        <img :src="layer.image" alt="" :style="{ animationDuration: layer.duration + 's' }" />
+      </div>
       <template v-if="lightsEnabled">
         <i v-for="({ x, y, tree }, index) in scene.lights" :key="index" class="winter-tree-light" :data-tree="tree"
           :style="{ left: `${x}px`, top: `${y}px`, '--light-delay': `${-index * .73}s`, '--light-duration': `${5.6 + (index % 4) * .6}s` }">
@@ -104,7 +112,18 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
   0%, 38%, 100% { opacity: 0; }
   48%, 90% { opacity: 1; }
 }
+.art-layer { position: absolute; transform: translate(-50%, -50%); }
+.art-layer img { display: block; width: 100%; height: 100%; animation: none ease-in-out infinite; }
+.art-layer[data-motion="float"] img { animation-name: art-float; }
+.art-layer[data-motion="pulse"] img { animation-name: art-pulse; }
+.art-layer[data-motion="spin"] img { animation-name: art-spin; animation-timing-function: linear; }
+.art-layer[data-motion="sway"] img { animation-name: art-sway; transform-origin: bottom; }
+@keyframes art-float { 50% { transform: translateY(-14%); } }
+@keyframes art-pulse { 50% { opacity: .25; } }
+@keyframes art-spin { to { transform: rotate(360deg); } }
+@keyframes art-sway { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 @media (prefers-reduced-motion: reduce) {
+  .art-layer[data-motion] img { animation-name: none; }
   .winter-tree-light { display: none; }
   .winter-tree-light, .winter-tree-light > i { animation: none; }
 }

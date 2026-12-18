@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "jade",
+  "name": "竹影",
+  "palette": {
+    "accent": "#0f8f72",
+    "accentDark": "#0a6f5d",
+    "buttonText": "#ffffff",
+    "bg": "#e8efed",
+    "chatBg": "#edf4f1",
+    "panel": "#f7faf8",
+    "line": "#cfded9",
+    "text": "#13201d",
+    "muted": "#64756f",
+    "bubbleOther": "#ffffff",
+    "bubbleOtherText": "#111111",
+    "bubbleMine": "#bfead8",
+    "bubbleMineText": "#111111"
+  },
+  "resources": {}
+}

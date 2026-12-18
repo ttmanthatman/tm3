@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-vue-next";
+import { ref } from "vue";
+import { Download, ArrowDown, ArrowUp, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-vue-next";
 import { MUSIC_PANEL_FONT_SIZE_MAX, MUSIC_PANEL_FONT_SIZE_MIN, cleanMusicPanelFontSize } from "@shared/musicPlayback";
 import type { ThemeDTO } from "@shared/types";
 import { parallaxAssetUrl } from "../../parallax";
@@ -22,13 +23,19 @@ const {
   customThemeDraftIds, appearanceAdvancedColorFields, openAppearanceImagePicker, createParallaxKit,
   deleteParallaxKit, restoreBuiltInParallaxKit, moveParallaxLayer, removeParallaxLayer, pickParallaxLayer,
   uploadParallaxLayer, addFlashColor, removeFlashColor, editTheme, resetThemeEditor, saveCustomTheme,
-  deleteCustomTheme, themeEditorOpen, appearanceSaveBusy
+  deleteCustomTheme, themeEditorOpen, appearanceSaveBusy, themePackBusy, transferTheme, bundled
 } = props.tools;
+const packInput = ref<HTMLInputElement>();
+function importTheme() {
+  const file = packInput.value?.files?.[0];
+  if (packInput.value) packInput.value.value = "";
+  if (file) void transferTheme(file);
+}
 </script>
 
 <template>
   <div class="studio" :class="{ 'show-preview': appearancePreviewOpen }">
-    <fieldset class="studio-editor form-grid" :disabled="appearanceSaveBusy" aria-label="编辑外观">
+    <fieldset class="studio-editor form-grid" :disabled="appearanceSaveBusy || themePackBusy" aria-label="编辑外观">
       <template v-if="appearanceSection === 'brand'">
         <label class="inline-field-row">
           <span>浏览器标签页</span>
@@ -257,7 +264,13 @@ const {
           </div>
           <div class="skin-options">
             <label>字体<select v-model="customThemeEdit.font"><option value="system">沿用界面字体</option><option value="sans">黑体</option><option value="song">宋体</option><option value="kai">楷体</option></select></label>
-            <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option><option value="sunny-winter">二七塔雪霁</option><option value="old-town-winter">老城暖阳</option></select></label>
+            <label>配套墙纸
+              <select v-model="customThemeEdit.wallpaper">
+                <option v-if="customThemeEdit.resources?.landscape && !bundled.some(theme => theme.pack === customThemeEdit.pack)" value="package">主题包墙纸</option>
+                <option value="shared">聊天室共享墙纸</option>
+                <option v-for="art in bundled.filter(theme => theme.resources?.landscape)" :key="art.id" :value="art.wallpaper">{{ art.name.split(" · ").at(-1) }}</option>
+              </select>
+            </label>
             <label><input v-model="customThemeEdit.snowCaps" type="checkbox" /> 气泡积雪</label>
             <label><input v-model="customThemeEdit.snowfall" type="checkbox" /> 聊天室飘雪</label>
           </div>
@@ -279,12 +292,18 @@ const {
           <button class="mini-btn secondary" @click="saveCustomTheme"><Save :size="15" />完成编辑</button>
 
         </template>
-        <div v-if="!themeEditorOpen" class="library-heading"><b>主题库</b><button class="mini-btn secondary" @click="resetThemeEditor"><Plus :size="14" />新建皮肤</button></div>
+        <div v-if="!themeEditorOpen" class="library-heading">
+          <b>主题库</b>
+          <input ref="packInput" type="file" accept=".zip,application/zip" hidden aria-label="选择主题包" @change="importTheme" />
+          <button class="mini-btn secondary" @click="packInput?.click()"><Upload :size="14" />{{ themePackBusy ? "处理中…" : "上传主题包" }}</button>
+          <button class="mini-btn secondary" @click="resetThemeEditor"><Plus :size="14" />新建皮肤</button>
+        </div>
+        <small v-if="!themeEditorOpen">可导出任一主题作为模板。上传的 ZIP 需包含 theme.json 和配套图片，最大 16 MB。</small>
         <div v-if="!themeEditorOpen" class="theme-admin-list">
           <article v-for="theme in appearanceThemeOptions" :key="theme.id" class="theme-admin-row">
             <span class="theme-admin-swatch" :style="themeSwatchStyle(theme)"></span>
-            <b>{{ theme.name }}</b>
-            <small>{{ customThemeDraftIds.has(theme.id) ? "自定义" : "内置" }}</small>
+            <div class="theme-name"><b>{{ theme.name }}</b><small>{{ customThemeDraftIds.has(theme.id) ? "自定义" : "内置" }}</small></div>
+            <button class="mini-btn secondary" :aria-label="'导出主题包 ' + theme.name" title="导出主题包" @click="transferTheme(theme)"><Download :size="15" /></button>
             <button class="mini-btn secondary" @click="editTheme(theme)">编辑</button>
             <button v-if="customThemeDraftIds.has(theme.id)" class="mini-btn danger-action" @click="deleteCustomTheme(theme)"><Trash2 :size="14" />删除</button>
           </article>
@@ -330,7 +349,9 @@ const {
 .studio-editor .appearance-image-control, .studio-editor .parallax-kit-editor { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 12px 0; background: transparent; }
 .studio-editor .color-row, .studio-editor .theme-admin-row { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; background: transparent; }
 .studio-editor .parallax-kit-grid { grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)); }
-.library-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.theme-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.library-heading [hidden] { display: none; }
+.library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .extra-controls { border-top: 1px solid var(--line); padding-top: 12px; }
 .extra-controls summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 @media (max-width: 760px) {
