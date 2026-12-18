@@ -58,7 +58,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     previewPinnedImage.value = null;
     pendingDownload.value = null;
     resetImagePreviewTransform();
-    void loadPreviewMedia(options.fileUrl(message));
+    void loadPreviewMedia(options.fileUrl(message), isVideoMessage(message));
   }
 
   function openPinnedImage(block: PinnedMediaBlock) {
@@ -101,13 +101,15 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     resetImagePreviewTransform();
   }
 
-  async function loadPreviewMedia(sourceUrl: string) {
+  async function loadPreviewMedia(sourceUrl: string, streamVideo = false) {
     previewAbort?.abort();
     previewAbort = null;
     releasePreviewMedia();
     previewError.value = "";
     if (!sourceUrl) return;
-    if (sourceUrl.startsWith("blob:") || sourceUrl.startsWith("data:")) {
+    if (mediaTransfer.value?.kind === "preview") mediaTransfer.value = null;
+    // Let the native player request byte ranges and seek before the entire file arrives.
+    if (streamVideo || sourceUrl.startsWith("blob:") || sourceUrl.startsWith("data:")) {
       previewMediaUrl.value = sourceUrl;
       return;
     }

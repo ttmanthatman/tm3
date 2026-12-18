@@ -470,9 +470,9 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
 
     const stage = bookStage.value;
     if (!stage) throw new Error("阅读器容器不可用");
-    // Range 直接读取目标章节；已有私有整本缓存继续支持离线切片。
+    // 小书一次读取，避免跨境连接逐个请求 ZIP 目录和章节。
     const [loader, saved] = await Promise.all([
-      createStreamingLoader(bookFileUrl(book.id), controller.signal),
+      createStreamingLoader(bookFileUrl(book.id), controller.signal, book.fileSize),
       preciseProgress.open(book.id),
       // The paginated reader and cross-chapter footnotes both create foliate-view.
       import("foliate-js/view.js")

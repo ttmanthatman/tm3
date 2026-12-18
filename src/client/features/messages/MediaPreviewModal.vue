@@ -32,8 +32,12 @@ const props = defineProps<{
 }>();
 
 const videoAspect = ref(16 / 9);
+const videoFailed = ref(false);
 const videoStyle = computed(() => props.isVideoMessage(props.message) ? { "--video-aspect": String(videoAspect.value) } : undefined);
-watch(() => props.message.id, () => { videoAspect.value = 16 / 9; });
+watch(() => props.message.id, () => {
+  videoAspect.value = 16 / 9;
+  videoFailed.value = false;
+});
 function videoMetadata(event: Event) {
   const video = event.target as HTMLVideoElement;
   if (video.videoWidth > 0 && video.videoHeight > 0) videoAspect.value = video.videoWidth / video.videoHeight;
@@ -131,6 +135,7 @@ const emit = defineEmits<{
           alt="图片预览"
           draggable="false"
         />
+        <span v-else-if="videoFailed" role="status">视频加载失败，请重新打开或下载后播放</span>
         <video
           v-else-if="isVideoMessage(message)"
           class="media-preview-video"
@@ -140,6 +145,7 @@ const emit = defineEmits<{
           playsinline
           preload="metadata"
           @loadedmetadata="videoMetadata"
+          @error="videoFailed = true"
         ></video>
         <PdfViewer
           v-else-if="isPdfMessage(message)"

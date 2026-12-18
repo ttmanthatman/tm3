@@ -30,9 +30,9 @@ export default defineConfig({
             // them into their own chunk keeps their content hash (and the
             // year-long immutable cache hit) across most releases.
             { name: "vendor", test: /node_modules[\\/](marked|dompurify|socket\.io-client|socket\.io-parser|engine\.io-client|engine\.io-parser|lucide-vue-next|debug|ms)[\\/]/ },
-            // Split the eagerly loaded feature code without pulling optional
-            // workspaces into the initial page load.
-            { name: "app-features", test: /src[\\/]client[\\/]features[\\/]/, tags: ["$initial"], entriesAware: true, maxSize: 250_000 }
+            // All initial modules are needed together. Splitting by every lazy
+            // importer's dependency set adds dozens of requests on cold loads.
+            { name: "app-features", test: /src[\\/]client[\\/]features[\\/]/, tags: ["$initial"] }
           ]
         }
       }

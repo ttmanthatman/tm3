@@ -20,10 +20,10 @@ async function mediaOrigin() {
       res.end(readFileSync("public/sw.js"));
     } else if (path === "/api/music/tracks/1/stream") {
       res.setHeader("Cache-Control", "no-store"); // Isolate Service Worker caching from the browser HTTP cache.
-      const range = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range));
+      const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range));
       if (range) {
         totals.ranges++;
-        const start = Number(range[1]), end = Number(range[2]);
+        const start = Number(range[1]), end = range[2] ? Number(range[2]) : media.length - 1;
         res.writeHead(206, { "Content-Range": `bytes ${start}-${end}/${media.length}`, "Content-Length": end - start + 1 });
         res.end(media.subarray(start, end + 1), () => { totals.bytes += end - start + 1; });
       } else if (req.headers["if-none-match"] === '"test-media"') {
@@ -89,6 +89,25 @@ function hasFile(page: Page, session: string) {
     cacheName: "team-chat-content-" + session
   })), session);
 }
+
+test("an open-ended first play populates the offline cache in one transfer", async ({ page }) => {
+  const origin = await mediaOrigin();
+  try {
+    await install(page, origin.url);
+    const first = await page.evaluate(async token => {
+      const response = await fetch("/api/music/tracks/1/stream?token=" + token, {
+        headers: { Range: "bytes=0-" }
+      });
+      return [response.status, (await response.arrayBuffer()).byteLength];
+    }, token("listener"));
+    expect(first).toEqual([206, media.length]);
+    await expect.poll(() => hasFile(page, "listener")).toBe(true);
+    expect(origin.totals).toEqual({ ranges: 1, full: 0, bytes: media.length, validated: 0 });
+    expect(await hasFile(page, "other")).toBe(false);
+    await origin.close();
+    expect(await slice(page, sliceSize, "listener")).toEqual({ status: 206, length: sliceSize, correct: true });
+  } finally { await origin.close(); }
+});
 
 test("four cold ranges stream immediately and share one complete media download", async ({ page }, info) => {
   const origin = await mediaOrigin();

@@ -274,17 +274,29 @@ type ZipLoader = {
   getSize(name: string): number;
 };
 
-// 通过 HTTP Range 流式读取 zip 内部条目：翻到哪节才下载哪节，弱网首屏更快。
-// 需要服务端支持 Range（图书文件路由已支持），且 SW 缓存白名单包含该路径以便复读命中缓存。
-export async function createStreamingLoader(url: string, signal?: AbortSignal): Promise<ZipLoader> {
-  const { configure, ZipReader, HttpReader, TextWriter, BlobWriter } = await import("@zip.js/zip.js");
-  configure({ useWebWorkers: false });
+// Small EPUBs cost more round trips to open entry by entry than to fetch once.
+// Keep Range reads for large books and callers without size metadata.
+export async function createStreamingLoader(url: string, signal?: AbortSignal, fileSize = 0): Promise<ZipLoader> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   signal?.throwIfAborted();
-  const reader = new ZipReader(new HttpReader(url, { useRangeHeader: true, preventHeadRequest: true, headers: new Headers(headers),
-    fetch: (input, init) => fetch(input, { ...init, signal }) }));
+  const readWhole = fileSize > 0 && fileSize <= 2 * 1024 * 1024;
+  const [zip, response] = await Promise.all([
+    import("@zip.js/zip.js"),
+    readWhole ? fetch(url, { headers, signal }) : null
+  ]);
+  if (response && response.status !== 200) throw new Error(`图书下载失败（${response.status}）`);
+  const { configure, ZipReader, HttpReader, BlobReader, TextWriter, BlobWriter } = zip;
+  configure({ useWebWorkers: false });
+  signal?.throwIfAborted();
+  const source = response
+    ? new BlobReader(await response.blob())
+    : new HttpReader(url, {
+        useRangeHeader: true, preventHeadRequest: true, headers: new Headers(headers),
+        fetch: (input, init) => fetch(input, { ...init, signal })
+      });
+  const reader = new ZipReader(source);
   const entries = await reader.getEntries();
   const map = new Map(entries.map((entry) => [(entry as { filename: string }).filename, entry as {
     filename: string;
