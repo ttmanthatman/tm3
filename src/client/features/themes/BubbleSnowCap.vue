@@ -1,26 +1,22 @@
 <script setup lang="ts">
+import type { ThemeResources } from "@shared/themePack";
 import { computed } from "vue";
-import drift1 from "./snow-drift-1.webp";
-import drift2 from "./snow-drift-2.webp";
-import drift3 from "./snow-drift-3.webp";
-import drift4 from "./snow-drift-4.webp";
-import drift5 from "./snow-drift-5.webp";
-import drift6 from "./snow-drift-6.webp";
 
-const props = defineProps<{ messageId: number }>();
-const drifts = [drift1, drift2, drift3, drift4, drift5, drift6];
+const props = defineProps<{ messageId: number; images: string[]; placement?: ThemeResources["capStyle"] }>();
 // Stable per message, so scrolling/reloading never makes the snow jump.
 // Each illustration has its own rounded silhouette and fully transparent ends.
 const snow = computed(() => {
   let bits = Math.imul(props.messageId ^ (props.messageId >>> 16), 0x45d9f3b);
   bits = Math.imul(bits ^ (bits >>> 16), 0x45d9f3b) >>> 0;
-  const width = 48 + (bits >>> 4) % 47;
-  const left = 1 + (bits >>> 12) % (98 - width);
-  const height = 12 + (bits >>> 20) % 6;
+  const fixed = props.placement;
+  const width = fixed?.width ?? 48 + (bits >>> 4) % 47;
+  const left = fixed ? { left: 0, center: (100 - width) / 2, right: 100 - width }[fixed.align]
+    : 1 + (bits >>> 12) % (98 - width);
+  const height = fixed?.height ?? 12 + (bits >>> 20) % 6;
   return {
     width: `${width}%`, left: `${left}%`, height: `${height}px`, top: `${3 - height}px`,
-    backgroundImage: `url("${drifts[bits % drifts.length]}")`,
-    transform: bits % 2 ? "scaleX(-1)" : undefined
+    backgroundImage: `url("${props.images[bits % props.images.length]}")`,
+    transform: !fixed && bits % 2 ? "scaleX(-1)" : undefined
   };
 });
 </script>

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { Globe2, Monitor, Smartphone, Music2 } from "lucide-vue-next";
 import type { AdminTools } from "./useAdminTools";
 import ParallaxBackground from "../../components/ParallaxBackground.vue";
+import { themeBubbleStyle } from "../themes/presentation";
 import BubbleSnowCap from "../themes/BubbleSnowCap.vue";
 import { useWinterScene } from "../themes/useWinterScene";
 import WinterWallpaperMotion from "../themes/WinterWallpaperMotion.vue";
@@ -11,11 +12,11 @@ import { cleanMusicPanelFontSize } from "@shared/musicPlayback";
 
 const props = defineProps<{ tools: AdminTools }>();
 const { appearanceSection: section, appearanceDraftIcon, appearanceDraftLoginIcon, loginAppearanceEdit: draft,
-  appearancePreviewLoginStyle, composerPromptsText, previewTheme, appearanceThemePreviewStyle, appearancePreviewChatStyle, winterTowerSymbolDraft,
+  appearancePreviewLoginStyle, composerPromptsText, previewTheme, previewArt, appearanceThemePreviewStyle, appearancePreviewChatStyle, winterTowerSymbolDraft,
   appearancePreviewFlashStyle, draftParallaxKit } = props.tools;
 const historyPane = ref<HTMLElement | null>(null);
 const { active: winterActive, scene, frameStyle } = useWinterScene(historyPane,
-  computed(() => previewTheme.value.wallpaper), winterTowerSymbolDraft, draft);
+  previewArt, winterTowerSymbolDraft, draft);
 const previewWallpaperStyle = computed(() => winterActive.value
   ? { backgroundImage: `url("${scene.value.url}")`, backgroundSize: "cover", backgroundPosition: frameStyle.value.left + " center" }
   : appearancePreviewChatStyle.value);
@@ -49,12 +50,12 @@ const prompt = computed(() => composerPromptsText.value.split("\n").map(line => 
             <small>持来访口令进入</small><small v-if="draft.registrationEnabled">没有账号？注册</small>
           </div>
         </div>
-        <div v-else class="mock-chat" :class="{ 'snow-caps': previewTheme.snowCaps }" :style="appearanceThemePreviewStyle">
+        <div v-else class="mock-chat" :data-chrome="previewArt.chrome ? 'framed' : undefined" :class="{ 'snow-caps': previewTheme.snowCaps }" :style="appearanceThemePreviewStyle">
           <b class="mock-title"><Globe2 :size="15" />主聊天室</b>
           <div ref="historyPane" class="mock-history" :style="previewWallpaperStyle">
-            <WinterWallpaperMotion v-if="winterActive" :scene="scene" :frame-style="frameStyle" :lights-enabled="!!previewTheme.snowfall" />
+            <WinterWallpaperMotion v-if="winterActive" :scene="scene" :frame-style="frameStyle" :lights-enabled="previewTheme.wallpaper !== 'winter' || !!previewTheme.snowfall" />
             <ParallaxBackground v-if="section === 'parallax'" :kit="draftParallaxKit" :offset="offset * draft.parallaxSpeed" preview />
-            <ThemeSnowfall v-if="section === 'themes' && previewTheme.snowfall" />
+            <ThemeSnowfall :image="previewArt.particles" :seconds="previewArt.fallSeconds" v-if="previewArt.particles && section === 'themes' && previewTheme.snowfall" />
             <template v-if="section === 'chat'">
               <span class="music-sample" :style="{ fontSize: cleanMusicPanelFontSize(draft.musicPanelFontSize) + 'px' }"><Music2 :size="16" />正在播放</span>
               <p class="preview-message other" :style="{ background: draft.prayerBubbleOtherColor }">请为今天的出行代祷。</p>
@@ -62,8 +63,8 @@ const prompt = computed(() => composerPromptsText.value.split("\n").map(line => 
             </template>
             <p v-else-if="section === 'flash'" class="preview-message mine" :style="appearancePreviewFlashStyle">这是一条闪动消息</p>
             <template v-else>
-              <p class="preview-message other"><BubbleSnowCap v-if="previewTheme.snowCaps" :message-id="17" />今晚一起读书吗？</p>
-              <p class="preview-message mine"><BubbleSnowCap v-if="previewTheme.snowCaps" :message-id="18" />好，待会儿见。</p>
+              <p class="preview-message other" :style="themeBubbleStyle(previewTheme, false)"><BubbleSnowCap :images="previewArt.caps" :placement="previewArt.capStyle" v-if="previewArt.caps && previewTheme.snowCaps" :message-id="17" />今晚一起读书吗？</p>
+              <p class="preview-message mine" :style="themeBubbleStyle(previewTheme, true)"><BubbleSnowCap :images="previewArt.caps" :placement="previewArt.capStyle" v-if="previewArt.caps && previewTheme.snowCaps" :message-id="18" />好，待会儿见。</p>
             </template>
           </div>
           <div class="mock-composer">{{ prompt }}</div>
@@ -92,6 +93,9 @@ header strong::before { content: ""; display: inline-block; width: 7px; height: 
 .phone .appearance-login-preview { min-height: 310px; }
 .appearance-login-card i { width: 100%; padding: 4px 8px; border-bottom: 1px solid #ccd4cc; font: 10px/1.5 sans-serif; text-align: left; color: #637065; }
 .mock-chat { font-family: var(--skin-font,inherit); background: var(--chat-bg); }
+[data-chrome="framed"] .preview-message.mine { background-image: linear-gradient(145deg, var(--pack-mine-start), var(--pack-accent) 58%, var(--pack-mine-end)); }
+[data-chrome="framed"] .preview-message.other { color: var(--pack-other-ink); background-image: linear-gradient(145deg, var(--pack-other-start), var(--pack-other-fill) 58%, var(--pack-other-end)); }
+[data-chrome="framed"] .mock-composer { background: var(--pack-composer); color: var(--pack-composer-ink); }
 .mock-title, .mock-composer { display: flex; align-items: center; gap: 7px; padding: 10px 13px; font-size: 12px; }
 .mock-title { background: var(--skin-header,var(--panel)); color: var(--skin-header-text,var(--text)); }
 .mock-history { isolation: isolate; position: relative; overflow: hidden; min-height: 165px; display: grid; align-content: center; gap: 12px; padding: 16px 12px; }

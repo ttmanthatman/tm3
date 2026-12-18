@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "id": "@old-town-winter",
+  "name": "晴朗冬日 · 老城暖阳",
+  "font": "system",
+  "palette": {
+    "accent": "#875234",
+    "accentDark": "#663c26",
+    "buttonText": "#ffffff",
+    "bg": "#f6f2eb",
+    "chatBg": "#d3e7f6",
+    "panel": "#fff9f0",
+    "line": "#ded2c3",
+    "text": "#303d48",
+    "muted": "#5d6065",
+    "bubbleOther": "#fff8ed",
+    "bubbleOtherText": "#332d27",
+    "bubbleMine": "#f5dfc2",
+    "bubbleMineText": "#422d24",
+    "header": "#edf6fc",
+    "headerText": "#24465f",
+    "composer": "#faf3e8",
+    "input": "#fffdf9",
+    "channels": "#f4eee5",
+    "menu": "#fff8ed",
+    "pinned": "#f7e6c8",
+    "pinnedText": "#624321",
+    "ticker": "#345771",
+    "tickerText": "#fff9ec",
+    "bible": "#fff9ef",
+    "bibleText": "#352d26",
+    "bookshelf": "#f5eee3",
+    "bookshelfText": "#303d48"
+  },
+  "resources": {
+    "landscape": {
+      "image": "winter-old-town.webp",
+      "width": 1536,
+      "height": 1024,
+      "narrowFocus": 0.23,
+      "clocks": [
+        {
+          "x": 328.4,
+          "y": 554.5,
+          "width": 22,
+          "height": 22,
+          "tilt": 0
+        },
+        {
+          "x": 381,
+          "y": 555.8,
+          "width": 21,
+          "height": 21.5,
+          "tilt": 0
+        }
+      ]
+    },
+    "coverY": 83,
+    "bubble": {
+      "shadow": true
+    }
+  }
+}

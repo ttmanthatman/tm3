@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { observeDecorationVisibility } from "../../components/decorations/decorationVisibility";
 
+defineProps<{ image: string; seconds?: number }>();
 const host = ref<HTMLElement | null>(null);
 const visible = ref(false);
 let stopObserving: (() => void) | undefined;
@@ -12,7 +13,7 @@ onBeforeUnmount(() => stopObserving?.());
 </script>
 
 <template>
-  <div ref="host" class="skin-snowfall" aria-hidden="true">
+  <div ref="host" class="skin-snowfall" :style="{ '--particle': 'url(' + image + ')', '--near-time': seconds && seconds + 's', '--far-time': seconds && seconds * 1.6 + 's' }" aria-hidden="true">
     <template v-if="visible">
       <i class="snow-sheet snow-far"></i>
       <i class="snow-sheet snow-near"></i>
@@ -29,12 +30,12 @@ onBeforeUnmount(() => stopObserving?.());
 }
 .snow-sheet {
   position: absolute; inset: calc(0px - var(--tile-height)) -16px 0;
-  background: url("./snow-grains.webp") repeat left top / var(--tile-width) var(--tile-height);
+  background: var(--particle) repeat left top / var(--tile-width) var(--tile-height);
   animation: park-snow var(--duration) linear infinite;
   will-change: transform;
 }
-.snow-near { --tile-width: 295px; --tile-height: 196px; --duration: 7.5s; --sway: 16px; opacity: .75; }
-.snow-far { --tile-width: 223px; --tile-height: 149px; --duration: 12s; --sway: -12px; opacity: .42; animation-delay: -7s; }
+.snow-near { --tile-width: 295px; --tile-height: 196px; --duration: var(--near-time, 7.5s); --sway: 16px; opacity: .75; }
+.snow-far { --tile-width: 223px; --tile-height: 149px; --duration: var(--far-time, 12s); --sway: -12px; opacity: .42; animation-delay: -7s; }
 @keyframes park-snow {
   from { transform: translate3d(0, 0, 0); }
   48% { transform: translate3d(var(--sway), calc(var(--tile-height) * .48), 0); }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { themeCoverStyle } from "../themes/presentation";
 import { FOLLOW_THEME } from "@shared/themes";
 import WallpaperPanel from "../wallpaper/WallpaperPanel.vue";
 import SensorSettings from "./SensorSettings.vue";
@@ -289,7 +290,7 @@ function deviceIcon(kind: string) {
             <button class="theme-follow" :aria-pressed="activeTheme === FOLLOW_THEME" :disabled="themeBusy" @click="chooseTheme(FOLLOW_THEME)">
               <Palette :size="20" /><span><b>跟随全站主题</b><small>{{ themeOptions.find(theme => theme.id === (store.appearance.defaultTheme || 'wechat'))?.name }}</small></span>
             </button>
-            <label class="check-row"><input v-model="snowfallEnabled" type="checkbox" /> 允许本机播放飘雪</label>
+            <label class="check-row"><input v-model="snowfallEnabled" type="checkbox" /> 允许本机播放飘雪和墙纸动画</label>
             <p v-if="themeError" role="alert">{{ themeError }}</p>
             <label>个人主题</label>
             <div class="theme-grid">
@@ -297,11 +298,11 @@ function deviceIcon(kind: string) {
                 v-for="theme in themeOptions"
                 :key="theme.id"
                 class="theme-tile"
+                :style="themeCoverStyle(theme)"
                 :class="{
                   active: activeTheme === theme.id,
                   'winter-tile': theme.wallpaper === 'winter',
-                  'sunny-tile': theme.wallpaper === 'sunny-winter',
-                  'old-town-tile': theme.wallpaper === 'old-town-winter'
+                  'art-tile': !!themeCoverStyle(theme)
                 }"
                 :aria-pressed="activeTheme === theme.id" :disabled="themeBusy"
                 @click="chooseTheme(theme.id)"

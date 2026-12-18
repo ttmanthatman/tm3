@@ -89,6 +89,7 @@ const {
   adminAppearancePages,
   selectedDefaultTheme,
   appearanceSaveBusy,
+  themePackBusy,
   activeAdminPageMeta,
   appearancePreviewOpen,
   appearanceHasDraftChanges,
@@ -432,7 +433,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
         <footer v-if="inAppearance" class="studio-footer">
           <span role="status" :class="{ dirty: appearanceHasDraftChanges }">{{ adminMsg || (appearanceHasDraftChanges ? "有未保存的更改" : "已保存") }}</span>
           <button type="button" class="mini-btn secondary view-toggle" :aria-pressed="appearancePreviewOpen" @click="appearancePreviewOpen = !appearancePreviewOpen">{{ appearancePreviewOpen ? "返回编辑" : "查看预览" }}</button>
-          <button class="primary-btn" :disabled="!appearanceHasDraftChanges || appearanceSaveBusy" @click="saveLoginAppearance"><Save :size="15" />{{ appearanceSaveBusy ? "保存中…" : "保存外观" }}</button>
+          <button class="primary-btn" :disabled="!appearanceHasDraftChanges || appearanceSaveBusy || themePackBusy" @click="saveLoginAppearance"><Save :size="15" />{{ appearanceSaveBusy ? "保存中…" : "保存外观" }}</button>
         </footer>
         <footer v-else-if="adminMsg" class="admin-msg" role="status" aria-live="polite">{{ adminMsg }}</footer>
       </div>

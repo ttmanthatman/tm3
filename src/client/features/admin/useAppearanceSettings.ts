@@ -1,3 +1,4 @@
+import { resolveResources } from "../themes/winterScenes";
 import { themeProperties } from "../themes/presentation";
 import { builtInThemes, defaultPalette, surfaceDefaults } from "@shared/themes";
 import { cleanRainbowOrbit } from "@shared/rainbowOrbit";
@@ -33,6 +34,7 @@ import {
   cleanComposerPromptIntervalSeconds,
   cleanComposerPrompts
 } from "@shared/composerPrompts";
+import { exportThemeArchive, uploadThemeArchive } from "./themeArchive";
 import { themeSlug } from "./adminFormat";
 
 export type WallpaperFit = AppearanceDTO["wallpaperFit"];
@@ -212,12 +214,14 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       transition: appearancePreviewFlash.value.transitionMode === "smooth" ? `background ${interval} linear, color ${interval} linear` : "none"
     };
   });
-  const appearanceThemeOptions = computed<ThemeDTO[]>(() => [...builtInThemes, ...customThemesDraft.value]);
+  const bundled = computed(() => store.appearance.bundledThemes ?? builtInThemes);
+  const appearanceThemeOptions = computed<ThemeDTO[]>(() => [...bundled.value, ...customThemesDraft.value]);
   const themeEditorOpen = ref(false);
   const themeEditorBaseline = ref("");
   const themeEditorDirty = computed(() => themeEditorOpen.value && JSON.stringify(customThemeEdit.value) !== themeEditorBaseline.value);
-  const selectedDefaultTheme = computed(() => appearanceThemeOptions.value.find(theme => theme.id === defaultThemeDraft.value) || builtInThemes[0]);
+  const selectedDefaultTheme = computed(() => appearanceThemeOptions.value.find(theme => theme.id === defaultThemeDraft.value) || bundled.value[0]);
   const previewTheme = computed(() => appearanceSection.value === "themes" && themeEditorOpen.value ? customThemeEdit.value : selectedDefaultTheme.value);
+  const previewArt = computed(() => resolveResources(previewTheme.value, bundled.value));
   const appearanceThemePreviewStyle = computed(() => ({
     "--skin-font": "system-ui, sans-serif",
     ...themeProperties({ ...previewTheme.value, palette: editorPalette(previewTheme.value.palette) })
@@ -502,7 +506,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   }
 
   async function saveLoginAppearance() {
-    if (appearanceSaveBusy.value) return;
+    if (appearanceSaveBusy.value || themePackBusy.value) return;
     if (themeEditorDirty.value && !saveCustomTheme()) return;
     const changes = changedFields(currentAppearancePayload.value);
     if (!Object.keys(changes).length) return;
@@ -510,7 +514,10 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     adminMsg.value = "";
     try {
       const result = await api<{ appearance: AppearanceDTO }>("/api/admin/appearance", {
-        method: "POST", body: JSON.stringify(changes)
+        method: "POST", body: JSON.stringify({
+          ...changes,
+          customThemes: changes.customThemes?.map(({ resources: _resources, ...theme }) => theme)
+        })
       });
       store.appearance = result.appearance;
       syncLoginAppearanceEdit();
@@ -523,7 +530,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   }
 
   function editTheme(theme: ThemeDTO) {
-    const isBuiltIn = builtInThemes.some((item) => item.id === theme.id);
+    const isBuiltIn = bundled.value.some((item) => item.id === theme.id);
     customThemeEdit.value = {
       font: "system", wallpaper: "shared", ...theme,
       id: isBuiltIn ? "" : theme.id,
@@ -537,7 +544,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
 
   function saveCustomTheme() {
     const id = customThemeEdit.value.id || themeSlug(customThemeEdit.value.name);
-    if (!customThemeEdit.value.id && (builtInThemes.some(item => item.id === id) || customThemesDraft.value.some(item => item.id === id))) {
+    if (!customThemeEdit.value.id && (bundled.value.some(item => item.id === id) || customThemesDraft.value.some(item => item.id === id))) {
       adminMsg.value = "已有同名主题，请换一个名称或编辑原主题";
       return;
     }
@@ -557,6 +564,34 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     themeEditorOpen.value = false;
     adminMsg.value = "主题已加入草稿";
     return true;
+  }
+
+  const themePackBusy = ref(false);
+  async function transferTheme(input: File | ThemeDTO) {
+    if (themePackBusy.value || appearanceSaveBusy.value) return;
+    themePackBusy.value = true;
+    adminMsg.value = "";
+    try {
+      if (!(input instanceof File)) {
+        await exportThemeArchive(input, bundled.value);
+        return;
+      }
+      const theme = await uploadThemeArchive(input);
+      const existing = customThemesDraft.value.find(item => item.id === theme.id);
+      if (existing) {
+        if (!confirm(`替换主题“${existing.name}”的草稿？保存外观后，使用它的成员将同步更新。`)) return;
+        customThemesDraft.value = customThemesDraft.value.map(item => item.id === theme.id ? theme : item);
+      } else {
+        if (customThemesDraft.value.length >= 24) throw new Error("最多可以保存 24 个自定义主题");
+        customThemesDraft.value = [...customThemesDraft.value, theme];
+      }
+      editTheme(theme);
+      adminMsg.value = "已导入主题草稿。可预览或调整配色，保存外观后生效。";
+    } catch (error) {
+      adminMsg.value = error instanceof Error ? error.message : "主题包处理失败";
+    } finally {
+      themePackBusy.value = false;
+    }
   }
 
   function deleteCustomTheme(theme: ThemeDTO) {
@@ -605,11 +640,15 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     appearancePreviewFlashStyle,
     appearanceThemePreviewStyle,
     previewTheme,
+    previewArt,
     selectedDefaultTheme,
     themeEditorOpen,
     appearanceSaveBusy,
     appearanceThemeOptions,
     customThemeDraftIds,
+    bundled,
+    themePackBusy,
+    transferTheme,
     appearanceAdvancedColorFields,
     appearanceSavePayload,
     currentAppearancePayload,

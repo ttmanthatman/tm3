@@ -700,7 +700,9 @@ export interface ThemeDTO {
   name: string;
   palette: ThemePaletteDTO;
   font?: ThemeFont;
-  wallpaper?: "shared" | "winter" | "sunny-winter" | "old-town-winter";
+  pack?: string;
+  resources?: import("./themePack.js").ThemeResources;
+  wallpaper?: "package" | "shared" | "winter" | "sunny-winter" | "old-town-winter";
   snowfall?: boolean;
   snowCaps?: boolean;
 }
@@ -1209,6 +1211,7 @@ export interface AppearanceDTO {
   flashEffect: FlashEffectSettingsDTO;
   winterTowerSymbol?: "cross" | "star";
   defaultTheme?: string;
+  bundledThemes?: ThemeDTO[];
   customThemes: ThemeDTO[];
   rainbowOrbit?: RainbowOrbitSettings;
   composerPrompts: string[];

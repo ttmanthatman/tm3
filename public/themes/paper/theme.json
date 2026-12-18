@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "paper",
+  "name": "纸墨",
+  "palette": {
+    "accent": "#33658a",
+    "accentDark": "#274c68",
+    "buttonText": "#ffffff",
+    "bg": "#f1f0ea",
+    "chatBg": "#f6f5ef",
+    "panel": "#fbfaf6",
+    "line": "#ddd8ca",
+    "text": "#202124",
+    "muted": "#6f6a61",
+    "bubbleOther": "#ffffff",
+    "bubbleOtherText": "#111111",
+    "bubbleMine": "#d7e7f3",
+    "bubbleMineText": "#111111"
+  },
+  "resources": {}
+}
