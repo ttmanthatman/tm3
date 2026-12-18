@@ -3,7 +3,7 @@ import test from "node:test";
 import Fastify from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { createAppearanceService, registerAppearanceRoutes } from "./appearance.js";
+import { cleanCustomThemes, createAppearanceService, registerAppearanceRoutes } from "./appearance.js";
 
 test("winter tower symbol defaults to cross, validates choices, persists and broadcasts only for admins", async () => {
   const settings = new Map<string, string>();
@@ -43,4 +43,12 @@ test("winter tower symbol defaults to cross, validates choices, persists and bro
     settings.set("winterTowerSymbol", "obsolete");
     assert.equal((await get()).winterTowerSymbol, "cross");
   } finally { await app.close(); }
+});
+
+test("custom palettes keep the sunny panorama and fall back on unknown wallpapers", () => {
+  const themes = cleanCustomThemes([
+    { id: "sunny", wallpaper: "sunny-winter" },
+    { id: "other", wallpaper: "unrecognised" }
+  ]);
+  assert.deepEqual(themes.map(theme => theme.wallpaper), ["sunny-winter", "shared"]);
 });

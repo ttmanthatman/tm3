@@ -14,10 +14,10 @@ const { appearanceSection: section, appearanceDraftIcon, appearanceDraftLoginIco
   appearancePreviewLoginStyle, composerPromptsText, previewTheme, appearanceThemePreviewStyle, appearancePreviewChatStyle, winterTowerSymbolDraft,
   appearancePreviewFlashStyle, draftParallaxKit } = props.tools;
 const historyPane = ref<HTMLElement | null>(null);
-const winterActive = computed(() => previewTheme.value.wallpaper === "winter");
-const { scene, frameStyle } = useWinterScene(historyPane, winterActive, winterTowerSymbolDraft);
+const { active: winterActive, scene, frameStyle } = useWinterScene(historyPane,
+  computed(() => previewTheme.value.wallpaper), winterTowerSymbolDraft, draft);
 const previewWallpaperStyle = computed(() => winterActive.value
-  ? { backgroundImage: `url("${scene.value.url}")`, backgroundSize: "cover", backgroundPosition: "center" }
+  ? { backgroundImage: `url("${scene.value.url}")`, backgroundSize: "cover", backgroundPosition: frameStyle.value.left + " center" }
   : appearancePreviewChatStyle.value);
 const mobile = ref(false);
 const offset = ref(74);

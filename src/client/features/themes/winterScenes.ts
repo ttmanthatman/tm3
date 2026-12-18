@@ -3,13 +3,13 @@ export type WinterTowerSymbol = "cross" | "star";
 export interface WinterClockFace { x: number; y: number; width: number; height: number; tilt: number }
 export interface WinterScene {
   orientation: WinterOrientation;
-  symbol: WinterTowerSymbol;
+  symbol: WinterTowerSymbol | null;
   url: string;
   width: number;
   height: number;
   lights: { x: number; y: number; tree: string }[];
   clocks: WinterClockFace[];
-  towerTip: { x: number; y: number; width: number; height: number };
+  towerTip: null | { x: number; y: number; width: number; height: number };
 }
 
 // Coordinates refer to the approved PNG masters, never to a viewport or crop.
@@ -52,6 +52,16 @@ const treeLights = (pine: number[][], plane: number[][]) => [
 ];
 const landscapeLights = treeLights(landscapePineLights, landscapePlaneLights);
 const portraitLights = treeLights(portraitPineLights, portraitPlaneLights);
+
+// One panorama at every aspect ratio. A narrow viewport opens on the tower.
+export const sunnyWinterScene: WinterScene = {
+  orientation: "landscape", symbol: null, towerTip: null, lights: [],
+  url: "/images/winter-sunny.webp", width: 1536, height: 1024,
+  clocks: [
+    { x: 1162.5, y: 408.5, width: 26, height: 27, tilt: 0 },
+    { x: 1233.5, y: 406, width: 27, height: 27, tilt: 0 }
+  ]
+};
 
 export function winterScene(orientation: WinterOrientation, symbol: WinterTowerSymbol): WinterScene {
   const portrait = orientation === "portrait";

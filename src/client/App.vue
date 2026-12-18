@@ -2262,14 +2262,14 @@ const activeFlashColor = computed(() => {
   const colors = flashEffect.value.colors;
   return colors[flashEffectStep.value % colors.length] || colors[0];
 });
-const winterWallpaperActive = computed(() => activeThemeConfig.value.wallpaper === "winter"
-  && (!store.wallpaper || store.wallpaper.preference.mode === "follow"));
-const { scene: winterScene, frameStyle: winterFrameStyle } = useWinterScene(chatPane, winterWallpaperActive,
-  computed(() => store.appearance.winterTowerSymbol || "cross"),
-  computed(() => ({ enabled: store.appearance.wallpaperFit === "pan", ready: wallpaperPanReady.value,
-    width: wallpaperPanImageWidth.value, offset: wallpaperPanOffset.value })));
+const themeWallpaper = computed(() => !store.wallpaper || store.wallpaper.preference.mode === "follow"
+  ? activeThemeConfig.value.wallpaper : undefined);
+const { active: winterWallpaperActive, scene: winterScene, frameStyle: winterFrameStyle, settings: winterSettings } =
+  useWinterScene(chatPane, themeWallpaper, computed(() => store.appearance.winterTowerSymbol || "cross"),
+    computed(() => store.appearance),
+    computed(() => ({ ready: wallpaperPanReady.value, width: wallpaperPanImageWidth.value, offset: wallpaperPanOffset.value })));
 const currentWallpaper = computed(() => winterWallpaperActive.value
-  ? { ...store.appearance, wallpaperFit: store.appearance.wallpaperFit === "pan" ? "pan" as const : "cover" as const, wallpaperPath: winterScene.value.url }
+  ? { ...store.appearance, ...winterSettings.value, wallpaperPath: winterScene.value.url }
   : effectiveWallpaper(store.wallpaper, store.appearance));
 const hasWallpaper = computed(() => !!currentWallpaper.value.wallpaperPath);
 const hasLoginBackground = computed(() => !!store.appearance.loginBackgroundPath);

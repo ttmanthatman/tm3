@@ -22,6 +22,7 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
 
 <template>
   <div ref="host" class="winter-wallpaper-motion" aria-hidden="true" :data-orientation="scene.orientation" :data-symbol="scene.symbol">
+    <div v-if="!scene.symbol" class="winter-sunlight"></div>
     <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
       <template v-if="lightsEnabled">
         <i v-for="({ x, y, tree }, index) in scene.lights" :key="index" class="winter-tree-light" :data-tree="tree"
@@ -29,7 +30,7 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
           <i class="winter-light-red"></i><i class="winter-light-green"></i>
         </i>
       </template>
-      <svg class="winter-tower-symbol" viewBox="0 0 100 100" :data-symbol="scene.symbol"
+      <svg v-if="scene.towerTip" class="winter-tower-symbol" viewBox="0 0 100 100" :data-symbol="scene.symbol"
         :style="{ left: `${scene.towerTip.x}px`, top: `${scene.towerTip.y}px`, width: `${scene.towerTip.width}px`, height: `${scene.towerTip.height}px` }">
         <path v-if="scene.symbol === 'cross'" d="M50 12 V92 M20 40 H80" fill="none" stroke="#d84a43" stroke-width="11" stroke-linecap="round" />
         <polygon v-else points="50,5 61,37 95,39 68,60 78,93 50,73 22,93 32,60 5,39 39,37" fill="#862632" stroke="#68202a" stroke-width="2" />
@@ -43,6 +44,28 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
 .winter-wallpaper-motion {
   position: absolute; grid-area: 1 / 1 / -1 / -1; inset: 0;
   overflow: hidden; pointer-events: none; z-index: 0; contain: strict;
+}
+/* The light enters from the visible corner, even when cover crops the treetop. */
+.winter-sunlight, .winter-sunlight::before {
+  position: absolute;
+  inset: 0;
+}
+.winter-sunlight {
+  background:
+    radial-gradient(ellipse 55% 66% at 6% 3%, #fffcebfa, #ffe49d91 18%, #ffd48538 45%, transparent 85%),
+    linear-gradient(160deg, #ffcf781a, transparent 62%, #ffd07826);
+}
+.winter-sunlight::before {
+  content: "";
+  background: conic-gradient(from 90deg at 5% 2%,
+    transparent 9deg, #fff5c629 14deg, transparent 16deg,
+    #fff4bf88 23deg, #fffbe6a6 24deg, transparent 27deg,
+    #fff7d97a 31deg, transparent 38deg,
+    #ffedbc40 40deg, transparent 42deg,
+    #fff2bc99 50deg, transparent 54deg,
+    #fffbea52 57deg, transparent 64deg, #ffefbc45 71deg, transparent 74deg);
+  filter: blur(3px);
+  mask-image: radial-gradient(ellipse 70% 85% at 5% 2%, #000 5%, #0009 46%, transparent 88%);
 }
 .winter-scene-plane {
   position: absolute; transform-origin: 0 0;

@@ -1,15 +1,24 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
-import { winterScene, type WinterTowerSymbol } from "./winterScenes";
-import { winterSceneFrame } from "./winterScene";
+import type { AppearanceDTO, ThemeDTO } from "@shared/types";
+import { initialWallpaperPanOffset, wallpaperPanBounds } from "@shared/wallpaperPan";
+import { sunnyWinterScene, winterScene, type WinterTowerSymbol } from "./winterScenes";
+import { winterSceneFrame, winterWallpaperSettings } from "./winterScene";
 
 /** Wallpaper and overlays share the same measured pane and native artwork size. */
-export function useWinterScene(pane: Ref<HTMLElement | null>, enabled: Ref<boolean>, symbol: Ref<WinterTowerSymbol>, pan?: Ref<{ enabled: boolean; ready: boolean; width: number; offset: number }>) {
+export function useWinterScene(
+  pane: Ref<HTMLElement | null>,
+  wallpaper: Ref<ThemeDTO["wallpaper"]>,
+  symbol: Ref<WinterTowerSymbol>,
+  appearance: Ref<Pick<AppearanceDTO, "wallpaperFit" | "wallpaperPanFocusX">>,
+  pan?: Ref<{ ready: boolean; width: number; offset: number }>
+) {
+  const active = computed(() => wallpaper.value === "winter" || wallpaper.value === "sunny-winter");
   const size = ref({ width: 1536, height: 1024 });
   let observer: ResizeObserver | undefined;
-  const stop = watch([pane, enabled], ([element, active]) => {
+  const stop = watch([pane, active], ([element, enabled]) => {
     observer?.disconnect();
     observer = undefined;
-    if (!element || !active) return;
+    if (!element || !enabled) return;
     const measure = () => {
       if (element.clientWidth && element.clientHeight) size.value = { width: element.clientWidth, height: element.clientHeight };
     };
@@ -18,16 +27,21 @@ export function useWinterScene(pane: Ref<HTMLElement | null>, enabled: Ref<boole
     measure();
   }, { immediate: true, flush: "post" });
   onBeforeUnmount(() => { stop(); observer?.disconnect(); });
-  const scene = computed(() => winterScene(size.value.width < size.value.height ? "portrait" : "landscape", symbol.value));
+  const scene = computed(() => wallpaper.value === "sunny-winter"
+    ? sunnyWinterScene : winterScene(size.value.width < size.value.height ? "portrait" : "landscape", symbol.value));
+  const settings = computed(() => winterWallpaperSettings(wallpaper.value === "sunny-winter", appearance.value, size.value));
   const frameStyle = computed(() => {
     const image = scene.value;
     const frame = winterSceneFrame(size.value.width, size.value.height, .5, image.width, image.height);
-    if (pan?.value.enabled && pan.value.ready && pan.value.width > 0) {
+    if (settings.value.wallpaperFit === "pan" && pan?.value.ready && pan.value.width > 0) {
       frame.scale = pan.value.width / image.width;
       frame.left = pan.value.offset;
       frame.top = (size.value.height - image.height * frame.scale) / 2;
+    } else if (settings.value.wallpaperFit === "pan") {
+      const bounds = wallpaperPanBounds(size.value.width, size.value.height, image.width, image.height);
+      frame.left = initialWallpaperPanOffset(bounds, settings.value.wallpaperPanFocusX);
     }
     return { left: `${frame.left}px`, top: `${frame.top}px`, width: `${image.width}px`, height: `${image.height}px`, transform: `scale(${frame.scale})` };
   });
-  return { scene, frameStyle };
+  return { active, scene, settings, frameStyle };
 }

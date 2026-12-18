@@ -245,7 +245,7 @@ const {
             <option value="star">红灯五角星</option>
           </select>
         </label>
-        <small>两版均自动适配横竖屏；二七塔的双钟显示北京时间。</small>
+        <small>二七塔双钟显示北京时间。晴朗冬日使用横幅全景，默认随聊天滚动平移。</small>
         <WinterWallpaperControls
           v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX"
           v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed"
@@ -257,7 +257,7 @@ const {
           </div>
           <div class="skin-options">
             <label>字体<select v-model="customThemeEdit.font"><option value="system">沿用界面字体</option><option value="sans">黑体</option><option value="song">宋体</option><option value="kai">楷体</option></select></label>
-            <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option></select></label>
+            <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option><option value="sunny-winter">二七塔雪霁</option></select></label>
             <label><input v-model="customThemeEdit.snowCaps" type="checkbox" /> 气泡积雪</label>
             <label><input v-model="customThemeEdit.snowfall" type="checkbox" /> 聊天室飘雪</label>
           </div>

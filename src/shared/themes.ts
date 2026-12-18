@@ -5,6 +5,7 @@ import type { ThemeDTO, ThemePaletteDTO } from "./types.js";
 export const FOLLOW_THEME = "@global";
 export const FIXED_WECHAT = "@wechat";
 export const CHRISTMAS_THEME = "@christmas";
+export const SUNNY_WINTER_THEME = "@sunny-winter";
 export const THEME_FONTS = ["system", "sans", "song", "kai"] as const;
 export type ThemeFont = typeof THEME_FONTS[number];
 
@@ -95,6 +96,20 @@ export const builtInThemes: ThemeDTO[] = [
       bubbleOtherText: "#f5f7fa",
       bubbleMine: "#245d82",
       bubbleMineText: "#ffffff"
+    }
+  },
+  {
+    id: SUNNY_WINTER_THEME, name: "晴朗冬日 · 二七塔雪霁",
+    font: "system", wallpaper: "sunny-winter",
+    palette: {
+      accent: "#226599", accentDark: "#174d78", buttonText: "#ffffff",
+      bg: "#f1f4f7", chatBg: "#c9e4f5", panel: "#fffaf1", line: "#cbd8e1",
+      text: "#20374c", muted: "#51677a", bubbleOther: "#fffaf0", bubbleOtherText: "#332d25",
+      bubbleMine: "#cceaff", bubbleMineText: "#112f4a",
+      header: "#f0f8ff", headerText: "#183d60", composer: "#f6f8fa",
+      input: "#ffffff", channels: "#f2f7fb", menu: "#fffaf1",
+      pinned: "#fff0cf", pinnedText: "#5f401b", ticker: "#265a82", tickerText: "#fffaf1",
+      bible: "#fffaf0", bibleText: "#352f29", bookshelf: "#edf5fa", bookshelfText: "#20374c"
     }
   },
   {

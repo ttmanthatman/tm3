@@ -207,7 +207,7 @@
 .skin-options label:has([type="checkbox"]) { display: flex; align-items: center; gap: 6px; }
 .skin-options input[type="checkbox"] { width: auto; }
 .snow-caps .preview-message { position: relative; }
-.theme-tile.winter-tile {
+.theme-tile:is(.winter-tile, .sunny-tile) {
   grid-column: 1 / -1;
   position: relative;
   display: flex;
@@ -218,6 +218,12 @@
   color: #fff6dd;
   background: linear-gradient(115deg, #183a30d9, transparent 70%), url("/images/winter-zhengzhou-clear-sky.webp") center 74% / cover;
 }
-.theme-tile.winter-tile b { font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: .06em; }
-.theme-tile.winter-tile > span { display: none; }
+.theme-tile.sunny-tile {
+  color: #ffffff;
+  border-color: #80a9c5;
+  background: linear-gradient(110deg, #143f70dc, #1747719c 43%, transparent 74%), url("/images/winter-sunny.webp") center 51% / cover;
+}
+.theme-tile.sunny-tile.active { box-shadow: inset 0 0 0 3px #ffd984; }
+.theme-tile:is(.winter-tile, .sunny-tile) b { font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: .06em; }
+.theme-tile:is(.winter-tile, .sunny-tile) > span { display: none; }
 .theme-tile.winter-tile.active { box-shadow: inset 0 0 0 3px #e8c991; }

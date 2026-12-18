@@ -109,7 +109,7 @@ export function cleanCustomThemes(input: unknown): ThemeDTO[] {
       return {
         id, name, palette: cleanThemePalette(row.palette),
         font: THEME_FONTS.find(font => font === row.font) || "system",
-        wallpaper: row.wallpaper === "winter" ? "winter" as const : "shared" as const,
+        wallpaper: row.wallpaper === "winter" || row.wallpaper === "sunny-winter" ? row.wallpaper : "shared" as const,
         snowCaps: row.snowCaps === true, snowfall: row.snowfall === true
       };
     })
