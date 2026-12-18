@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { winterSceneFrame, winterWallpaperSettings } from "./winterScene.js";
-import { sunnyWinterScene, winterScene } from "./winterScenes.js";
+import { winterPanoramas, winterScene } from "./winterScenes.js";
 import { initialWallpaperPanOffset, wallpaperPanBounds } from "../../../shared/wallpaperPan.js";
 
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
@@ -44,25 +44,27 @@ test("wide cover crops centre the artwork vertically and keep bulbs registered",
   close(wide.top, -87);
 });
 
-test("sunny winter opens on the clock tower and pans the same artwork on phones", () => {
-  const settings = { wallpaperFit: "cover", wallpaperPanFocusX: .5 } as const;
-  const phone = { width: 390, height: 844 };
-  const sunny = winterWallpaperSettings(true, settings, phone);
-  assert.equal(sunny.wallpaperFit, "pan");
-  assert.deepEqual(winterWallpaperSettings(false, settings, phone), settings);
+test("panoramic winter wallpapers open on the tower and reuse the same artwork on phones", () => {
+  const settings = { wallpaperFit: "cover", wallpaperPanFocusX: .44 } as const;
   const manual = { wallpaperFit: "pan", wallpaperPanFocusX: .26 } as const;
-  assert.deepEqual(winterWallpaperSettings(true, manual, phone), manual);
-  const image = sunnyWinterScene;
-  assert.equal(image.towerTip, null);
-  assert.equal(image.clocks.length, 2);
-  for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
-    const bounds = wallpaperPanBounds(width, height, image.width, image.height);
-    const initial = winterWallpaperSettings(true, settings, { width, height });
-    const left = initialWallpaperPanOffset(bounds, initial.wallpaperPanFocusX);
-    if (width === 1280) assert.equal(initial.wallpaperPanFocusX, .5);
-    for (const clock of image.clocks) {
-      const x = left + clock.x * bounds.imageWidth / image.width;
-      assert.ok(x > 20 && x < width - 20);
+  const phone = { width: 390, height: 844 };
+  assert.deepEqual(winterWallpaperSettings(undefined, settings, phone), settings);
+  assert.deepEqual(winterWallpaperSettings(undefined, settings, { width: 1280, height: 800 }), settings);
+
+  for (const image of Object.values(winterPanoramas)) {
+    assert.equal(winterWallpaperSettings(image.narrowFocus, settings, phone).wallpaperFit, "pan");
+    assert.deepEqual(winterWallpaperSettings(image.narrowFocus, manual, phone), manual);
+    assert.equal(image.towerTip, null);
+    assert.equal(image.clocks.length, 2);
+    for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
+      const bounds = wallpaperPanBounds(width, height, image.width, image.height);
+      const initial = winterWallpaperSettings(image.narrowFocus, settings, { width, height });
+      const left = initialWallpaperPanOffset(bounds, initial.wallpaperPanFocusX);
+      assert.equal(initial.wallpaperPanFocusX, width === 1280 ? .5 : image.narrowFocus);
+      for (const clock of image.clocks) {
+        const x = left + clock.x * bounds.imageWidth / image.width;
+        assert.ok(x > 20 && x < width - 20);
+      }
     }
   }
 });

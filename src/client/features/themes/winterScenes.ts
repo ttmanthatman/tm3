@@ -1,9 +1,12 @@
+import type { ThemeDTO } from "@shared/types";
+
 export type WinterOrientation = "landscape" | "portrait";
 export type WinterTowerSymbol = "cross" | "star";
 export interface WinterClockFace { x: number; y: number; width: number; height: number; tilt: number }
 export interface WinterScene {
   orientation: WinterOrientation;
   symbol: WinterTowerSymbol | null;
+  sunlight?: boolean;
   url: string;
   width: number;
   height: number;
@@ -53,14 +56,33 @@ const treeLights = (pine: number[][], plane: number[][]) => [
 const landscapeLights = treeLights(landscapePineLights, landscapePlaneLights);
 const portraitLights = treeLights(portraitPineLights, portraitPlaneLights);
 
-// One panorama at every aspect ratio. A narrow viewport opens on the tower.
-export const sunnyWinterScene: WinterScene = {
+// Both panoramic wallpapers open on the tower in a narrow viewport.
+type WinterPanorama = Exclude<ThemeDTO["wallpaper"], "shared" | "winter" | undefined>;
+type PanoramicWinterScene = WinterScene & { narrowFocus: number };
+
+const sunnyWinterScene: PanoramicWinterScene = {
   orientation: "landscape", symbol: null, towerTip: null, lights: [],
   url: "/images/winter-sunny.webp", width: 1536, height: 1024,
+  narrowFocus: .74, sunlight: true,
   clocks: [
     { x: 1162.5, y: 408.5, width: 26, height: 27, tilt: 0 },
     { x: 1233.5, y: 406, width: 27, height: 27, tilt: 0 }
   ]
+};
+
+const oldTownWinterScene: PanoramicWinterScene = {
+  orientation: "landscape", symbol: null, towerTip: null, lights: [],
+  url: "/images/winter-old-town.webp", width: 1536, height: 1024,
+  narrowFocus: .23,
+  clocks: [
+    { x: 328.4, y: 554.5, width: 22, height: 22, tilt: 0 },
+    { x: 381, y: 555.8, width: 21, height: 21.5, tilt: 0 }
+  ]
+};
+
+export const winterPanoramas: Record<WinterPanorama, PanoramicWinterScene> = {
+  "sunny-winter": sunnyWinterScene,
+  "old-town-winter": oldTownWinterScene
 };
 
 export function winterScene(orientation: WinterOrientation, symbol: WinterTowerSymbol): WinterScene {

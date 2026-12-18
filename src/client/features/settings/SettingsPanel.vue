@@ -297,7 +297,12 @@ function deviceIcon(kind: string) {
                 v-for="theme in themeOptions"
                 :key="theme.id"
                 class="theme-tile"
-                :class="{ active: activeTheme === theme.id, 'winter-tile': theme.wallpaper === 'winter', 'sunny-tile': theme.wallpaper === 'sunny-winter' }"
+                :class="{
+                  active: activeTheme === theme.id,
+                  'winter-tile': theme.wallpaper === 'winter',
+                  'sunny-tile': theme.wallpaper === 'sunny-winter',
+                  'old-town-tile': theme.wallpaper === 'old-town-winter'
+                }"
                 :aria-pressed="activeTheme === theme.id" :disabled="themeBusy"
                 @click="chooseTheme(theme.id)"
               >

@@ -700,7 +700,7 @@ export interface ThemeDTO {
   name: string;
   palette: ThemePaletteDTO;
   font?: ThemeFont;
-  wallpaper?: "shared" | "winter" | "sunny-winter";
+  wallpaper?: "shared" | "winter" | "sunny-winter" | "old-town-winter";
   snowfall?: boolean;
   snowCaps?: boolean;
 }

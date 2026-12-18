@@ -45,10 +45,11 @@ test("winter tower symbol defaults to cross, validates choices, persists and bro
   } finally { await app.close(); }
 });
 
-test("custom palettes keep the sunny panorama and fall back on unknown wallpapers", () => {
+test("custom palettes keep winter panoramas and fall back on unknown wallpapers", () => {
   const themes = cleanCustomThemes([
     { id: "sunny", wallpaper: "sunny-winter" },
+    { id: "old-town", wallpaper: "old-town-winter" },
     { id: "other", wallpaper: "unrecognised" }
   ]);
-  assert.deepEqual(themes.map(theme => theme.wallpaper), ["sunny-winter", "shared"]);
+  assert.deepEqual(themes.map(theme => theme.wallpaper), ["sunny-winter", "old-town-winter", "shared"]);
 });

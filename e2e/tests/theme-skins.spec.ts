@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CHRISTMAS_THEME } from "../../src/shared/themes.js";
+import { CHRISTMAS_THEME, OLD_TOWN_WINTER_THEME, SUNNY_WINTER_THEME } from "../../src/shared/themes.js";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 import { focusChat, prepareChatLogin } from "../helpers/chat.js";
 
@@ -478,61 +478,66 @@ test("saved winter panorama keeps clocks and lights attached while scrolling", a
   }
 });
 
-test("sunny winter keeps one panorama and both clocks registered on desktop and phones", async ({ page }) => {
-  test.setTimeout(65_000);
-  const headers = await login(page, E2E_ADMIN);
-  const chat = page.locator(".chat-pane");
-  const painting = chat.locator(".wallpaper-pan-background.ready");
-  const clocks = chat.locator(".winter-tower-clock");
-  const registration = () => chat.evaluate(el => {
-    const image = el.querySelector(".wallpaper-pan-background.ready")?.getBoundingClientRect();
-    const plane = el.querySelector(".winter-scene-plane")?.getBoundingClientRect();
-    // Changing the initial focus on rotation remounts the overlay after the image is ready.
-    if (!image || !plane) return Infinity;
-    const scale = image.width / 1536;
-    return Math.max(Math.abs(image.left - plane.left), Math.abs(image.width - plane.width),
-      Math.abs(image.top + (image.height - 1024 * scale) / 2 - plane.top));
-  });
-  try {
-    await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: /外观.*主题/ }).click();
-    await page.getByRole("button", { name: "晴朗冬日 · 二七塔雪霁" }).click();
-    await expect(page.locator(".app-shell")).toHaveAttribute("data-skin", "@sunny-winter");
-    await page.reload();
-    await focusChat(page);
-    await expect(painting).toHaveAttribute("src", /winter-sunny\.webp/);
-    await expect(chat.locator(".winter-sunlight")).toBeVisible();
-    await expect(chat.locator(".winter-tree-light, .winter-tower-symbol, .skin-snowfall")).toHaveCount(0);
-    await expect(clocks).toHaveCount(2);
-    await page.locator(".channel-row-wrap").filter({ hasText: E2E_CHANNELS.secondary }).locator(".channel-row").click();
-    await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
-    await page.locator(".composer textarea").fill("雪停了，去公园晒晒太阳吧。");
-    await page.getByRole("button", { name: "发送", exact: true }).click();
-    await expect(chat.locator(".bubble").filter({ hasText: "雪停了，去公园晒晒太阳吧。" }).last()).toHaveCSS("background-color", "rgb(204, 234, 255)");
-    for (const [width, height] of [[1280, 800], [360, 800], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      if (width < 500) await expect(page.locator(".channel-pane")).not.toBeInViewport();
-      await expect(painting).toHaveAttribute("src", /winter-sunny\.webp/);
+for (const theme of [
+  { id: SUNNY_WINTER_THEME, name: "晴朗冬日 · 二七塔雪霁", wallpaper: "winter-sunny", bubble: "rgb(204, 234, 255)", sunlight: true, message: "雪停了，去公园晒晒太阳吧。" },
+  { id: OLD_TOWN_WINTER_THEME, name: "晴朗冬日 · 老城暖阳", wallpaper: "winter-old-town", bubble: "rgb(245, 223, 194)", sunlight: false, message: "今天太阳正好，骑车去老城转转。" }
+]) {
+  test(`${theme.name} keeps its panorama and both clocks registered on desktop and phones`, async ({ page }) => {
+    test.setTimeout(65_000);
+    const headers = await login(page, E2E_ADMIN);
+    const chat = page.locator(".chat-pane");
+    const painting = chat.locator(".wallpaper-pan-background.ready");
+    const clocks = chat.locator(".winter-tower-clock");
+    const registration = () => chat.evaluate(el => {
+      const image = el.querySelector(".wallpaper-pan-background.ready")?.getBoundingClientRect();
+      const plane = el.querySelector(".winter-scene-plane")?.getBoundingClientRect();
+      // Changing the initial focus on rotation remounts the overlay after the image is ready.
+      if (!image || !plane) return Infinity;
+      const scale = image.width / 1536;
+      return Math.max(Math.abs(image.left - plane.left), Math.abs(image.width - plane.width),
+        Math.abs(image.top + (image.height - 1024 * scale) / 2 - plane.top));
+    });
+    try {
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await page.getByRole("button", { name: /外观.*主题/ }).click();
+      await page.getByRole("button", { name: theme.name }).click();
+      await expect(page.locator(".app-shell")).toHaveAttribute("data-skin", theme.id);
+      await page.reload();
+      await focusChat(page);
+      await expect(painting).toHaveAttribute("src", new RegExp(theme.wallpaper));
+      await expect(chat.locator(".winter-sunlight")).toHaveCount(theme.sunlight ? 1 : 0);
+      await expect(chat.locator(".winter-tree-light, .winter-tower-symbol, .skin-snowfall")).toHaveCount(0);
+      await expect(clocks).toHaveCount(2);
+      await page.locator(".channel-row-wrap").filter({ hasText: E2E_CHANNELS.secondary }).locator(".channel-row").click();
+      await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.secondary);
+      await page.locator(".composer textarea").fill(theme.message);
+      await page.getByRole("button", { name: "发送", exact: true }).click();
+      await expect(chat.locator(".bubble").filter({ hasText: theme.message }).last()).toHaveCSS("background-color", theme.bubble);
+      for (const [width, height] of [[1280, 800], [360, 800], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        if (width < 500) await expect(page.locator(".channel-pane")).not.toBeInViewport();
+        await expect(painting).toHaveAttribute("src", new RegExp(theme.wallpaper));
+        await expect.poll(registration).toBeLessThan(1);
+        await expect(chat.locator(".composer textarea")).toBeInViewport();
+        await expect(clocks.first()).toBeInViewport();
+        await expect(clocks.last()).toBeInViewport();
+        await page.screenshot({ path: `output/e2e/${theme.wallpaper}-${width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await focusChat(page);
+      await page.locator(".channel-row-wrap").filter({ hasText: "性能基线频道" }).locator(".channel-row").click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const scroller = chat.locator(".messages-scroll");
+      await expect.poll(() => scroller.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);
       await expect.poll(registration).toBeLessThan(1);
-      await expect(chat.locator(".composer textarea")).toBeInViewport();
-      await expect(clocks.first()).toBeInViewport();
-      await expect(clocks.last()).toBeInViewport();
-      await page.screenshot({ path: `output/e2e/sunny-${width}.png` });
+      const left = () => painting.evaluate(el => el.getBoundingClientRect().left);
+      const before = await left();
+      await scroller.hover();
+      await page.mouse.wheel(0, -400);
+      await expect.poll(left).not.toBe(before);
+      await expect.poll(registration).toBeLessThan(1);
+    } finally {
+      await expect(await page.request.patch("/api/me/preferences", { headers, data: { theme: "@global" } })).toBeOK();
     }
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await focusChat(page);
-    await page.locator(".channel-row-wrap").filter({ hasText: "性能基线频道" }).locator(".channel-row").click();
-    await page.setViewportSize({ width: 390, height: 844 });
-    const scroller = chat.locator(".messages-scroll");
-    await expect.poll(() => scroller.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);
-    await expect.poll(registration).toBeLessThan(1);
-    const left = () => painting.evaluate(el => el.getBoundingClientRect().left);
-    const before = await left();
-    await scroller.hover();
-    await page.mouse.wheel(0, -400);
-    await expect.poll(left).not.toBe(before);
-    await expect.poll(registration).toBeLessThan(1);
-  } finally {
-    await expect(await page.request.patch("/api/me/preferences", { headers, data: { theme: "@global" } })).toBeOK();
-  }
-});
+  });
+}

@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
 import type { AppearanceDTO, ThemeDTO } from "@shared/types";
 import { initialWallpaperPanOffset, wallpaperPanBounds } from "@shared/wallpaperPan";
-import { sunnyWinterScene, winterScene, type WinterTowerSymbol } from "./winterScenes";
+import { winterPanoramas, winterScene, type WinterTowerSymbol } from "./winterScenes";
 import { winterSceneFrame, winterWallpaperSettings } from "./winterScene";
 
 /** Wallpaper and overlays share the same measured pane and native artwork size. */
@@ -12,7 +12,11 @@ export function useWinterScene(
   appearance: Ref<Pick<AppearanceDTO, "wallpaperFit" | "wallpaperPanFocusX">>,
   pan?: Ref<{ ready: boolean; width: number; offset: number }>
 ) {
-  const active = computed(() => wallpaper.value === "winter" || wallpaper.value === "sunny-winter");
+  const panorama = computed(() => {
+    const artwork = wallpaper.value;
+    return artwork && artwork !== "shared" && artwork !== "winter" ? winterPanoramas[artwork] : undefined;
+  });
+  const active = computed(() => wallpaper.value === "winter" || !!panorama.value);
   const size = ref({ width: 1536, height: 1024 });
   let observer: ResizeObserver | undefined;
   const stop = watch([pane, active], ([element, enabled]) => {
@@ -27,9 +31,9 @@ export function useWinterScene(
     measure();
   }, { immediate: true, flush: "post" });
   onBeforeUnmount(() => { stop(); observer?.disconnect(); });
-  const scene = computed(() => wallpaper.value === "sunny-winter"
-    ? sunnyWinterScene : winterScene(size.value.width < size.value.height ? "portrait" : "landscape", symbol.value));
-  const settings = computed(() => winterWallpaperSettings(wallpaper.value === "sunny-winter", appearance.value, size.value));
+  const scene = computed(() => panorama.value ??
+    winterScene(size.value.width < size.value.height ? "portrait" : "landscape", symbol.value));
+  const settings = computed(() => winterWallpaperSettings(panorama.value?.narrowFocus, appearance.value, size.value));
   const frameStyle = computed(() => {
     const image = scene.value;
     const frame = winterSceneFrame(size.value.width, size.value.height, .5, image.width, image.height);

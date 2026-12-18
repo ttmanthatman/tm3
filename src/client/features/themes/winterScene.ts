@@ -1,16 +1,17 @@
 import type { AppearanceDTO } from "@shared/types";
 
 export function winterWallpaperSettings(
-  sunny: boolean,
+  narrowFocus: number | undefined,
   settings: Pick<AppearanceDTO, "wallpaperFit" | "wallpaperPanFocusX">,
   pane: { width: number; height: number }
 ) {
   const pan = settings.wallpaperFit === "pan";
-  // Wide crops can show both the bench and tower. Narrow crops start near the clocks.
-  const focus = pane.width >= pane.height * 1.15 ? .5 : .74;
+  const panorama = narrowFocus !== undefined;
+  // Wide crops show more of the scene. Narrow crops start near the clocks.
+  const focus = panorama && pane.width >= pane.height * 1.15 ? .5 : narrowFocus;
   return {
-    wallpaperFit: sunny || pan ? "pan" as const : "cover" as const,
-    wallpaperPanFocusX: sunny && !pan ? focus : settings.wallpaperPanFocusX
+    wallpaperFit: panorama || pan ? "pan" as const : "cover" as const,
+    wallpaperPanFocusX: pan ? settings.wallpaperPanFocusX : focus ?? settings.wallpaperPanFocusX
   };
 }
 

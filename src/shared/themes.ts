@@ -6,6 +6,7 @@ export const FOLLOW_THEME = "@global";
 export const FIXED_WECHAT = "@wechat";
 export const CHRISTMAS_THEME = "@christmas";
 export const SUNNY_WINTER_THEME = "@sunny-winter";
+export const OLD_TOWN_WINTER_THEME = "@old-town-winter";
 export const THEME_FONTS = ["system", "sans", "song", "kai"] as const;
 export type ThemeFont = typeof THEME_FONTS[number];
 
@@ -110,6 +111,20 @@ export const builtInThemes: ThemeDTO[] = [
       input: "#ffffff", channels: "#f2f7fb", menu: "#fffaf1",
       pinned: "#fff0cf", pinnedText: "#5f401b", ticker: "#265a82", tickerText: "#fffaf1",
       bible: "#fffaf0", bibleText: "#352f29", bookshelf: "#edf5fa", bookshelfText: "#20374c"
+    }
+  },
+  {
+    id: OLD_TOWN_WINTER_THEME, name: "晴朗冬日 · 老城暖阳",
+    font: "system", wallpaper: "old-town-winter",
+    palette: {
+      accent: "#875234", accentDark: "#663c26", buttonText: "#ffffff",
+      bg: "#f6f2eb", chatBg: "#d3e7f6", panel: "#fff9f0", line: "#ded2c3",
+      text: "#303d48", muted: "#5d6065", bubbleOther: "#fff8ed", bubbleOtherText: "#332d27",
+      bubbleMine: "#f5dfc2", bubbleMineText: "#422d24",
+      header: "#edf6fc", headerText: "#24465f", composer: "#faf3e8",
+      input: "#fffdf9", channels: "#f4eee5", menu: "#fff8ed",
+      pinned: "#f7e6c8", pinnedText: "#624321", ticker: "#345771", tickerText: "#fff9ec",
+      bible: "#fff9ef", bibleText: "#352d26", bookshelf: "#f5eee3", bookshelfText: "#303d48"
     }
   },
   {

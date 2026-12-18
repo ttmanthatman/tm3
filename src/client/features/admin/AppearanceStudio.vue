@@ -257,7 +257,7 @@ const {
           </div>
           <div class="skin-options">
             <label>字体<select v-model="customThemeEdit.font"><option value="system">沿用界面字体</option><option value="sans">黑体</option><option value="song">宋体</option><option value="kai">楷体</option></select></label>
-            <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option><option value="sunny-winter">二七塔雪霁</option></select></label>
+            <label>配套墙纸<select v-model="customThemeEdit.wallpaper"><option value="shared">聊天室共享墙纸</option><option value="winter">冬夜公园</option><option value="sunny-winter">二七塔雪霁</option><option value="old-town-winter">老城暖阳</option></select></label>
             <label><input v-model="customThemeEdit.snowCaps" type="checkbox" /> 气泡积雪</label>
             <label><input v-model="customThemeEdit.snowfall" type="checkbox" /> 聊天室飘雪</label>
           </div>

@@ -22,7 +22,7 @@ onBeforeUnmount(() => { stopVisibility?.(); clock.dispose(); });
 
 <template>
   <div ref="host" class="winter-wallpaper-motion" aria-hidden="true" :data-orientation="scene.orientation" :data-symbol="scene.symbol">
-    <div v-if="!scene.symbol" class="winter-sunlight"></div>
+    <div v-if="scene.sunlight" class="winter-sunlight"></div>
     <div v-if="visible" class="winter-scene-plane" :style="frameStyle">
       <template v-if="lightsEnabled">
         <i v-for="({ x, y, tree }, index) in scene.lights" :key="index" class="winter-tree-light" :data-tree="tree"
