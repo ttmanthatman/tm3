@@ -59,7 +59,9 @@ function fullContentRequest(request, cached) {
   headers.delete("range");
   if (cached?.headers.get("etag")) headers.set("If-None-Match", cached.headers.get("etag"));
   else if (cached?.headers.get("last-modified")) headers.set("If-Modified-Since", cached.headers.get("last-modified"));
-  return new Request(request.url, { method: "GET", headers, credentials: request.credentials, mode: request.mode, redirect: request.redirect });
+  // Native media requests use no-cors, which would strip the revalidation headers.
+  const mode = request.mode === "no-cors" ? "same-origin" : request.mode;
+  return new Request(request.url, { method: "GET", headers, credentials: request.credentials, mode, redirect: request.redirect });
 }
 
 function isCacheableContent(url) {
@@ -72,7 +74,7 @@ function isCacheableContent(url) {
     || /^\/api\/books\/\d+\/(file|cover)$/.test(url.pathname);
 }
 
-// A player often requests bytes=0- and receives the whole file as a 206.
+// Players can request the entire file as a 206 with or without an explicit end.
 // Cache its own stream as a 200 only when it covers every byte.
 function completeRangeResponse(response) {
   if (response.status === 200) return response.clone();
@@ -144,9 +146,11 @@ async function contentResponse(event) {
     return range ? rangeResponse(cached, range) : cached;
   }
   if (range) {
+    // WebKit probes range support before requesting the actual media.
+    if (range === "bytes=0-1") return fetch(request);
     const response = fetch(request);
     event.waitUntil(updateContentCache(cacheName, request, cache, key, null,
-      /^bytes=0-$/i.test(range) ? response : undefined));
+      /^bytes=0-\d*$/i.test(range) ? response : undefined));
     return response;
   }
   const response = await fetch(request);
