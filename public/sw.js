@@ -59,7 +59,9 @@ function fullContentRequest(request, cached) {
   headers.delete("range");
   if (cached?.headers.get("etag")) headers.set("If-None-Match", cached.headers.get("etag"));
   else if (cached?.headers.get("last-modified")) headers.set("If-Modified-Since", cached.headers.get("last-modified"));
-  return new Request(request.url, { method: "GET", headers, credentials: request.credentials, mode: request.mode, redirect: request.redirect });
+  // Native media requests use no-cors, which would strip the revalidation headers.
+  const mode = request.mode === "no-cors" ? "same-origin" : request.mode;
+  return new Request(request.url, { method: "GET", headers, credentials: request.credentials, mode, redirect: request.redirect });
 }
 
 function isCacheableContent(url) {
@@ -72,15 +74,31 @@ function isCacheableContent(url) {
     || /^\/api\/books\/\d+\/(file|cover)$/.test(url.pathname);
 }
 
-// Only background cache updates are shared; a cold Range request streams immediately.
+// Players can request the entire file as a 206 with or without an explicit end.
+// Cache its own stream as a 200 only when it covers every byte.
+function completeRangeResponse(response) {
+  if (response.status === 200) return response.clone();
+  if (response.status !== 206 || response.headers.has("content-encoding")) return null;
+  const match = /^bytes 0-(\d+)\/(\d+)$/i.exec(response.headers.get("content-range") || "");
+  if (!match || Number(match[1]) + 1 !== Number(match[2]) ||
+      response.headers.get("content-length") !== match[2]) return null;
+  const headers = new Headers(response.headers);
+  headers.delete("content-range");
+  return new Response(response.clone().body, { headers });
+}
+
 const contentUpdates = new Map();
-function updateContentCache(cacheName, request, cache, key, cached) {
+function updateContentCache(cacheName, request, cache, key, cached, rangeFetch) {
   const id = cacheName + "\n" + key.url;
   const pending = contentUpdates.get(id);
   if (pending) return pending.done;
 
   const controller = new AbortController();
-  const done = fetch(fullContentRequest(request, cached), { signal: controller.signal })
+  const fetchFull = () => fetch(fullContentRequest(request, cached), { signal: controller.signal });
+  const source = rangeFetch
+    ? rangeFetch.then(response => completeRangeResponse(response) || fetchFull())
+    : fetchFull();
+  const done = source
     .then(async response => {
       if (response.status === 304) return;
       if (response.status === 200 && !controller.signal.aborted) await cache.put(key, response);
@@ -128,8 +146,12 @@ async function contentResponse(event) {
     return range ? rangeResponse(cached, range) : cached;
   }
   if (range) {
-    event.waitUntil(updateContentCache(cacheName, request, cache, key, null));
-    return fetch(request);
+    // WebKit probes range support before requesting the actual media.
+    if (range === "bytes=0-1") return fetch(request);
+    const response = fetch(request);
+    event.waitUntil(updateContentCache(cacheName, request, cache, key, null,
+      /^bytes=0-\d*$/i.test(range) ? response : undefined));
+    return response;
   }
   const response = await fetch(request);
   if (response.ok && response.status === 200) event.waitUntil(cache.put(key, response.clone()));
@@ -153,17 +175,18 @@ async function appResponse(event) {
     } catch {}
     return cached || (await cache.match("/")) || Response.error();
   }
-  const refresh = fetch(request).then((response) => {
-    if (response.ok) return cache.put(request, response.clone()).then(() => response);
-    return response;
-  }).catch(() => null);
+  // Hashed assets are immutable. Revalidate mutable URLs in the background.
+  if (cached && new URL(request.url).pathname.startsWith("/assets/") &&
+      /\bimmutable\b/i.test(cached.headers.get("cache-control") || "")) return cached;
   if (cached) {
-    event.waitUntil(refresh);
+    event.waitUntil(fetch(request).then(response => {
+      if (response.ok) return cache.put(request, response);
+    }).catch(() => undefined));
     return cached;
   }
-  const response = await refresh;
-  if (response) return response;
-  return Response.error();
+  const response = await fetch(request);
+  if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+  return response;
 }
 
 self.addEventListener("install", (event) => {

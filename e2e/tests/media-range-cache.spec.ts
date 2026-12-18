@@ -20,11 +20,11 @@ async function mediaOrigin() {
       res.end(readFileSync("public/sw.js"));
     } else if (path === "/api/music/tracks/1/stream") {
       res.setHeader("Cache-Control", "no-store"); // Isolate Service Worker caching from the browser HTTP cache.
-      const range = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range));
+      const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range));
       if (range) {
         totals.ranges++;
-        const start = Number(range[1]), end = Number(range[2]);
-        res.writeHead(206, { "Content-Range": `bytes ${start}-${end}/${media.length}`, "Content-Length": end - start + 1 });
+        const start = Number(range[1]), end = range[2] ? Number(range[2]) : media.length - 1;
+        res.writeHead(206, { "Content-Range": `bytes ${start}-${end}/${media.length}`, "Content-Length": end - start + 1, ETag: '"test-media"' });
         res.end(media.subarray(start, end + 1), () => { totals.bytes += end - start + 1; });
       } else if (req.headers["if-none-match"] === '"test-media"') {
         totals.validated++;
@@ -89,6 +89,49 @@ function hasFile(page: Page, session: string) {
     cacheName: "team-chat-content-" + session
   })), session);
 }
+
+test("an open-ended first play populates the offline cache in one transfer", async ({ page }) => {
+  const origin = await mediaOrigin();
+  try {
+    await install(page, origin.url);
+    const first = await page.evaluate(async token => {
+      const response = await fetch("/api/music/tracks/1/stream?token=" + token, {
+        headers: { Range: "bytes=0-" }
+      });
+      return [response.status, (await response.arrayBuffer()).byteLength];
+    }, token("listener"));
+    expect(first).toEqual([206, media.length]);
+    await expect.poll(() => hasFile(page, "listener")).toBe(true);
+    expect(origin.totals).toEqual({ ranges: 1, full: 0, bytes: media.length, validated: 0 });
+    expect(await hasFile(page, "other")).toBe(false);
+    await origin.close();
+    expect(await slice(page, sliceSize, "listener")).toEqual({ status: 206, length: sliceSize, correct: true });
+  } finally { await origin.close(); }
+});
+
+test("a WebKit probe and explicit full span download one file and revalidate without a body", async ({ page }) => {
+  const origin = await mediaOrigin();
+  try {
+    await install(page, origin.url);
+    const play = (end: number) => page.evaluate(async ({ token, end }) => {
+      const response = await fetch("/api/music/tracks/1/stream?token=" + token, {
+        headers: { Range: `bytes=0-${end}` }
+      });
+      return [response.status, (await response.arrayBuffer()).byteLength];
+    }, { token: token("listener"), end });
+    expect(await play(1)).toEqual([206, 2]);
+    expect(await play(media.length - 1)).toEqual([206, media.length]);
+    await expect.poll(() => hasFile(page, "listener")).toBe(true);
+    // Scripted no-cors fetch strips Range, so exercise native revalidation separately.
+    const cachedLength = await page.evaluate(async token => {
+      const response = await fetch("/api/music/tracks/1/stream?token=" + token, { mode: "no-cors" });
+      return (await response.arrayBuffer()).byteLength;
+    }, token("listener"));
+    expect(cachedLength).toBe(media.length);
+    await expect.poll(() => origin.totals.validated).toBe(1);
+    expect(origin.totals).toEqual({ ranges: 2, full: 0, bytes: media.length + 2, validated: 1 });
+  } finally { await origin.close(); }
+});
 
 test("four cold ranges stream immediately and share one complete media download", async ({ page }, info) => {
   const origin = await mediaOrigin();
