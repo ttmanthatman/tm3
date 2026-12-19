@@ -1457,11 +1457,22 @@ const RELEASE_2_19_2_NOTES = [
   "图书内查看笔记时使用聊天室普通消息的字体，聊天室分享卡片保留手写字体。"
 ] as const
 
+const RELEASE_2_19_3_NOTES = [
+  "EPUB 脚注弹层可一键返回正文，跳转到书内锚点后可返回原阅读位置。",
+  "聊天表情面板新增个人动图分组，支持上传、预览和发送 GIF、APNG 及动态 WebP。",
+  "加快首屏、EPUB 打开和媒体播放，减少离线缓存的重复传输。视频加载失败时显示重试提示。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.19.4",
+    date: "2026-12-19",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.19.3",
     date: "2026-12-18",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_19_3_NOTES
   },
   {
     version: "2.19.2",
