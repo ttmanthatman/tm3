@@ -937,7 +937,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       const full = page.getByRole("button", { name: "图书室全屏", exact: true });
       if (await full.count()) await full.click();
       await page.getByRole("button", { name: "Aa 阅读设置" }).click();
-      await page.getByRole("button", { name: "Bear", exact: true }).click();
+      await page.getByRole("button", { name: "墨青", exact: true }).click();
       await page.getByRole("button", { name: "关闭阅读设置" }).click();
       await expect(doc.locator("body")).toHaveCSS("background-color", "rgb(11, 54, 64)");
       const stage = page.locator(".book-stage");

@@ -15,7 +15,7 @@ export type ReaderThemeName = "light" | "sepia" | "dark" | "bear";
 export const READER_THEMES: Record<ReaderThemeName, { bg: string; fg: string; link: string; scheme: string; label: string }> = {
   light: { bg: "#faf7f0", fg: "#1c1c1e", link: "#0066cc", scheme: "light", label: "白" },
   sepia: { bg: "#f7f0e0", fg: "#3f3222", link: "#8b5e34", scheme: "light", label: "黄" },
-  bear: { bg: "#0b3640", fg: "#adbfbe", link: "#8bd6c6", scheme: "dark", label: "Bear" },
+  bear: { bg: "#0b3640", fg: "#adbfbe", link: "#8bd6c6", scheme: "dark", label: "墨青" },
   dark: { bg: "#161617", fg: "#e5e5ea", link: "#8ab4f8", scheme: "dark", label: "黑" }
 };
 
