@@ -122,6 +122,7 @@ async function createHarness(options: { admin?: boolean } = {}) {
   registerBooksRoutes(app, {
     prisma: prisma as unknown as PrismaClient,
     booksDir: dir,
+    readingGuideDir: dir,
     requireAuth: requireAuth as never,
     requireMediaAuth: requireAuth as never,
     requireAdmin: requireAdmin as never,
@@ -466,4 +467,25 @@ test("unpublish and republish retain identity and bytes; ordinary readers cannot
   options.admin = false;
   assert.equal((await app.inject("/api/admin/books")).statusCode, 403);
   for (const action of ["publish", "unpublish", "restore"]) assert.equal((await app.inject({ method: "PATCH", url, payload: { action } })).statusCode, 403);
+});
+
+test("reading guides require a published book and follow its EPUB revision", async () => {
+  const { app, dir, rows } = await createHarness({ admin: true });
+  const denied = await createHarness({ admin: false });
+  try {
+    const book = (await upload(app, "guide.epub", await buildEpub())).json().book;
+    const url = `/api/books/${book.id}/reading-guide`;
+    const guide = { version: 1, sections: { "OEBPS/ch1.xhtml": [{ blocks: [0, 1], text: "这两段阐述同一个论点。" }] } };
+    assert.equal((await denied.app.inject(url)).statusCode, 401);
+    assert.deepEqual((await app.inject(url)).json(), { guide: null });
+    fs.writeFileSync(path.join(dir, `${book.publicationRevision}.json`), JSON.stringify(guide));
+    assert.deepEqual((await app.inject(url)).json(), { guide });
+    rows.get(book.id)!.isPublished = false;
+    assert.equal((await app.inject(url)).statusCode, 404);
+  } finally {
+    await app.close();
+    await denied.app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(denied.dir, { recursive: true, force: true });
+  }
 });

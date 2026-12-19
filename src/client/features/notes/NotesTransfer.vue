@@ -6,7 +6,7 @@ import { getToken } from "../../api";
 import { exportNotesBackup, importNotesBackup, NOTES_BACKUP_MAX_BYTES, parseNotesBackup, serializeNotesBackup, type ImportResult, type NotesBackup, type NotesDomain } from "./notesBackup";
 import { notesTransferClient } from "./notesTransferClient";
 
-const props = defineProps<{ domain: NotesDomain; accountId: number; menu?: boolean; teleportTo?: string | HTMLElement }>();
+const props = defineProps<{ domain: NotesDomain; accountId: number; menu?: boolean; externalControls?: boolean; bookId?: number; teleportTo?: string | HTMLElement }>();
 const emit = defineEmits<{ imported: [] }>();
 const fileInput = ref<HTMLInputElement | null>(null);
 const transferBusy = ref(false);
@@ -36,7 +36,7 @@ function closeMenu(event: KeyboardEvent) {
     buttons[event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
   }
 }
-onMounted(() => document.addEventListener("pointerdown", outside));
+onMounted(() => { if (props.menu) document.addEventListener("pointerdown", outside); });
 onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
 
 function releaseDownloads() {
@@ -53,21 +53,23 @@ function reset() {
   result.value = null;
   error.value = "";
 }
-watch(() => [props.accountId, props.domain], reset);
+watch(() => [props.accountId, props.domain, props.bookId], reset);
 onBeforeUnmount(() => { mounted = false; sequence++; releaseDownloads(); });
 function begin() {
   const request = ++sequence;
   const accountId = props.accountId;
   const domain = props.domain;
   const token = getToken();
+  const bookId = props.bookId;
   const assertActive = () => {
-    if (!mounted || request !== sequence || props.accountId !== accountId || props.domain !== domain || !token || getToken() !== token) throw new Error("账号已切换，请重新操作");
+    if (!mounted || request !== sequence || props.accountId !== accountId || props.domain !== domain || props.bookId !== bookId || !token || getToken() !== token) throw new Error("账号已切换，请重新操作");
   };
   transferBusy.value = true;
   error.value = "";
-  return { request, accountId, domain, assertActive };
+  return { request, accountId, domain, bookId, assertActive };
 }
 async function download() {
+  if (transferBusy.value) return;
   menuOpen.value = false;
   const operation = begin();
   try {
@@ -76,7 +78,7 @@ async function download() {
     const url = URL.createObjectURL(new Blob([serializeNotesBackup(exported)], { type: "application/json;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${operation.domain === "bible" ? "bible" : "ebook"}-notes-${exported.exportedAt.slice(0, 10)}.json`;
+    anchor.download = `${operation.domain === "bible" ? "bible" : operation.bookId ? `ebook-${operation.bookId}` : "ebook"}-notes-${exported.exportedAt.slice(0, 10)}.json`;
     document.body.append(anchor);
     anchor.click();
     anchor.remove();
@@ -120,6 +122,13 @@ async function importFile() {
     if (mounted && operation.request === sequence) error.value = cause instanceof Error ? cause.message : "笔记导入失败";
   } finally { if (mounted && operation.request === sequence) transferBusy.value = false; }
 }
+function selectFile() {
+  if (transferBusy.value) return;
+  menuOpen.value = false;
+  fileInput.value?.click();
+}
+defineExpose({ download, selectFile });
+
 function close() {
   if (transferBusy.value) return;
   transferOpen.value = false;
@@ -132,21 +141,22 @@ function close() {
 <template>
   <div ref="root" class="notes-transfer" :class="{ 'notes-transfer-menu': menu }" :aria-label="`${label}导入与导出`" @keydown="closeMenu">
     <button v-if="menu" ref="menuTrigger" class="transfer-menu-trigger" type="button" aria-label="笔记导入与导出" aria-haspopup="menu" :aria-expanded="menuOpen" @click="toggleMenu"><NotebookPen :size="21" /></button>
-    <div v-if="!menu || menuOpen" class="transfer-buttons" :role="menu ? 'menu' : undefined" :aria-label="menu ? '笔记操作' : undefined">
+    <div v-if="!externalControls && (!menu || menuOpen)" class="transfer-buttons" :role="menu ? 'menu' : undefined" :aria-label="menu ? '笔记操作' : undefined">
       <button type="button" :role="menu ? 'menuitem' : undefined" :disabled="transferBusy" @click="download"><Download :size="16" />{{ transferBusy && !transferOpen ? '处理中…' : '导出笔记' }}</button>
-      <button type="button" :role="menu ? 'menuitem' : undefined" :disabled="transferBusy" @click="menuOpen = false; fileInput?.click()"><Upload :size="16" />导入笔记</button>
+      <button type="button" :role="menu ? 'menuitem' : undefined" :disabled="transferBusy" @click="selectFile"><Upload :size="16" />导入笔记</button>
     </div>
+    <p v-if="externalControls && transferBusy && !transferOpen" class="transfer-error" role="status">正在导出笔记…</p>
     <input ref="fileInput" type="file" accept=".json,application/json" hidden :aria-label="`选择${label}备份文件`" @change="chooseFile" />
     <p v-if="error && !transferOpen" class="transfer-error" role="alert">{{ error }}</p>
     <Teleport :to="teleportTo || 'body'"><AppModal :open="transferOpen" :title="`导入${label}`" :busy="transferBusy" content-class="notes-transfer-modal" @close="close">
       <div class="transfer-body">
         <p class="file-name">{{ fileName }}</p>
         <p>文件中有 {{ backup?.notes.length ?? 0 }} 条笔记，将添加到当前账号。</p>
-        <p class="transfer-help">重复笔记会跳过，现有笔记不会被覆盖。{{ domain === 'bible' ? '导入的圣经笔记仅自己可见。' : '只导入书架中能匹配到的图书，缺失或无法区分的图书会跳过。' }}</p>
+        <p class="transfer-help">重复笔记会跳过，现有笔记不会被覆盖。{{ domain === 'bible' ? '导入的圣经笔记仅自己可见。' : bookId ? '只导入与这本书匹配的笔记。' : '只导入书架中能匹配到的图书，缺失或无法区分的图书会跳过。' }}</p>
         <div v-if="result" class="transfer-result" role="status">
           <p>本次导入 {{ result.imported }} 条；重复 {{ result.duplicates }} 条。</p>
           <p v-if="result.conflicts">{{ result.conflicts }} 条编号冲突，已保留现有笔记。</p>
-          <p v-if="result.unavailable">{{ result.unavailable }} 条找不到对应图书，请将图书加入书架后重新导入。</p>
+          <p v-if="result.unavailable">{{ result.unavailable }} 条{{ bookId ? '与这本书不匹配，已跳过。' : '找不到对应图书，请将图书加入书架后重新导入。' }}</p>
           <p v-if="result.remaining">还有 {{ result.remaining }} 条待处理，重试会跳过已经导入的笔记。</p>
         </div>
         <p v-if="error" class="transfer-error" role="alert">{{ error }}</p>

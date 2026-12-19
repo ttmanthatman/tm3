@@ -9,6 +9,7 @@ import type { BookDTO } from "../../shared/types.js";
 import { BOOK_UPLOAD_MAX_BYTES, EpubRejectedError, readEpubMeta } from "../books/epub.js";
 import { registerBookNotesRoutes } from "./bookNotes.js";
 import { registerBookManagementRoutes } from "./bookManagement.js";
+import { registerBookReadingGuideRoute } from "./bookReadingGuide.js";
 import { registerBookProgressRoutes } from "./bookProgress.js";
 
 export type BooksAuth = {
@@ -19,6 +20,7 @@ export type BooksAuth = {
 export type BooksRouteDeps = {
   prisma: PrismaClient;
   booksDir: string;
+  readingGuideDir?: string;
   requireAuth: preHandlerHookHandler;
   requireMediaAuth: preHandlerHookHandler;
   requireAdmin: preHandlerHookHandler;
@@ -134,6 +136,7 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
   registerBookManagementRoutes(app, deps);
   registerBookNotesRoutes(app, deps);
   registerBookProgressRoutes(app, deps);
+  registerBookReadingGuideRoute(app, deps);
 
   fs.mkdirSync(booksDir, { recursive: true });
 

@@ -5,7 +5,7 @@ import { bookNoteRangeFraction, renderBookNoteHighlights, type BookNoteArea, typ
 import type { BookReadingContext } from "./bookReading";
 import type { BookPublication } from "./bookLocator";
 
-type Section = { index: number; marks: BookNoteHighlights | null; areas: BookNoteArea[] };
+type Section = { index: number; href: string; marks: BookNoteHighlights | null; areas: BookNoteArea[] };
 
 export function useBookNoteHighlights(options: {
   bookId: () => number | undefined;
@@ -34,7 +34,7 @@ export function useBookNoteHighlights(options: {
     entry.areas = []; layout.value++;
     const starts = options.sectionFractions();
     entry.marks = renderBookNoteHighlights(doc, notes.value, {
-      publication: options.publication?.(), sectionHref: options.sectionHref?.(entry.index), cfiRange: cfi => options.cfiRange?.(cfi, doc) ?? null,
+      publication: options.publication?.(), sectionHref: entry.href || undefined, cfiRange: cfi => options.cfiRange?.(cfi, doc) ?? null,
       startFraction: starts[entry.index] ?? 0,
       endFraction: starts[entry.index + 1] ?? 1,
       onLayout(areas) { entry.areas = areas; layout.value++; },
@@ -48,7 +48,7 @@ export function useBookNoteHighlights(options: {
       }
     }
     documents.get(doc)?.marks?.destroy();
-    const entry: Section = { index, marks: null, areas: [] };
+    const entry: Section = { index, href: options.sectionHref?.(index) ?? "", marks: null, areas: [] };
     documents.set(doc, entry); render(doc, entry);
   }
   async function reload(bookId = options.bookId()) {

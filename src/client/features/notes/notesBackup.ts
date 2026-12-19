@@ -40,7 +40,7 @@ export interface NotesBackupClient {
   createBook(bookId: number, id: string, note: BookNoteInput): Promise<{ note: BookNoteDTO }>;
 }
 export type ImportResult = { imported: number; duplicates: number; conflicts: number; unavailable: number; remaining: number; error: string };
-export type TransferOptions = { assertActive?: () => void; newId?: () => string; now?: () => string };
+export type TransferOptions = { bookId?: number; assertActive?: () => void; newId?: () => string; now?: () => string };
 
 function assertCount(count: number) {
   if (count > NOTES_BACKUP_MAX_COUNT) throw new Error(`笔记超过 ${NOTES_BACKUP_MAX_COUNT} 条，无法一次备份`);
@@ -109,7 +109,9 @@ export async function exportNotesBackup(domain: NotesDomain, accountId: number, 
   const active = options.assertActive ?? (() => {});
   const metadata = { format: "team-chat-notes" as const, version: 1 as const, accountId, exportedAt: (options.now ?? (() => new Date().toISOString()))() };
   if (domain === "bible") return checkedBackup({ ...metadata, domain, notes: await ownBibleNotes(accountId, client, active) });
-  const books = await bookCatalog(client, active);
+  const catalog = await bookCatalog(client, active);
+  const books = options.bookId === undefined ? catalog : catalog.filter(book => book.id === options.bookId);
+  if (options.bookId !== undefined && !books.length) throw new Error("这本书已不在书架上");
   const notes: BookBackupNote[] = [];
   for (const book of books) {
     active();
@@ -164,10 +166,16 @@ export async function importNotesBackup(value: NotesBackup, accountId: number, c
     return result;
   }
   const books = await bookCatalog(client, active);
+  const targetBook = books.find(book => book.id === options.bookId);
+  if (options.bookId !== undefined && !targetBook) throw new Error("这本书已不在书架上");
+  const resolveBook = (note: BookBackupNote) => {
+    const book = bookForNote(note, books);
+    return options.bookId === undefined || book?.id === targetBook?.id ? book : undefined;
+  };
   const inventories = new Map<number, { ids: Map<string, string>; contents: Set<string> }>();
   // Read every affected book before writing, so inventory failures cannot cause blind updates.
   for (const note of backup.notes) {
-    const book = bookForNote(note, books);
+    const book = resolveBook(note);
     if (!book || inventories.has(book.id)) continue;
     active();
     const { notes } = await client.listBookNotes(book.id);
@@ -177,7 +185,7 @@ export async function importNotesBackup(value: NotesBackup, accountId: number, c
     inventories.set(book.id, { ids: new Map(own.map((item) => [item.id, bookContent(item)])), contents: new Set(own.map(bookContent)) });
   }
   for (const note of backup.notes) {
-    const book = bookForNote(note, books);
+    const book = resolveBook(note);
     if (!book) result.unavailable++;
     else {
       const inventory = inventories.get(book.id)!;

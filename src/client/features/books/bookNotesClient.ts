@@ -1,3 +1,4 @@
+import type { BookReadingGuide } from "@shared/bookReadingGuide";
 import type { BookNoteDTO, BookNoteInput } from "@shared/bookNotes";
 import { api } from "../../api";
 
@@ -6,6 +7,10 @@ async function write<T>(path: string, options: RequestInit): Promise<T> {
   const timeout = setTimeout(() => controller.abort(new Error("请求超时，笔记内容已保留，请重试")), 20_000);
   try { return await api<T>(path, { ...options, signal: controller.signal }); }
   finally { clearTimeout(timeout); }
+}
+
+export function fetchBookReadingGuide(bookId: number) {
+  return api<{ guide: BookReadingGuide | null }>(`/api/books/${bookId}/reading-guide`);
 }
 
 export const bookNotesClient = {

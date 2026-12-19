@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Check, Cloud, Download, HardDrive, HardDriveDownload, LoaderCircle, NotebookPen, Send, Trash2, Volume2, VolumeX } from "lucide-vue-next";
+import { Check, Cloud, Download, HardDrive, HardDriveDownload, LoaderCircle, NotebookPen, Send, Trash2, Upload, Volume2, VolumeX } from "lucide-vue-next";
 import type { BookDTO } from "@shared/types";
 import type { BookDownloadState } from "../../books/cache";
 import AppMenu from "../../components/AppMenu.vue";
 import AppMenuItem from "../../components/AppMenuItem.vue";
+import NotesTransfer from "../notes/NotesTransfer.vue";
 
 const props = defineProps<{
-  book: BookDTO; coverUrl: string; progress: number; state: BookDownloadState; percent: number; canUseNotes: boolean; fileDownloadBusy?: boolean;
+  book: BookDTO; coverUrl: string; progress: number; state: BookDownloadState; percent: number; notesAccountId?: number; fileDownloadBusy?: boolean;
   synthesisEnabled: boolean | undefined; synthesisPaused: boolean; synthesisBusy: boolean;
   selectionOpen: boolean; selected: boolean; selectionFull: boolean;
 }>();
-const emit = defineEmits<{ open: []; invite: []; cache: []; download: []; remove: []; notes: []; select: []; synthesis: [enabled: boolean] }>();
+const emit = defineEmits<{ open: []; invite: []; cache: []; download: []; remove: []; notes: []; "notes-imported": []; select: []; synthesis: [enabled: boolean] }>();
+const transfer = ref<InstanceType<typeof NotesTransfer> | null>(null);
 const card = ref<HTMLButtonElement | null>(null), menu = ref<HTMLElement | null>(null);
 const position = ref<{ left: number; top: number } | null>(null);
 const synthesisLabel = computed(() => props.synthesisEnabled ? (props.synthesisPaused ? "合成已暂停" : "合成已开启") : "合成已关闭");
@@ -87,6 +89,8 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
       <span class="book-card-title">{{ book.title }}</span><span class="book-card-author">{{ book.author || '佚名' }}</span>
       <span v-if="synthesisEnabled !== undefined" :id="`book-synthesis-${book.id}`" class="book-synthesis-label" :class="{ enabled: synthesisEnabled && !synthesisPaused }">{{ synthesisLabel }}</span>
     </button>
+    <NotesTransfer v-if="notesAccountId" ref="transfer" domain="books" :account-id="notesAccountId"
+      :book-id="book.id" external-controls @imported="emit('notes-imported')" />
     <Teleport to="body">
       <div v-if="position" class="book-shelf-menu-backdrop" @click.self="close" @contextmenu.prevent.self="close">
         <div ref="menu" class="book-shelf-menu" :style="{ left: `${position.left}px`, top: `${position.top}px` }">
@@ -95,11 +99,13 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
             <AppMenuItem v-if="synthesisEnabled !== undefined" :disabled="synthesisBusy" @click="close(); emit('synthesis', !synthesisEnabled)">
               <VolumeX v-if="synthesisEnabled" :size="18" /><Volume2 v-else :size="18" />{{ synthesisEnabled ? '关闭语音合成' : '开启语音合成' }}
             </AppMenuItem>
-            <AppMenuItem :disabled="!canUseNotes" @click="choose('invite')"><Send :size="18" />邀请共读</AppMenuItem>
+            <AppMenuItem :disabled="!notesAccountId" @click="choose('invite')"><Send :size="18" />邀请共读</AppMenuItem>
             <AppMenuItem :disabled="fileDownloadBusy" @click="choose('download')"><Download :size="18" />{{ fileDownloadBusy ? '下载中…' : '下载' }}</AppMenuItem>
             <AppMenuItem :disabled="state === 'ready' || state === 'downloading' || state === 'checking'" @click="choose('cache')"><HardDriveDownload :size="18" />{{ state === 'ready' ? '已缓存到本机' : state === 'downloading' ? `缓存中 ${percent}%` : '缓存到本机' }}</AppMenuItem>
             <AppMenuItem :disabled="state !== 'ready'" @click="choose('remove')"><Trash2 :size="18" />清除本机缓存</AppMenuItem>
-            <AppMenuItem :disabled="!canUseNotes" @click="choose('notes')"><NotebookPen :size="18" />查看笔记</AppMenuItem>
+            <AppMenuItem :disabled="!notesAccountId" @click="choose('notes')"><NotebookPen :size="18" />查看笔记</AppMenuItem>
+            <AppMenuItem v-if="notesAccountId" @click="close(); transfer?.selectFile()"><Upload :size="18" />导入笔记</AppMenuItem>
+            <AppMenuItem v-if="notesAccountId" @click="close(); transfer?.download()"><Download :size="18" />导出笔记</AppMenuItem>
           </AppMenu>
         </div>
       </div>

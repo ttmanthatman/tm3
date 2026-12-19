@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { Check, List, NotebookPen, SquarePen, X } from "lucide-vue-next";
+import { BookOpenText, Check, List, NotebookPen, SquarePen, X } from "lucide-vue-next";
+import type { BookReadingGuide } from "@shared/bookReadingGuide";
 import { BOOK_NOTE_TEXT_MAX, type BookNoteDTO } from "@shared/bookNotes";
 import { getAppViewportHeight, readAppViewport, subscribeAppViewport } from "../../viewport";
 import BookNoteContent from "./BookNoteContent.vue";
 import { placeNoteCards, visibleNoteAnchors, type NoteAnchor } from "./bookNoteSplit";
 import type { useBookNoteHighlights } from "./useBookNoteHighlights";
 import { useBookMarginEdits } from "./useBookMarginEdits";
+import { createBookReadingGuideLayout, type GuideAnchor } from "./bookReadingGuideLayout";
+import { fetchBookReadingGuide } from "./bookNotesClient";
 
 const props = defineProps<{
+  bookId: number;
   source: ReturnType<typeof useBookNoteHighlights>;
   stage: HTMLElement;
   topBar: HTMLElement;
@@ -37,6 +41,34 @@ function input(note: BookNoteDTO, event: Event) {
   if (!(event as InputEvent).isComposing) change(note, typing.value);
 }
 const hovered = ref("");
+const guideOpen = ref(false);
+const guide = shallowRef<BookReadingGuide | null>(null);
+const guideLoading = ref(false);
+const guideError = ref(false);
+const guideAnchors = shallowRef<GuideAnchor[]>([]);
+let guideRequest = 0;
+const guideLayout = computed(() => guide.value ? createBookReadingGuideLayout(guide.value) : null);
+async function loadGuide() {
+  const request = ++guideRequest;
+  guideLoading.value = true;
+  guideError.value = false;
+  try {
+    const result = await fetchBookReadingGuide(props.bookId);
+    if (request === guideRequest) guide.value = result.guide;
+  } catch {
+    if (request === guideRequest) guideError.value = true;
+  } finally {
+    if (request === guideRequest) guideLoading.value = false;
+  }
+}
+async function selectGuide(open: boolean) {
+  if (guideOpen.value === open || (edits.size && !await finish())) return;
+  guideOpen.value = open;
+  hovered.value = "";
+  if (list.value) list.value.scrollTop = 0;
+  if (open && !guide.value && !guideLoading.value && !guideError.value) void loadGuide();
+  schedule();
+}
 const anchors = shallowRef<NoteAnchor[]>([]);
 const inset = ref({ top: 0, bottom: 0 });
 const listHeight = ref(0);
@@ -59,18 +91,30 @@ const cards = computed(() => {
   const tops = placeNoteCards(entries, listHeight.value);
   return entries.map((entry, i) => ({ ...entry, top: tops[i]! }));
 });
-const lines = computed(() => cards.value.flatMap(({ anchor, top, note }, index, all) => {
-  const y = top + 20 - scroll.value;
-  if (!anchor || y < 0 || y > listHeight.value) return [];
-  const end = listOffset.value + y;
-  // Separate connectors that start on the same baseline.
-  let first = index;
-  while (first > 0 && all[first - 1].anchor?.y === anchor.y) first--;
-  const lane = anchor.y + Math.min(6, (index - first) * 3);
-  const bend = Math.max(anchor.x, stageWidth.value - 10);
-  return [{ ...anchor, color: note.color, end,
-    path: `M${anchor.x} ${anchor.y} L${Math.min(bend, anchor.x + 6)} ${lane} H${bend} C${bend + 16} ${lane} ${lineEnd.value - 20} ${end} ${lineEnd.value} ${end}` }];
-}));
+const guideCards = computed(() => {
+  const entries = guideAnchors.value.map(anchor => ({
+    anchor, y: anchor.y - listOffset.value, height: heights.value.get(anchor.id) ?? 68
+  }));
+  const tops = placeNoteCards(entries, listHeight.value);
+  return entries.map(({ anchor }, index) => ({ anchor, top: tops[index]! }));
+});
+const count = computed(() => guideOpen.value ? guideAnchors.value.length : anchors.value.length);
+const lines = computed(() => {
+  const visible = guideOpen.value
+    ? guideCards.value.map(({ anchor, top }) => ({ anchor, top, color: "var(--guide-ink)" }))
+    : cards.value.map(({ anchor, note, top }) => ({ anchor, top, color: note.color || "var(--accent)" }));
+  return visible.flatMap(({ anchor, top, color }, index) => {
+    const y = top + 20 - scroll.value;
+    if (!anchor || y < 0 || y > listHeight.value) return [];
+    const end = listOffset.value + y;
+    let first = index;
+    while (first > 0 && visible[first - 1]?.anchor?.y === anchor.y) first--;
+    const lane = anchor.y + Math.min(6, (index - first) * 3);
+    const bend = Math.max(anchor.x, stageWidth.value - 10);
+    return [{ ...anchor, color, end,
+      path: `M${anchor.x} ${anchor.y} L${Math.min(bend, anchor.x + 6)} ${lane} H${bend} C${bend + 16} ${lane} ${lineEnd.value - 20} ${end} ${lineEnd.value} ${end}` }];
+  });
+});
 let frame = 0;
 function measure() {
   frame = 0;
@@ -89,7 +133,8 @@ function measure() {
   listHeight.value = box.height;
   lineEnd.value = box.left - bounds.left + parseFloat(getComputedStyle(list.value).paddingLeft);
   scroll.value = list.value.scrollTop;
-  anchors.value = visibleNoteAnchors(documents, bounds);
+  if (guideOpen.value) guideAnchors.value = guideLayout.value?.(documents, bounds, top, bottom) ?? [];
+  else anchors.value = visibleNoteAnchors(documents, bounds);
 }
 function schedule() {
   if (!frame && props.active && !document.hidden) frame = requestAnimationFrame(measure);
@@ -97,7 +142,7 @@ function schedule() {
 const observer = new ResizeObserver(entries => {
   for (const entry of entries) {
     const card = entry.target as HTMLElement;
-    if (card.dataset.note) heights.value.set(card.dataset.note, card.offsetHeight);
+    if (card.dataset.marginId) heights.value.set(card.dataset.marginId, card.offsetHeight);
   }
   schedule();
 });
@@ -124,6 +169,7 @@ function reveal(id: string) {
 async function focus(id: string) {
   const note = byId.value.get(id);
   if (!note) return;
+  if (guideOpen.value) await selectGuide(false);
   if (focused.value !== id) begin(note);
   await nextTick();
   elements.get(id)?.querySelector("textarea")?.focus({ preventScroll: true });
@@ -161,7 +207,7 @@ function visibility() {
 function preventLoss(event: BeforeUnloadEvent) {
   if (edits.size) event.preventDefault();
 }
-watch([layout, () => props.chrome, () => props.active], schedule, { flush: "post" });
+watch([layout, guide, () => props.chrome, () => props.active], schedule, { flush: "post" });
 watch(() => props.active, active => {
   if (active) return;
   cancelAnimationFrame(frame);
@@ -178,6 +224,7 @@ onMounted(() => {
   schedule();
 });
 onBeforeUnmount(() => {
+  guideRequest++;
   observer.disconnect();
   cancelAnimationFrame(frame);
   props.stage.removeEventListener("scroll", schedule, true);
@@ -196,11 +243,29 @@ onBeforeUnmount(() => {
         @keydown.left.stop.prevent="resize(Math.max(minWidth, width) + 2)" @keydown.right.stop.prevent="resize(width - 2)"
         @keydown.home.stop.prevent="resize(minWidth)" @keydown.end.stop.prevent="resize(52)" @dblclick="resize(34)"></div>
       <header>
-        <strong>随文笔记</strong><span class="count">{{ anchors.length }}</span>
-        <button type="button" title="全部笔记" aria-label="全部笔记" @click="emit('library')"><List :size="17" /></button>
-        <button type="button" title="关闭笔记分屏" aria-label="关闭笔记分屏" @click="emit('close')"><X :size="17" /></button>
+        <div class="margin-modes" role="group" aria-label="阅读笔记视图">
+          <button type="button" :aria-pressed="!guideOpen" @click="selectGuide(false)">笔记</button>
+          <button type="button" :aria-pressed="guideOpen" @click="selectGuide(true)">助读</button>
+        </div>
+        <span class="count">{{ count }}</span>
+        <button v-if="!guideOpen" class="margin-library" type="button" title="全部笔记" aria-label="全部笔记" @click="emit('library')"><List :size="17" /></button>
+        <button class="margin-close" type="button" title="关闭笔记分屏" aria-label="关闭笔记分屏" @click="emit('close')"><X :size="17" /></button>
       </header>
       <div ref="list" class="margin-list" @scroll="scroll = ($event.target as HTMLElement).scrollTop">
+        <template v-if="guideOpen">
+          <div v-if="!guideCards.length" class="empty">
+            <BookOpenText :size="24" />
+            <span v-if="guideLoading" role="status">正在读取助读…</span>
+            <button v-else-if="guideError" type="button" @click="loadGuide">重试读取助读</button>
+            <span v-else>{{ guide ? '这部分没有段落总结' : '这本书暂无助读' }}</span>
+          </div>
+          <article v-for="{ anchor, top } in guideCards" :key="anchor.id" :ref="el => bind(anchor.id, el)"
+            class="guide-card" :data-margin-id="anchor.id" :style="{ top: top + 'px' }"
+            @mouseenter="hovered = anchor.id" @mouseleave="hovered = ''">
+            <p>{{ anchor.text }}</p>
+          </article>
+        </template>
+        <template v-else>
         <div v-if="!cards.length" class="empty">
           <NotebookPen :size="24" />
           <span v-if="loading">正在读取笔记…</span>
@@ -212,7 +277,7 @@ onBeforeUnmount(() => {
           </template>
         </div>
         <article v-for="{ note, anchor, top } in cards" :key="note.id" :ref="el => bind(note.id, el)"
-          :data-note="note.id" :style="{ top: top + 'px', '--ink': note.color || 'var(--accent)' }"
+          :data-note="note.id" :data-margin-id="note.id" :style="{ top: top + 'px', '--ink': note.color || 'var(--accent)' }"
           @mouseenter="hovered = note.id" @mouseleave="hovered = ''" @click.self="focus(note.id)">
           <div class="caption" @click="focus(note.id)">
             <span :title="note.quote">{{ note.quote }}</span>
@@ -239,9 +304,15 @@ onBeforeUnmount(() => {
             <template v-else><Check :size="13" />已保存</template>
           </small>
         </article>
+        </template>
       </div>
     </aside>
     <svg aria-hidden="true" width="100%" height="100%">
+      <g v-for="anchor in guideOpen ? guideAnchors : []" :key="anchor.id" :data-guide-outline="anchor.id"
+        class="guide-outline" :class="{ active: hovered === anchor.id }">
+        <rect v-for="(rect, index) in anchor.outlines" :key="index" v-bind="rect" rx="5"
+          fill="none" stroke="currentColor" />
+      </g>
       <g v-for="line in lines" :key="line.id" :data-link="line.id" :style="{ color: line.color || 'var(--accent)' }"
         :class="{ active: (hovered || focused) === line.id }">
         <path :d="line.path" fill="none" stroke="currentColor" />
@@ -255,6 +326,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .margin-layer {
   --accent: #ac783c;
+  --guide-ink: #417669;
   --paper: #fff;
   --wash: #f6f5f1;
   --rule: color-mix(in srgb, currentColor 13%, transparent);
@@ -265,7 +337,7 @@ onBeforeUnmount(() => {
   z-index: 12;
 }
 [data-theme="sepia"] .margin-layer { --paper: #fffaf0; --wash: #eee5d3; }
-[data-theme="dark"] .margin-layer { --paper: #2c2a28; --wash: #201e1d; --accent: #dbb277; }
+[data-theme="dark"] .margin-layer { --paper: #2c2a28; --wash: #201e1d; --accent: #dbb277; --guide-ink: #8bc4af; }
 .margin-rail {
   position: absolute; right: 0; width: var(--note-width);
   background: var(--wash); border-left: 1px solid var(--rule);
@@ -284,8 +356,14 @@ header { display: flex; align-items: center; min-height: 44px; border-bottom: 1p
 .count { margin-left: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
 button { border: 0; border-radius: 6px; padding: 0 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; min-height: 32px; }
 button:hover { background: var(--rule); }
-header button, .caption button { display: grid; place-items: center; width: 34px; flex-shrink: 0; }
-header button:first-of-type { margin-left: auto; }
+header > button, .caption button { display: grid; place-items: center; width: 34px; flex-shrink: 0; }
+header > button:first-of-type { margin-left: auto; }
+.margin-modes { display: flex; gap: 2px; white-space: nowrap; }
+.margin-modes button { padding: 0 8px; }
+.margin-modes button[aria-pressed="true"] { background: var(--rule); font-weight: 700; }
+.guide-card { --ink: var(--guide-ink); padding-top: 9px; cursor: default; }
+.guide-card p { margin: 0; line-height: 1.6; font-size: 14px; overflow-wrap: anywhere; }
+.guide-outline { color: var(--guide-ink); }
 .margin-list {
   flex: 1; position: relative; padding: 0 14px 0 20px; overflow: auto;
   overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin;
@@ -326,7 +404,9 @@ g.active { opacity: 1; stroke-width: 2; }
   .margin-list { padding: 0 6px 0 10px; }
   article { left: 10px; right: 6px; padding: 2px 7px 8px; }
   .caption button { margin-right: -5px; width: 28px; }
-  header button { width: 30px; }
+  header > button { width: 28px; }
+  .margin-modes button { padding-inline: 4px; }
+  article.guide-card { padding-block: 6px; }
 }
 @media (pointer: coarse) { textarea, .writing::after { font-size: 16px; } }
 </style>

@@ -2,6 +2,7 @@ import { devices, expect, test, webkit, type Frame, type Page } from "@playwrigh
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { io } from "socket.io-client";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { bookShelfAction } from "../book-shelf.js";
@@ -108,7 +109,7 @@ for (const engine of ["chromium", "webkit"] as const) {
   });
 }
 
-test("书架长按下载、独立缓存、笔记下拉及共读进度可用", async ({ page, request, browserName }, info) => {
+test("书架长按下载、独立缓存、单本笔记备份及共读进度可用", async ({ page, request, browserName }, info) => {
   test.setTimeout(60000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
   const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
@@ -127,6 +128,9 @@ test("书架长按下载、独立缓存、笔记下拉及共读进度可用", as
     await request.put(`/api/books/${books[0].id}/progress`, { headers, data: { fraction: .61 } });
     const note = await request.put(`/api/books/${books[0].id}/notes/${randomUUID()}`, { headers, data: { quote: "书架笔记", text: "本地删除后仍须保留", chapter: "第一章", fraction: .61 } });
     expect(note.ok()).toBe(true);
+    expect((await request.put(`/api/books/${books[1].id}/notes/${randomUUID()}`, {
+      headers, data: { quote: "另一本书", text: "另一条笔记", chapter: "", fraction: .1 }
+    })).ok()).toBe(true);
     const created = await request.post("/api/admin/accounts", { headers, data: { username, password: "BookReaderTest123!", displayName: "同读的朋友" } });
     expect(created.ok()).toBe(true);
     const readerAuth = await request.post("/api/auth/login", { data: { username, password: "BookReaderTest123!" } });
@@ -150,21 +154,30 @@ test("书架长按下载、独立缓存、笔记下拉及共读进度可用", as
     await expect.poll(thumbColor).toContain("168, 148, 119");
     await expect(page.locator(".book-shelf-invite, .book-shelf-download")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "导出笔记", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "笔记导入与导出", exact: true }).click();
-    await expect(page.getByRole("menu", { name: "笔记操作" })).toBeVisible();
+    const firstCover = page.getByRole("button", { name: "阅读《短书名》", exact: true });
+    await firstCover.press("Shift+F10");
+    await expect(page.getByRole("menu", { name: "《短书名》操作" })).toBeVisible();
     await page.screenshot({ path: info.outputPath("shelf-notes-menu.png") });
     await expect(page.getByRole("menuitem", { name: "导入笔记", exact: true })).toBeVisible();
     const exported = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "导出笔记", exact: true }).click();
     const backupPath = (await (await exported).path())!;
-    expect(JSON.parse(fs.readFileSync(backupPath, "utf8")).notes[0].text).toBe("本地删除后仍须保留");
-    await page.locator('.book-topbar input[type="file"]').setInputFiles(backupPath);
+    const backup = JSON.parse(fs.readFileSync(backupPath, "utf8"));
+    expect(backup.notes).toEqual([expect.objectContaining({ bookId: books[0].id, text: "本地删除后仍须保留" })]);
+    const secondExport = page.waitForEvent("download");
+    await bookShelfAction(page, books[1].title, "导出笔记");
+    const secondPath = (await (await secondExport).path())!;
+    backup.notes.push(...JSON.parse(fs.readFileSync(secondPath, "utf8")).notes);
+    const chooser = page.waitForEvent("filechooser");
+    await bookShelfAction(page, "短书名", "导入笔记");
+    await (await chooser).setFiles({ name: "两本书的旧备份.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
     const importDialog = page.getByRole("dialog", { name: "导入电子书笔记" });
     await expect(importDialog).toBeVisible();
     await importDialog.getByRole("button", { name: "开始导入", exact: true }).click();
     await expect(importDialog.getByRole("status")).toContainText("重复 1 条");
+    await expect(importDialog.getByRole("status")).toContainText("1 条与这本书不匹配，已跳过");
     await importDialog.getByRole("button", { name: "完成", exact: true }).click();
-    await page.getByRole("button", { name: "笔记导入与导出", exact: true }).click();
+    await firstCover.press("Shift+F10");
     await page.keyboard.press("Escape");
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -178,7 +191,7 @@ test("书架长按下载、独立缓存、笔记下拉及共读进度可用", as
       } else { await cover.hover(); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); }
       const menu = page.getByRole("menu", { name: "《短书名》操作" });
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole("menuitem")).toHaveCount(5);
+      await expect(menu.getByRole("menuitem")).toHaveCount(7);
       const box = (await menu.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
       await expect(page.locator(".book-reader")).toHaveCount(0);
@@ -656,6 +669,8 @@ for (const flow of ["scrolled", "paginated"] as const) {
       }
       if (failProgressReadOnReload) expect(progressReadFailed).toBe(true);
       await page.getByRole("button", { name: "我的阅读笔记", exact: true }).click();
+      const noteRail = page.getByRole("complementary", { name: "随文笔记" });
+      await noteRail.getByRole("button", { name: "全部笔记" }).click();
       const library = page.getByRole("dialog", { name: "我的阅读笔记" });
       await expect(library).toContainText(`摘录笔记 ${flow}`);
       await page.screenshot({ path: `output/playwright/book-notes-${flow}.png` });
@@ -663,24 +678,10 @@ for (const flow of ["scrolled", "paginated"] as const) {
       await editor.getByLabel("笔记内容").fill(`已修改 ${flow}`);
       await editor.getByRole("button", { name: "保存笔记" }).click();
       await expect(library).toContainText(`已修改 ${flow}`);
-      const downloadEvent = page.waitForEvent("download");
-      await library.getByRole("button", { name: "导出笔记" }).click();
-      const download = await downloadEvent;
-      const backupPath = await download.path();
-      expect(backupPath).toBeTruthy();
-      await request.delete(`/api/books/${book.id}/notes/${noteId}`, { headers });
-      await library.locator('input[type="file"]').setInputFiles(backupPath!);
-      const importDialog = page.getByRole("dialog", { name: "导入电子书笔记" });
-      await importDialog.getByRole("button", { name: "开始导入" }).click();
-      await expect(importDialog).toContainText("本次导入 1 条");
-      await importDialog.getByRole("button", { name: "完成", exact: true }).click();
-      const restored = await (await request.get(`/api/books/${book.id}/notes`, { headers })).json() as { notes: Array<{ id: string; text: string; quote: string }> };
-      expect(restored.notes).toHaveLength(1);
-      noteId = restored.notes[0].id;
-      expect(restored.notes[0].text).toBe(`已修改 ${flow}`);
-      await expect(frame.locator(`[data-book-note-id="${noteId}"]`)).toBeVisible();
       await library.getByRole("button", { name: "回到原文" }).click();
       await expect(library).toHaveCount(0);
+      await noteRail.getByRole("button", { name: "关闭笔记分屏" }).click();
+      await expect(frame.locator(`[data-book-note-id="${noteId}"]`)).toBeVisible();
       await page.addStyleTag({ content: ":root { --reading-comment-font: cursive !important; }" });
       const chatFont = await page.locator(".app-shell").evaluate(el => getComputedStyle(el).fontFamily);
       await frame.locator(`[data-book-note-id="${noteId}"]`).click();
@@ -889,7 +890,14 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       name: "notes.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title, chapter)
     } } });
     const { book } = await upload.json();
-    const path = `/api/books/${book.id}/notes/v2`;
+    const guideDir = path.join(process.cwd(), "output", "book-reading-guides");
+    const guideFile = path.join(guideDir, `${book.publicationRevision}.json`);
+    const guideText = "作者用石阶上的光和远处的钟声描绘山寺路上的停留。";
+    fs.mkdirSync(guideDir, { recursive: true });
+    fs.writeFileSync(guideFile, JSON.stringify({ version: 1, sections: {
+      "OEBPS/ch1.xhtml": [{ blocks: [3], text: "初春的山谷仍有积雪，沿途已听得见鸟鸣。" }, { blocks: [4, 5], text: guideText }]
+    } }));
+    const notesUrl = `/api/books/${book.id}/notes/v2`;
     const owned = engine === "webkit" ? await webkit.launch() : null;
     const context = await (owned ?? browser).newContext({ baseURL, serviceWorkers: "block", viewport: { width: 1360, height: 860 } });
     const page = await context.newPage();
@@ -897,7 +905,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
     const ids = quotes.map(() => randomUUID());
     try {
       for (const [i, quote] of quotes.entries()) {
-        const result = await request.put(`${path}/${ids[i]}`, { headers, data: {
+        const result = await request.put(`${notesUrl}/${ids[i]}`, { headers, data: {
           quote, chapter: "第一章", fraction: .1, text: ["初春的时间线索。", "这里从视觉转到了听觉。", "光影的变化呼应了前文。"][i],
           color: ["#34a853", "#4285f4", "#f9ab00"][i]
         } });
@@ -917,7 +925,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       if (await full.count()) await full.click();
       const stage = page.locator(".book-stage");
       const originalWidth = (await stage.boundingBox())!.width;
-      await page.getByRole("button", { name: "笔记分屏", exact: true }).click();
+      await page.getByRole("button", { name: "我的阅读笔记", exact: true }).click();
       const rail = page.getByRole("complementary", { name: "随文笔记" });
       const editor = rail.getByRole("textbox", { name: `编辑笔记：${quotes[0]}` });
       const line = page.locator(`[data-link="${ids[0]}"] circle`).first();
@@ -936,7 +944,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       await expect(editor).toBeFocused();
       await editor.fill("第一次修改");
       await rail.getByRole("textbox").nth(1).click();
-      await expect.poll(async () => (await (await request.get(path, { headers })).json()).notes.find((n: { id: string }) => n.id === ids[0]).text).toBe("第一次修改");
+      await expect.poll(async () => (await (await request.get(notesUrl, { headers })).json()).notes.find((n: { id: string }) => n.id === ids[0]).text).toBe("第一次修改");
       await editor.click();
       await editor.fill("第二次修改");
       await editor.press("Control+Enter");
@@ -964,9 +972,43 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
         await expect(editor).toHaveValue("第二次修改");
         await page.screenshot({ path: `output/e2e/notes-${engine}-${flow}-${width}.png` });
       }
+      await rail.getByRole("button", { name: "助读", exact: true }).click();
+      const guideCard = rail.locator(".guide-card").filter({ hasText: guideText });
+      const guideOutline = page.locator('[data-guide-outline="OEBPS/ch1.xhtml:1"] rect');
+      const guideConnector = page.locator('[data-link="OEBPS/ch1.xhtml:1"]');
+      await expect(guideCard).toBeVisible();
+      await expect(guideOutline).toHaveCount(1);
+      await expect(guideConnector).toBeVisible();
+      await expect.poll(async () => (await doc.locator("body").evaluate(el => el.ownerDocument.getSelection()?.toString())) ?? "").toBe("");
+      const alignedGuide = async () => {
+        const outline = await guideOutline.first().boundingBox();
+        const block = await doc.locator("p").nth(4).boundingBox();
+        const lastBlock = await doc.locator("p").nth(5).boundingBox();
+        return outline && block && lastBlock
+          ? Math.abs(outline.x - block.x + 4) + Math.abs(outline.width - block.width - 8)
+            + Math.abs(outline.y + outline.height - lastBlock.y - lastBlock.height - 2)
+          : Infinity;
+      };
+      await expect.poll(alignedGuide).toBeLessThan(3);
+      if (flow === "scrolled") {
+        const y = (await guideOutline.first().boundingBox())!.y;
+        await page.locator("[data-continuous-reader]").evaluate(el => { el.scrollTop += 65; });
+        await expect.poll(async () => (await guideOutline.first().boundingBox())!.y).toBeLessThan(y - 55);
+        await page.locator("[data-continuous-reader]").evaluate(el => { el.scrollTop = 0; });
+      }
+      for (const guideWidth of [390, 360]) {
+        await page.setViewportSize({ width: guideWidth, height: 844 });
+        await expect(guideCard).toBeVisible();
+        await expect(guideConnector).toBeVisible();
+        await expect.poll(() => rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await rail.getByRole("button", { name: "笔记", exact: true }).click();
+      await expect(guideCard).toHaveCount(0);
+      await expect(editor).toHaveValue("第二次修改");
       const close = rail.getByRole("button", { name: "关闭笔记分屏" });
-      const url = `**${path}/${ids[0]}`;
-      const offline = page.waitForResponse(response => response.url().endsWith(`${path}/${ids[0]}`) && response.status() === 503);
+      const url = `**${notesUrl}/${ids[0]}`;
+      const offline = page.waitForResponse(response => response.url().endsWith(`${notesUrl}/${ids[0]}`) && response.status() === 503);
       await page.route(url, route => route.fulfill({ status: 503, json: { message: "模拟网络错误" } }));
       await editor.fill("失败后重试的内容");
       await close.click();
@@ -980,6 +1022,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       await expect(rail).toHaveCount(0);
       await expect.poll(async () => (await stage.boundingBox())!.width).toBeGreaterThan(1200);
     } finally {
+      fs.rmSync(guideFile, { force: true });
       await context.close(); await owned?.close();
       await request.delete(`/api/admin/books/${book.id}`, { headers });
     }

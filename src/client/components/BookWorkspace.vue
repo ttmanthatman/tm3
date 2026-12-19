@@ -4,7 +4,7 @@
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { ArrowLeft, Columns2, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
+import { ArrowLeft, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
 import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
@@ -53,7 +53,6 @@ import BookNoteSplit from "../features/books/BookNoteSplit.vue";
 import { useBookNoteHighlights } from "../features/books/useBookNoteHighlights";
 import { useBookQuoteNavigation } from "../features/books/useBookQuoteNavigation";
 import { useChatStore } from "../store";
-import NotesTransfer from "../features/notes/NotesTransfer.vue";
 import type { BookLocation, BookReadingContext } from "../features/books/bookReading";
 
 const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean }>();
@@ -135,7 +134,7 @@ function inviteBook(book: BookDTO, fraction = book.id === activeBook.value?.id ?
     actions.value?.share({ ...context, ...(locator ? { locator } : {}) });
   }
 }
-async function showBookNotes() {
+async function showBookNoteLibrary() {
   if (noteSplit.value?.pending && !await noteSplit.value.finish()) return;
   const context = currentContext();
   if (context) void actions.value?.showNotes(context);
@@ -1083,7 +1082,6 @@ defineExpose({ reload: loadShelf });
         <strong class="book-topbar-title">图书室</strong>
         <div class="book-topbar-actions">
           <span class="book-topbar-hint">{{ books.length ? `${books.length} 本` : "" }}</span>
-          <NotesTransfer v-if="store.account && !store.account.isGuest" domain="books" :account-id="store.account.id" menu @imported="noteHighlights.reload()" />
           <button v-if="splitAvailable" class="book-topbar-btn book-layout-btn" type="button" :aria-label="fullscreenLabel" :title="fullscreenLabel" @click="emit('toggle-fullscreen')">
             <Maximize2 v-if="split" :size="19" /><Minimize2 v-else :size="19" />
           </button>
@@ -1119,12 +1117,12 @@ defineExpose({ reload: loadShelf });
       </div>
       <div v-if="!shelfLoading && !shelfError && books.length" class="book-shelf-grid">
         <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
-          :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :can-use-notes="!!store.account && !store.account.isGuest"
+          :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :notes-account-id="canSplitNotes ? store.account?.id : undefined"
           :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
           :selection-open="synthesisSelectionOpen" :selected="synthesisSelectedIds.has(book.id)"
           :synthesis-busy="synthesisBusy" :selection-full="synthesisSelectionFull"
           @select="shelfSynthesis.toggleSelected(book.id)" @synthesis="shelfSynthesis.save([book.id], $event)"
-          @open="handleBookClick(book)" @invite="inviteBook(book)" @cache="handleCacheClick(book)" @download="fileDownloads.download(book)" @remove="removeDownload(book)" @notes="shelfNotes(book)" />
+          @open="handleBookClick(book)" @invite="inviteBook(book)" @cache="handleCacheClick(book)" @download="fileDownloads.download(book)" @remove="removeDownload(book)" @notes="shelfNotes(book)" @notes-imported="noteHighlights.reload(book.id)" />
       </div>
     </div>
 
@@ -1178,19 +1176,18 @@ defineExpose({ reload: loadShelf });
         <div class="book-footer-main">
           <button v-if="audiobookEnabled" class="book-bar-btn" type="button" aria-label="有声书" :aria-expanded="audiobookOpen" @click="audiobook.toggle"><Headphones :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="图书收藏夹" @click="showBookFavorites"><Heart :size="17" /></button>
-          <button class="book-bar-btn" type="button" aria-label="我的阅读笔记" @click="showBookNotes"><NotebookPen :size="17" /></button>
           <button v-if="canSplitNotes" class="book-bar-btn" :class="{ active: noteSplitOpen }" type="button"
-            aria-label="笔记分屏" title="笔记分屏" :aria-pressed="noteSplitOpen" @click="toggleNoteSplit"><Columns2 :size="18" /></button>
+            aria-label="我的阅读笔记" :aria-pressed="noteSplitOpen" @click="toggleNoteSplit"><NotebookPen :size="17" /></button>
           <button class="book-bar-btn" type="button" aria-label="从这里邀请共读" @click="activeBook && inviteBook(activeBook, sliderValue)"><Send :size="17" /></button>
         <span class="book-progress-label">{{ progressLabel }}</span>
         <input type="range" min="0" max="1" step="0.001" :value="sliderValue" aria-label="阅读进度" @input="onSliderInput" />
         </div>
       </footer>
 
-      <BookNoteSplit v-if="noteSplitOpen && canSplitNotes && bookStage && topBarElement && bottomBarElement && readerOpen"
-        ref="noteSplit" :key="store.account?.id" :source="noteHighlights" :stage="bookStage"
+      <BookNoteSplit v-if="noteSplitOpen && canSplitNotes && bookStage && topBarElement && bottomBarElement && readerOpen && activeBook"
+        ref="noteSplit" :key="`${store.account?.id}:${activeBook.id}`" :book-id="activeBook.id" :source="noteHighlights" :stage="bookStage"
         :top-bar="topBarElement" :bottom-bar="bottomBarElement" :chrome="chromeVisible" :active="active" :width="noteWidth"
-        @resize="noteWidth = $event" @close="toggleNoteSplit" @library="showBookNotes" @edit="actions?.editNote($event)" />
+        @resize="noteWidth = $event" @close="toggleNoteSplit" @library="showBookNoteLibrary" @edit="actions?.editNote($event)" />
 
       <button v-if="linkReturn" type="button" class="book-bar-btn book-link-return" :disabled="linkReturnBusy" @click="returnFromBookLink">
         <ArrowLeft :size="18" aria-hidden="true" />返回原处

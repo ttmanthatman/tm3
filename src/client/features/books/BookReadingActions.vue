@@ -16,7 +16,6 @@ import BookNoteEditor from "./BookNoteEditor.vue";
 import BookNoteContent from "./BookNoteContent.vue";
 import BookFavorites from "./BookFavorites.vue";
 import { BIBLE_FAVORITE_COLOR_PRESETS } from "@shared/bibleFavoriteColors";
-import NotesTransfer from "../notes/NotesTransfer.vue";
 
 const props = defineProps<{ selection: BookReadingContext | null; activeChannelId: number | null }>();
 const emit = defineEmits<{ clear: []; jump: [location: BookLocation]; 'notes-changed': [bookId: number]; 'favorites-changed': [] }>();
@@ -47,7 +46,6 @@ const storyImage = ref<File | null>(null);
 const storyContext = ref<BookReadingContext | null>(null);
 const storyBusy = ref(false);
 const favoritesOpen = ref(false);
-const dialogLayer = ref<HTMLElement | null>(null);
 const highlightBusy = ref(false);
 const selectedColor = ref<string>(BIBLE_FAVORITE_COLOR_PRESETS[0].color);
 watch(() => props.selection, () => { selectedColor.value = BIBLE_FAVORITE_COLOR_PRESETS[0].color; });
@@ -137,12 +135,6 @@ async function removeNote() {
   catch (error) { notesError.value = error instanceof Error ? error.message : "笔记删除失败"; deleteNote.value = null; }
   finally { noteBusy.value = false; }
 }
-function notesImported() {
-  if (libraryContext.value) {
-    emit('notes-changed', libraryContext.value.bookId);
-    void loadNotes(libraryContext.value);
-  }
-}
 async function shareStory(context: BookReadingContext) {
   if (storyBusy.value) return;
   storyBusy.value = true; notice.value = "";
@@ -171,9 +163,8 @@ defineExpose({
   </aside>
   <div v-if="notice" class="book-action-notice" role="status">{{ notice }}<button aria-label="关闭提示" @click="notice = ''"><X :size="14" /></button></div>
   <Teleport to="body">
-  <div ref="dialogLayer" class="book-dialog-layer">
+  <div class="book-dialog-layer">
   <BookDialog :open="!!libraryContext" title="我的阅读笔记" content-class="book-action-dialog" @close="closeLibrary">
-    <NotesTransfer v-if="available && store.account" domain="books" :account-id="store.account.id" :teleport-to="dialogLayer || 'body'" @imported="notesImported" />
     <p v-if="notesBusy" role="status">正在读取笔记…</p>
     <p v-else-if="notesError" role="alert">{{ notesError }} <button v-if="libraryContext" @click="loadNotes(libraryContext)">重试</button></p>
     <p v-else-if="!notes.length">还没有笔记。长按或拖动选择正文，再点“做笔记”。</p>
