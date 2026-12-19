@@ -98,7 +98,7 @@ import ConfirmDialog from "./components/ui/ConfirmDialog.vue";
 import AvatarImage from "./components/ui/AvatarImage.vue";
 import ChannelIcon from "./components/ui/ChannelIcon.vue";
 import { useVoiceRecording } from "./features/voice/useVoiceRecording";
-import { useUploads } from "./features/uploads/useUploads";
+import { useUploads, type UploadFileOptions } from "./features/uploads/useUploads";
 import { messageEffect, useComposer } from "./features/composer/useComposer";
 import { useAuth } from "./features/auth/useAuth";
 import BibleChatSeparator from "./features/bible/BibleChatSeparator.vue";
@@ -125,6 +125,7 @@ import {
   virtualItemOffset,
   type VirtualTimelineAnchor
 } from "./messageVirtualization";
+import { isChatStickerMessage } from "@shared/chatStickers";
 import { imageDimensionsFromPayload } from "@shared/imageDimensions";
 import { cleanParallaxSpeed, parallaxAssetUrl, parallaxKit } from "./parallax";
 import {
@@ -4493,12 +4494,13 @@ async function clearPinned() {
   showPinnedEditor.value = false;
 }
 
-async function uploadFile(file: File, options: { voice?: boolean; durationMs?: number; waveform?: number[]; pendingMessageId?: number; originalImage?: boolean; channelId?: number; suppressAlert?: boolean } = {}) {
+async function uploadFile(file: File, options: UploadFileOptions = {}) {
   const uploadChannelId = options.channelId || store.currentChannelId;
   if (!uploadChannelId) return { success: false, duplicate: false, skipped: false };
   const form = new FormData();
   form.append("channelId", String(uploadChannelId));
-  if (options.originalImage && isImageFile(file)) form.append("originalImage", "1");
+  if (options.sticker) form.append("sticker", "1");
+  else if (options.originalImage && isImageFile(file)) form.append("originalImage", "1");
   if (options.voice) {
     form.append("voice", "1");
     form.append("durationMs", String(options.durationMs || 0));
@@ -4546,7 +4548,7 @@ async function uploadFile(file: File, options: { voice?: boolean; durationMs?: n
       }
       removePendingUpload(options.pendingMessageId);
     }
-    if (result.duplicate && !result.skipped && !isMusicChannel.value && !options.suppressAlert) alert("文件内容已经存在，已引用原文件并发送消息");
+    if (result.duplicate && !result.skipped && !isMusicChannel.value && !options.suppressAlert && !options.sticker) alert("文件内容已经存在，已引用原文件并发送消息");
     composerPanel.value = null;
     return { success: true, duplicate: !!result.duplicate, skipped: !!result.skipped, messageId: result.message.id };
   } catch (error) {
@@ -6336,7 +6338,7 @@ const messageRowBindings = {
               >
               <div
                 class="bubble"
-                :class="[{ 'media-bubble': row.message.type === 'image' || row.message.type === 'file', 'handwriting-bubble': row.message.type === 'handwriting', 'link-preview-bubble': !!linkPreviewFor(row.message), 'prayer-bubble': row.message.type === 'prayer', 'grace-bubble': row.message.type === 'grace', 'chain-bubble': row.message.type === 'chain', 'music-playlist-bubble': row.message.type === 'music_playlist', 'text-selectable': textSelectableMessageId === row.message.id }, messageEffectClass(row.message)]"
+                :class="[{ 'media-bubble': row.message.type === 'image' || row.message.type === 'file', 'sticker-bubble': isChatStickerMessage(row.message), 'handwriting-bubble': row.message.type === 'handwriting', 'link-preview-bubble': !!linkPreviewFor(row.message), 'prayer-bubble': row.message.type === 'prayer', 'grace-bubble': row.message.type === 'grace', 'chain-bubble': row.message.type === 'chain', 'music-playlist-bubble': row.message.type === 'music_playlist', 'text-selectable': textSelectableMessageId === row.message.id }, messageEffectClass(row.message)]"
                 :style="[row.message.type === 'text' && !messageEffect(row.message) ? (isMine(row.message) ? bubbleStyles.mine : bubbleStyles.other) : undefined, messageEffectStyle(row.message)]"
                 :data-message-effect="messageEffect(row.message) || null"
                 :data-chain-bubble="row.message.type === 'chain' ? 'true' : null"
@@ -6349,7 +6351,7 @@ const messageRowBindings = {
                 @click.capture="suppressMessageLongPressClick(row.message, $event)"
                 @click="handleBubbleClick(row.message, $event)"
               >
-                <BubbleSnowCap :images="themeArt.caps" :placement="themeArt.capStyle" v-if="themeArt.caps && activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting'" :message-id="row.message.id" />
+                <BubbleSnowCap :images="themeArt.caps" :placement="themeArt.capStyle" v-if="themeArt.caps && activeThemeConfig.snowCaps && row.message.type !== 'system' && row.message.type !== 'handwriting' && !isChatStickerMessage(row.message)" :message-id="row.message.id" />
                 <button v-if="row.message.replyTo" class="reply-preview" @click.stop="jumpToReply(row.message.replyTo.id)">
                   <MessageSquareQuote :size="14" />
                   {{ row.message.replyTo.senderName }}：{{ row.message.replyTo.content || row.message.replyTo.type }}

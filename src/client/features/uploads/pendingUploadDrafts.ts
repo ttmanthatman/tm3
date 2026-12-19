@@ -3,6 +3,7 @@ export type PendingUploadDraftOptions = {
   durationMs?: number;
   waveform?: number[];
   originalImage?: boolean;
+  sticker?: boolean;
 };
 
 export type PendingUploadDraft = {

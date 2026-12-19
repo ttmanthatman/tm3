@@ -1135,6 +1135,13 @@
   padding: 3px;
 }
 
+.message-row .bubble.sticker-bubble {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .media-bubble .chat-image,
 .media-bubble .image-preview-button {
   border-radius: 0;

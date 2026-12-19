@@ -1,4 +1,6 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
+import sharp from "sharp";
+import { CHRISTMAS_THEME } from "../../src/shared/themes.js";
 import { launchWebKitServer } from "../helpers/webkit.js";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_MEMBER } from "../seed-data.js";
 
@@ -32,7 +34,7 @@ for (const scenario of [
       await textarea.evaluate((element, start) => element.setSelectionRange(start, start + 2), prefix.length);
       const trigger = page.getByRole("button", { name: "表情", exact: true });
       await trigger.click();
-      const picker = page.getByRole("dialog", { name: "微信表情" });
+      const picker = page.getByRole("dialog", { name: "表情选择" });
       await expect(picker).toBeVisible();
       await expect(picker.locator(".emoji-picker-grid button")).toHaveCount(109);
       const rect = await picker.boundingBox();
@@ -41,6 +43,22 @@ for (const scenario of [
       expect(rect!.y).toBeGreaterThanOrEqual(0);
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(scenario.width);
       expect(rect!.y + rect!.height).toBeLessThanOrEqual(scenario.height);
+      const defaultGroup = picker.getByRole("button", { name: "默认表情", exact: true });
+      const customGroup = picker.getByRole("button", { name: "自定义表情", exact: true });
+      await expect(defaultGroup).toHaveAttribute("aria-pressed", "true");
+      for (const button of [defaultGroup, customGroup]) {
+        await expect(button).toHaveText("");
+        const box = await button.boundingBox();
+        const icon = await button.locator("svg").boundingBox();
+        expect(box!.width).toBe(box!.height);
+        expect(Math.abs(box!.x + box!.width / 2 - (icon!.x + icon!.width / 2))).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(box!.y + box!.height / 2 - (icon!.y + icon!.height / 2))).toBeLessThanOrEqual(0.5);
+      }
+      await customGroup.click();
+      await expect(customGroup).toHaveAttribute("aria-pressed", "true");
+      await expect(picker.getByRole("button", { name: "上传表情" })).toBeVisible();
+      await expect(picker.getByRole("searchbox")).toBeHidden();
+      await defaultGroup.click();
       await picker.getByRole("searchbox", { name: "搜索表情" }).fill("微笑");
       await expect(picker.locator(".emoji-picker-grid button")).toHaveCount(1);
       await expect.poll(() => picker.locator("img").evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
@@ -101,9 +119,13 @@ for (const scenario of [
   });
 }
 
-test("动图表情可上传、按账号访问、发送原文件和移除", async ({ page, request }) => {
+test("自定义表情支持静态图和动图，并以透明无边框样式持久显示", async ({ page, request }) => {
   const name = `验收动图-${Date.now()}`;
   const gif = Buffer.from("R0lGODlhEAAQAIAAAExpcf8AACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFMgAAACwAAAAAEAAQAAACDoyPqcvtD6OctNqLsz4FACH5BAUyAAAALAAAAAAQABAAgExpcQAA/wIOjI+py+0Po5y02ouzPgUAOw==", "base64");
+  const staticName = `透明表情-${Date.now()}`;
+  const png = await sharp({
+    create: { width: 320, height: 240, channels: 4, background: { r: 250, g: 130, b: 50, alpha: 0.5 } }
+  }).png().toBuffer();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await page.goto("/");
@@ -111,16 +133,19 @@ test("动图表情可上传、按账号访问、发送原文件和移除", async
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-  const panel = page.getByRole("dialog", { name: "微信表情" });
+  const panel = page.getByRole("dialog", { name: "表情选择" });
   const openStickerPanel = async () => {
     await page.getByRole("button", { name: "表情", exact: true }).click();
-    await panel.getByRole("button", { name: "动图表情", exact: true }).click();
+    const customGroup = panel.getByRole("button", { name: "自定义表情", exact: true });
+    if (await customGroup.getAttribute("aria-pressed") === "false") await customGroup.click();
   };
   const textarea = page.locator(".composer textarea");
   await textarea.fill("保留的文字草稿");
   await openStickerPanel();
-  const upload = panel.getByLabel("选择动图文件");
-  await upload.setInputFiles({ name: "invalid.gif", mimeType: "image/gif", buffer: Buffer.from("invalid") });
+  const upload = panel.getByLabel("选择表情图片");
+  const chooseFile = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "上传表情" }).click();
+  await (await chooseFile).setFiles({ name: "invalid.gif", mimeType: "image/gif", buffer: Buffer.from("invalid") });
   await expect(panel.getByRole("alert")).toContainText("invalid.gif");
   await upload.setInputFiles({ name: `${name}.gif`, mimeType: "image/gif", buffer: gif });
   await expect(panel.getByRole("button", { name: `发送 ${name}` })).toBeEnabled();
@@ -151,17 +176,82 @@ test("动图表情可上传、按账号访问、发送原文件和移除", async
   const published = await publish;
   expect(published.ok()).toBe(true);
   const { message } = await published.json();
-  expect(message).toMatchObject({ type: "image", fileName: `${name}.gif` });
+  expect(message).toMatchObject({ type: "image", fileName: `${name}.gif`, payload: { kind: "chat_sticker" } });
   expect(await (await request.get(`/api/files/${message.id}`, { headers })).body()).toEqual(gif);
   await expect(textarea).toHaveValue("保留的文字草稿");
 
+  await openStickerPanel();
+  await upload.setInputFiles({ name: `${staticName}.png`, mimeType: "image/png", buffer: png });
+  await expect(panel.locator(".chat-sticker-grid button").last()).toHaveAccessibleName("上传表情");
+  const staticUpload = page.waitForResponse(response => response.url().endsWith("/api/files/upload") && response.request().method() === "POST");
+  await panel.getByRole("button", { name: `发送 ${staticName}` }).click();
+  const staticResponse = await staticUpload;
+  expect(staticResponse.ok()).toBe(true);
+  const { message: staticMessage } = await staticResponse.json();
+  expect(await (await request.get(`/api/files/${staticMessage.id}`, { headers })).body()).toEqual(png);
+
+  const ordinary = await request.post("/api/files/upload", {
+    headers,
+    multipart: {
+      channelId: String(message.channelId),
+      originalImage: "1",
+      file: { name: "普通图片.png", mimeType: "image/png", buffer: png }
+    }
+  });
+  expect(ordinary.ok()).toBe(true);
+  const { message: ordinaryMessage } = await ordinary.json();
+  expect(ordinaryMessage.payload.kind).toBeUndefined();
+
+  await page.route("**/api/settings/appearance", async route => {
+    const response = await route.fetch();
+    const appearance = await response.json();
+    await route.fulfill({ response, json: { ...appearance, defaultTheme: CHRISTMAS_THEME } });
+  });
   await page.reload();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  await expect(page.locator(".chat-pane")).toHaveClass(/snow-caps/);
+  const bubble = page.locator(`[data-message-id="${staticMessage.id}"] .sticker-bubble`);
+  const preview = bubble.getByRole("button", { name: "查看表情" });
+  await expect(bubble.locator(".bubble-snow-cap")).toHaveCount(0);
+  await expect(preview).toHaveCSS("width", "72px");
+  await expect(preview).toHaveCSS("height", "54px");
+  for (const element of [bubble, preview]) {
+    await expect(element).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(element).toHaveCSS("border-top-width", "0px");
+    await expect(element).toHaveCSS("box-shadow", "none");
+  }
+  const stickerImage = preview.locator("img");
+  await expect.poll(() => stickerImage.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  expect(await stickerImage.evaluate(image => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, 1, 1).data[3];
+  })).toBe(128);
+  const ordinaryRow = page.locator(`[data-message-id="${ordinaryMessage.id}"]`);
+  await expect(ordinaryRow.locator(".sticker-bubble")).toHaveCount(0);
+  await expect(ordinaryRow.locator(".bubble-snow-cap")).toHaveCount(1);
+  await expect(ordinaryRow.getByRole("button", { name: "查看图片" })).toBeVisible();
+
   await openStickerPanel();
   await expect(panel.getByRole("button", { name: `发送 ${name}` })).toBeEnabled();
+  const themeTextColor = await page.locator(".app-shell").evaluate(shell => {
+    const label = document.createElement("span");
+    label.style.color = "var(--text)";
+    shell.append(label);
+    const color = getComputedStyle(label).color;
+    label.remove();
+    return color;
+  });
+  await expect(panel.getByRole("button", { name: "自定义表情", exact: true })).toHaveCSS("color", themeTextColor);
+  await expect(panel.getByRole("button", { name: "上传表情" })).toHaveCSS("color", themeTextColor);
+  await page.screenshot({ path: "output/e2e/chat-sticker-390.png" });
   await panel.getByRole("button", { name: "管理", exact: true }).click();
   await panel.getByRole("button", { name: `移除 ${name}` }).click();
   await expect(panel.getByRole("button", { name: `移除 ${name}` })).toHaveCount(0);
+  const removeStatic = panel.getByRole("button", { name: `移除 ${staticName}` });
+  await removeStatic.click();
+  await expect(removeStatic).toHaveCount(0);
   expect((await request.get(asset, { headers })).status()).toBe(404);
   expect(await (await request.get(`/api/files/${message.id}`, { headers })).body()).toEqual(gif);
 });

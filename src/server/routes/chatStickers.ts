@@ -7,10 +7,9 @@ import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fas
 import sharp from "sharp";
 import type { ChatSticker } from "../../shared/chatStickers.js";
 import { MAX_CHAT_STICKER_BYTES } from "../../shared/chatStickers.js";
-import { hasPngAnimation } from "../imageProcessing.js";
 
-const contentTypes = { gif: "image/gif", png: "image/png", webp: "image/webp" } as const;
-const stickerNamePattern = /^\d{13}-[a-f0-9-]{36}_([^/\\\p{C}]{1,40})\.(gif|png|webp)$/u;
+const contentTypes = { gif: "image/gif", png: "image/png", jpg: "image/jpeg", webp: "image/webp" } as const;
+const stickerNamePattern = /^\d{13}-[a-f0-9-]{36}_([^/\\\p{C}]{1,40})\.(gif|png|jpg|webp)$/u;
 const collectionLimit = 200;
 type Extension = keyof typeof contentTypes;
 type Auth = { accountId: number; isGuest?: boolean };
@@ -24,7 +23,7 @@ function stickerLabel(fileName: string): string {
   const base = fileName.split(/[\\/]/).at(-1) ?? "";
   const name = path.basename(base, path.extname(base)).replace(/\p{C}/gu, "").trim();
   // Keep the complete storage name within the filesystem's UTF-8 byte limit.
-  return [...name].slice(0, 40).join("") || "动图";
+  return [...name].slice(0, 40).join("") || "表情";
 }
 
 function missingFile(error: unknown): boolean {
@@ -42,12 +41,12 @@ async function listStickers(directory: string): Promise<ChatSticker[]> {
   }).sort((left, right) => right.id.localeCompare(left.id));
 }
 
-async function animatedImageExtension(filePath: string): Promise<Extension | null> {
+async function stickerImageExtension(filePath: string): Promise<Extension | null> {
   try {
-    const { format, width, height, pageHeight, pages } = await sharp(filePath, { limitInputPixels: 40_000_000 }).metadata();
+    const { format, width, height, pageHeight } = await sharp(filePath, { failOn: "error", limitInputPixels: 40_000_000 }).metadata();
     if (!width || !height || width > 2048 || (pageHeight ?? height) > 2048) return null;
-    if ((format === "gif" || format === "webp") && (pages ?? 1) > 1) return format;
-    if (format === "png" && await hasPngAnimation(filePath)) return "png";
+    if (format === "gif" || format === "png" || format === "webp") return format;
+    if (format === "jpeg") return "jpg";
   } catch {
     return null; // Unrecognized or malformed image header.
   }
@@ -62,7 +61,7 @@ export function registerChatStickerRoutes(app: FastifyInstance, options: {
   const { requireAuth, authFor } = options;
   const accountDirectory = (request: FastifyRequest) => path.join(options.directory, String(authFor(request).accountId));
   const requireMember: preHandlerHookHandler = async (request, reply) => {
-    if (authFor(request).isGuest) return reply.code(403).send({ message: "请使用成员账号添加动图" });
+    if (authFor(request).isGuest) return reply.code(403).send({ message: "请使用成员账号添加表情" });
   };
   const saving = new Set<string>();
 
@@ -73,22 +72,22 @@ export function registerChatStickerRoutes(app: FastifyInstance, options: {
 
   app.post("/api/chat-stickers", { preHandler: [requireAuth, requireMember] }, async (request, reply) => {
     const file = await request.file({ limits: { files: 1, fileSize: MAX_CHAT_STICKER_BYTES } });
-    if (!file) return reply.code(400).send({ message: "请选择动图文件" });
+    if (!file) return reply.code(400).send({ message: "请选择表情文件" });
     const directory = accountDirectory(request);
     await mkdir(directory, { recursive: true });
     const temporary = path.join(directory, `.${randomUUID()}.tmp`);
     try {
       await pipeline(file.file, fs.createWriteStream(temporary, { flags: "wx" }));
-      if (file.file.truncated) return reply.code(413).send({ message: "单个动图最大 4 MB" });
-      const ext = await animatedImageExtension(temporary);
-      if (!ext) return reply.code(400).send({ message: "请选择尺寸不超过 2048 像素的 GIF、APNG 或 WebP 动图" });
+      if (file.file.truncated) return reply.code(413).send({ message: "单个表情最大 4 MB" });
+      const ext = await stickerImageExtension(temporary);
+      if (!ext) return reply.code(400).send({ message: "请选择尺寸不超过 2048 像素的 GIF、PNG、JPEG 或 WebP 图片" });
 
       // Serialize the collection-size check and publication for each account.
-      if (saving.has(directory)) return reply.code(409).send({ message: "正在保存另一张动图，请重试" });
+      if (saving.has(directory)) return reply.code(409).send({ message: "正在保存另一张表情，请重试" });
       saving.add(directory);
       try {
         if ((await listStickers(directory)).length >= collectionLimit) {
-          return reply.code(409).send({ message: `动图表情最多保存 ${collectionLimit} 张` });
+          return reply.code(409).send({ message: `自定义表情最多保存 ${collectionLimit} 张` });
         }
         const fileName = `${Date.now()}-${randomUUID()}_${stickerLabel(file.filename)}.${ext}`;
         await rename(temporary, path.join(directory, fileName));
@@ -104,12 +103,12 @@ export function registerChatStickerRoutes(app: FastifyInstance, options: {
   app.get<{ Params: { id: string } }>("/api/chat-stickers/:id/content",
     { preHandler: [requireAuth, requireMember] }, async (request, reply) => {
       const sticker = stickerFromFileName(request.params.id);
-      if (!sticker) return reply.code(404).send({ message: "动图不存在" });
+      if (!sticker) return reply.code(404).send({ message: "表情不存在" });
       const file = await open(path.join(accountDirectory(request), sticker.id), "r").catch(error => {
         if (missingFile(error)) return null;
         throw error;
       });
-      if (!file) return reply.code(404).send({ message: "动图不存在" });
+      if (!file) return reply.code(404).send({ message: "表情不存在" });
       const extension = path.extname(sticker.fileName).slice(1) as Extension;
       return reply.type(contentTypes[extension])
         .header("Cache-Control", "private, no-store")
@@ -122,7 +121,7 @@ export function registerChatStickerRoutes(app: FastifyInstance, options: {
   app.delete<{ Params: { id: string } }>("/api/chat-stickers/:id",
     { preHandler: [requireAuth, requireMember] }, async (request, reply) => {
       const sticker = stickerFromFileName(request.params.id);
-      if (!sticker) return reply.code(404).send({ message: "动图不存在" });
+      if (!sticker) return reply.code(404).send({ message: "表情不存在" });
       await rm(path.join(accountDirectory(request), sticker.id), { force: true });
       return reply.code(204).send();
     }

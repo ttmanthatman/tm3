@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { Smile, X } from "lucide-vue-next";
+import { Heart, Smile, X } from "lucide-vue-next";
 import ChatStickerPanel from "./ChatStickerPanel.vue";
 import { wechatEmojis, type WechatEmoji } from "./wechatEmoji";
 
@@ -12,6 +12,7 @@ const showStickers = ref(false);
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
+const stickerGroupButton = ref<HTMLButtonElement | null>(null);
 const panelId = useId();
 const filteredEmojis = computed(() => {
   const search = query.value.trim().toLocaleLowerCase();
@@ -29,7 +30,7 @@ async function toggle() {
   query.value = "";
   pickerOpen.value = true;
   await nextTick();
-  searchInput.value?.focus({ preventScroll: true });
+  (showStickers.value ? stickerGroupButton.value : searchInput.value)?.focus({ preventScroll: true });
 }
 
 function choose(emoji: WechatEmoji) {
@@ -81,18 +82,9 @@ watch(pickerOpen, (open, _previous, onCleanup) => {
       aria-haspopup="dialog"
       @click="toggle"
     ><Smile :size="22" /></button>
-    <section v-if="pickerOpen" :id="panelId" class="emoji-picker-panel" role="dialog" aria-label="微信表情">
-      <div class="emoji-picker-head">
-        <div v-if="stickersAvailable" class="emoji-picker-groups" role="group" aria-label="表情分组">
-          <button type="button" :aria-pressed="!showStickers" @click="showStickers = false">微信表情</button>
-          <button type="button" :aria-pressed="showStickers" @click="showStickers = true">动图表情</button>
-        </div>
-        <strong v-else>表情</strong>
-        <input v-if="!stickersAvailable" ref="searchInput" v-model="query" type="search" placeholder="搜索表情" aria-label="搜索表情" />
-        <button type="button" class="icon-btn" aria-label="关闭表情" @click="close(true)"><X :size="18" /></button>
-      </div>
+    <section v-if="pickerOpen" :id="panelId" class="emoji-picker-panel" role="dialog" aria-label="表情选择">
       <ChatStickerPanel v-if="showStickers" @send="sendSticker" />
-      <input v-if="stickersAvailable && !showStickers" ref="searchInput" v-model="query" class="emoji-picker-search"
+      <input v-else ref="searchInput" v-model="query" class="emoji-picker-search"
         type="search" placeholder="搜索表情" aria-label="搜索表情" />
       <div v-if="!showStickers" class="emoji-picker-grid">
         <button
@@ -104,6 +96,18 @@ watch(pickerOpen, (open, _previous, onCleanup) => {
           @click="choose(emoji)"
         ><img :src="emoji.src" alt="" width="32" height="32" loading="lazy" draggable="false" /></button>
         <p v-if="!filteredEmojis.length" role="status">没有找到表情</p>
+      </div>
+      <div class="emoji-picker-toolbar">
+        <div class="emoji-picker-groups" role="group" aria-label="表情分组">
+          <button type="button" aria-label="默认表情" title="默认表情" :aria-pressed="!showStickers" @click="showStickers = false">
+            <Smile :size="20" aria-hidden="true" />
+          </button>
+          <button v-if="stickersAvailable" ref="stickerGroupButton" type="button" aria-label="自定义表情" title="自定义表情"
+            :aria-pressed="showStickers" @click="showStickers = true">
+            <Heart :size="20" aria-hidden="true" />
+          </button>
+        </div>
+        <button type="button" aria-label="关闭表情" @click="close(true)"><X :size="18" aria-hidden="true" /></button>
       </div>
     </section>
   </div>
@@ -124,17 +128,38 @@ watch(pickerOpen, (open, _previous, onCleanup) => {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
+  color: var(--text);
   box-shadow: 0 8px 28px #0002;
   z-index: 6;
 }
-.emoji-picker-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.emoji-picker-head strong { flex: 0 0 auto; font-size: 14px; }
-.emoji-picker-groups { display: flex; flex: 1; gap: 4px; }
-.emoji-picker-groups button { min-height: 36px; padding: 4px 9px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; }
-.emoji-picker-groups button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
-.emoji-picker-search { margin-bottom: 6px; }
-.emoji-picker-search, .emoji-picker-head input { flex: 1; min-width: 0; width: 100%; padding: 7px 9px; font-size: 14px; }
-.emoji-picker-search { flex: 0 0 auto; }
+.emoji-picker-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.emoji-picker-groups { display: flex; gap: 4px; }
+.emoji-picker-toolbar button {
+  box-sizing: border-box;
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  line-height: 0;
+}
+.emoji-picker-toolbar svg { display: block; }
+.emoji-picker-toolbar button:hover,
+.emoji-picker-toolbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
+.emoji-picker-toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emoji-picker-search { flex: 0 0 auto; min-width: 0; width: 100%; margin-bottom: 6px; padding: 7px 9px; font-size: 14px; }
 .emoji-picker-grid {
   min-height: 0;
   overflow-y: auto;

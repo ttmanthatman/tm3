@@ -27,7 +27,7 @@ async function load() {
   try {
     stickers.value = (await api<{ stickers: ChatSticker[] }>(collectionUrl, { signal: lifecycle.signal })).stickers;
   } catch (error) {
-    if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法加载动图表情";
+    if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法加载自定义表情";
   } finally {
     loading.value = false;
   }
@@ -45,7 +45,7 @@ watch(visibleStickers, (entries, _, onCleanup) => {
   for (const sticker of entries) {
     void fetch(`${stickerUrl(sticker)}/content`, { headers: authHeaders(), signal: controller.signal })
       .then(async response => {
-        if (!response.ok) throw new Error("无法读取动图");
+        if (!response.ok) throw new Error("无法读取表情");
         const blob = await response.blob();
         if (controller.signal.aborted) return;
         activePreviews[sticker.id] = { url: URL.createObjectURL(blob), blob };
@@ -68,7 +68,7 @@ async function add(event: Event) {
     for (const file of files) {
       if (lifecycle.signal.aborted) return;
       try {
-        if (file.size > MAX_CHAT_STICKER_BYTES) throw new Error("单个动图最大 4 MB");
+        if (file.size > MAX_CHAT_STICKER_BYTES) throw new Error("单个表情最大 4 MB");
         const body = new FormData();
         body.append("file", file);
         const { sticker } = await api<{ sticker: ChatSticker }>(collectionUrl, { method: "POST", body, signal: lifecycle.signal });
@@ -96,7 +96,7 @@ async function remove(sticker: ChatSticker) {
     stickers.value = stickers.value.filter(item => item.id !== sticker.id);
     page.value = Math.min(page.value, pageCount.value - 1);
   } catch (error) {
-    if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法移除动图";
+    if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法移除表情";
   } finally {
     busy.value = false;
   }
@@ -112,21 +112,18 @@ onUnmounted(() => lifecycle.abort());
 </script>
 
 <template>
-  <div class="chat-sticker-actions">
-    <button type="button" :disabled="loading || busy" @click="fileInput?.click()">
-      <Plus :size="16" aria-hidden="true" />{{ busy && !managing ? "正在保存…" : "上传动图" }}
-    </button>
+  <div v-if="stickers.length || busy" class="chat-sticker-actions">
+    <span v-if="busy && !managing" role="status">正在保存…</span>
     <button v-if="stickers.length" type="button" :disabled="busy" :aria-pressed="managing" @click="managing = !managing">
       {{ managing ? "完成" : "管理" }}
     </button>
-    <input ref="fileInput" type="file" accept=".gif,.png,.apng,.webp" multiple hidden aria-label="选择动图文件" @change="add" />
   </div>
+  <input ref="fileInput" type="file" accept=".gif,.png,.apng,.jpg,.jpeg,.webp" multiple hidden aria-label="选择表情图片" @change="add" />
 
   <div class="chat-sticker-scroll">
-    <p v-if="loading" role="status">正在加载动图…</p>
-    <p v-else-if="!stickers.length && !failure">上传 GIF、APNG 或 WebP 动图，每张最多 4 MB。</p>
-    <p v-if="failure || previewFailure" class="chat-sticker-error" role="alert">{{ failure || "部分动图预览无法加载" }}</p>
-    <div v-if="stickers.length" class="chat-sticker-grid">
+    <p v-if="loading" role="status">正在加载表情…</p>
+    <p v-if="failure || previewFailure" class="chat-sticker-error" role="alert">{{ failure || "部分表情预览无法加载" }}</p>
+    <div v-if="!loading" class="chat-sticker-grid">
       <button
         v-for="sticker in visibleStickers" :key="sticker.id" type="button"
         :aria-label="`${managing ? '移除' : '发送'} ${sticker.name}`" :title="sticker.name"
@@ -137,17 +134,23 @@ onUnmounted(() => lifecycle.abort());
         <span v-else class="chat-sticker-label">{{ sticker.name }}</span>
         <Trash2 v-if="managing" class="chat-sticker-remove" :size="16" aria-hidden="true" />
       </button>
+      <button v-if="!managing" type="button" class="chat-sticker-add" aria-label="上传表情"
+        title="上传表情" :disabled="busy" @click="fileInput?.click()">
+        <Plus :size="24" aria-hidden="true" />
+      </button>
     </div>
   </div>
   <div v-if="pageCount > 1" class="chat-sticker-pages">
-    <button type="button" :disabled="page === 0" aria-label="上一页动图" @click="page -= 1"><ChevronLeft :size="18" /></button>
+    <button type="button" :disabled="page === 0" aria-label="上一页表情" @click="page -= 1"><ChevronLeft :size="18" /></button>
     <span>{{ page + 1 }} / {{ pageCount }}</span>
-    <button type="button" :disabled="page + 1 === pageCount" aria-label="下一页动图" @click="page += 1"><ChevronRight :size="18" /></button>
+    <button type="button" :disabled="page + 1 === pageCount" aria-label="下一页表情" @click="page += 1"><ChevronRight :size="18" /></button>
   </div>
 </template>
 
 <style scoped>
 .chat-sticker-actions, .chat-sticker-pages { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.chat-sticker-actions { justify-content: flex-end; }
+.chat-sticker-actions span { margin-right: auto; font-size: 13px; }
 .chat-sticker-pages { justify-content: center; }
 .chat-sticker-actions button, .chat-sticker-pages button {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -160,10 +163,14 @@ onUnmounted(() => lifecycle.abort());
 .chat-sticker-error { color: var(--danger, #b33); }
 .chat-sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
 .chat-sticker-grid button {
-  position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 4px;
+  position: relative; box-sizing: border-box; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 4px;
   border: 0; border-radius: 6px; background: transparent;
 }
 .chat-sticker-grid button:hover { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.chat-sticker-grid button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-sticker-grid .chat-sticker-add { padding: 0; border: 1px dashed var(--line); color: inherit; line-height: 0; }
+.chat-sticker-add svg { display: block; }
+.chat-sticker-add:disabled { opacity: .55; }
 .chat-sticker-grid img { width: 100%; height: 100%; max-height: 76px; object-fit: contain; }
 .chat-sticker-label { overflow-wrap: anywhere; font-size: 12px; }
 .chat-sticker-remove {

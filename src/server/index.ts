@@ -73,6 +73,7 @@ import { registerMessageSearchRoutes } from "./routes/messageSearch.js";
 import { createVoiceAsrService } from "./voiceAsr.js";
 import { registerWallpaperRoutes } from "./routes/wallpaper.js";
 import { registerChatStickerRoutes } from "./routes/chatStickers.js";
+import { CHAT_STICKER_MESSAGE_KIND } from "../shared/chatStickers.js";
 import { createAppearanceService, registerAppearanceRoutes, saveImageUpload } from "./routes/appearance.js";
 import { registerReadingFontRoutes } from "./routes/readingFont.js";
 import { registerAuthRoutes } from "./routes/auth.js";
@@ -3694,7 +3695,8 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
       return reply.code(busy ? 503 : 400).send({ success: false, message: busy ? "照片处理繁忙，请稍后重试" : "图片内容无效或尺寸过大" });
     }
   }
-  if (isImageUpload && !heicConverted && !wantsOriginalImage(fields)) {
+  const isSticker = isImageUpload && fields.sticker?.value === "1";
+  if (isImageUpload && !heicConverted && !isSticker && !wantsOriginalImage(fields)) {
     const compressed = await compressImageFile(outPath, UPLOAD_DIR);
     if (compressed) {
       fs.unlinkSync(outPath);
@@ -3745,12 +3747,13 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
     }
   }
   const type: MessageType = isImageUpload ? "image" : "file";
+  const attachmentPayload = isSticker ? { kind: CHAT_STICKER_MESSAGE_KIND } : voicePayload;
   const message = await createMessageFromActor({
     channelId,
     actorId: auth.actorId,
     content: "",
     type,
-    payload: imageDimensions ? { ...mergeImageDimensionsPayload(voicePayload, imageDimensions), imageDimensionsVersion: 2 } : voicePayload,
+    payload: imageDimensions ? { ...mergeImageDimensionsPayload(attachmentPayload, imageDimensions), imageDimensionsVersion: 2 } : attachmentPayload,
     fileName: displayFileName,
     filePath: storedFileName,
     fileSize: stat.size,

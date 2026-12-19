@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { CHAT_STICKER_MESSAGE_KIND } from "@shared/chatStickers";
 import type { MessageDTO } from "@shared/types";
 import { useChatStore } from "../../store";
 import {
@@ -28,12 +29,18 @@ export type PendingUpload = {
   localDraftReady?: boolean;
 };
 
+export type UploadFileOptions = PendingUploadDraftOptions & {
+  pendingMessageId?: number;
+  channelId?: number;
+  suppressAlert?: boolean;
+};
+
 interface UseUploadsOptions {
   composerPanel: Ref<"voice" | "more" | null>;
   keepOriginalImages: Ref<boolean>;
   isMusicChannel: () => boolean;
   scrollBottom: (smooth?: boolean) => void;
-  uploadFile: (file: File, options?: { voice?: boolean; durationMs?: number; waveform?: number[]; pendingMessageId?: number; originalImage?: boolean; channelId?: number; suppressAlert?: boolean }) => Promise<{ success: boolean; duplicate: boolean; skipped: boolean }>;
+  uploadFile: (file: File, options?: UploadFileOptions) => Promise<{ success: boolean; duplicate: boolean; skipped: boolean }>;
   // While a story workspace/composer covers the chat pane, drops there must
   // never silently publish into the channel.
   dragBlocked?: () => boolean;
@@ -121,6 +128,7 @@ export function useUploads(options: UseUploadsOptions) {
       content: "",
       type: draft.options.voice ? "file" : isImageFile(draft.file) ? "image" : "file",
       ...(draft.options.voice ? { payload: { kind: "voice", durationMs: draft.options.durationMs, waveform: draft.options.waveform } } : {}),
+      ...(draft.options.sticker ? { payload: { kind: CHAT_STICKER_MESSAGE_KIND } } : {}),
       fileName: draft.file.name,
       fileSize: draft.file.size,
       voiceListened: true,
@@ -199,7 +207,7 @@ export function useUploads(options: UseUploadsOptions) {
     return { id, channelId };
   }
 
-  async function pushPendingFileMessage(file: File, fileOptions: { originalImage?: boolean } = {}) {
+  async function pushPendingFileMessage(file: File, fileOptions: Pick<PendingUploadDraftOptions, "originalImage" | "sticker"> = {}) {
     if (!store.currentChannelId || !store.account) return 0;
     const account = store.account;
     const channelId = store.currentChannelId;
@@ -231,6 +239,7 @@ export function useUploads(options: UseUploadsOptions) {
       },
       content: "",
       type,
+      ...(fileOptions.sticker ? { payload: { kind: CHAT_STICKER_MESSAGE_KIND } } : {}),
       fileName: file.name,
       fileSize: file.size,
       voiceListened: true,
@@ -254,10 +263,10 @@ export function useUploads(options: UseUploadsOptions) {
       alert("音乐频道只支持上传 MP3 和 M4A 文件");
       return { success: false, duplicate: false, skipped: false };
     }
-    const uploadOptions = { originalImage: sticker || shouldKeepOriginalImage(file) };
+    const uploadOptions = { originalImage: shouldKeepOriginalImage(file), sticker };
     const pending = await pushPendingFileMessage(file, uploadOptions);
     if (!pending) return { success: false, duplicate: false, skipped: true };
-    return options.uploadFile(file, { ...uploadOptions, pendingMessageId: pending.id, channelId: pending.channelId, suppressAlert: sticker });
+    return options.uploadFile(file, { ...uploadOptions, pendingMessageId: pending.id, channelId: pending.channelId });
   }
 
   function handlePickedFile(event: Event) {

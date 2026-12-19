@@ -457,6 +457,17 @@
   background: color-mix(in srgb, var(--panel) 76%, transparent);
 }
 
+.image-preview-button.sticker-preview {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sticker-preview .chat-image {
+  border-radius: 0;
+}
+
 .image-preview-button.image-preview-sized {
   overflow: hidden;
 }

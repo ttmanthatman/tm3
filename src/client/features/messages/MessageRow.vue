@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isChatStickerMessage } from "@shared/chatStickers";
 import { youtubeVideoId } from "@shared/youtube";
 import YouTubeMessageCard from "./YouTubeMessageCard.vue";
 import YouTubePlaylistCard from "./YouTubePlaylistCard.vue";
@@ -218,9 +219,12 @@ const emit = defineEmits<{
       <button
         v-else
         class="image-preview-button"
-        :class="{ 'image-preview-sized': !!messageImageDimensions(message) }"
+        :class="{
+          'image-preview-sized': !!messageImageDimensions(message) || isChatStickerMessage(message),
+          'sticker-preview': isChatStickerMessage(message)
+        }"
         :style="messageImagePresentationStyle(message)"
-        aria-label="查看图片"
+        :aria-label="isChatStickerMessage(message) ? '查看表情' : '查看图片'"
         @click.stop="emit('open-attachment', message, $event)"
       >
         <img

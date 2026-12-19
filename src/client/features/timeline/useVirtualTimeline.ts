@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from "vue";
 import type { MessageDTO } from "@shared/types";
 import { BIBLE_STUDY_ASSISTANT, BIBLE_STUDY_RETRY_PREFIX } from "@shared/bibleStudy";
 import { APP_VERSION } from "@shared/release";
+import { isChatStickerMessage } from "@shared/chatStickers";
 import { imageDimensionsFromPayload } from "@shared/imageDimensions";
 import { useChatStore } from "../../store";
 import { formatSeparator, shouldShowSeparator } from "../../time";
@@ -18,6 +19,7 @@ export type TimelineRow =
   | { kind: "time"; label: string; id: string }
   | { kind: "version"; label: string; id: string }
   | { kind: "message"; message: MessageDTO };
+const CHAT_STICKER_SIZE = 72;
 export const VIRTUAL_TIMELINE_THRESHOLD = 40;
 export const VIRTUAL_TIMELINE_MIN_BACKWARD_OVERSCAN = 2_400;
 export const VIRTUAL_TIMELINE_BACKWARD_VIEWPORTS = 4;
@@ -92,7 +94,17 @@ export function useVirtualTimeline(options: UseVirtualTimelineOptions) {
     return resolvedMessageImageDimensions.value[message.id] || imageDimensionsFromPayload(message.payload);
   }
 
+  function stickerPresentationDimensions(message: MessageDTO) {
+    const { width, height } = messageImageDimensions(message) ?? { width: CHAT_STICKER_SIZE, height: CHAT_STICKER_SIZE };
+    const scale = Math.min(1, CHAT_STICKER_SIZE / Math.max(width, height));
+    return { width: width * scale, height: height * scale };
+  }
+
   function messageImagePresentationStyle(message: MessageDTO) {
+    if (isChatStickerMessage(message)) {
+      const { width, height } = stickerPresentationDimensions(message);
+      return { width: `${width}px`, aspectRatio: `${width} / ${height}` };
+    }
     const dimensions = messageImageDimensions(message);
     if (!dimensions) return undefined;
     const availableWidth = timelineViewportWidth.value > 0 ? timelineViewportWidth.value * 0.62 : 260;
@@ -101,6 +113,7 @@ export function useVirtualTimeline(options: UseVirtualTimelineOptions) {
   }
 
   function estimatedImageTimelineRowHeight(message: MessageDTO, viewportWidth: number) {
+    if (isChatStickerMessage(message)) return Math.round(stickerPresentationDimensions(message).height + 36);
     return estimatedImageTimelineHeight(messageImageDimensions(message), viewportWidth);
   }
 
