@@ -137,7 +137,7 @@ export function useMessageActions(options: UseMessageActionsOptions) {
 
   function openMessageLinkContextMenu(message: MessageDTO, event: MouseEvent) {
     if (message.id <= 0 || message.type === "system" || event.button !== 2) return;
-    if (event.target instanceof Element && event.target.closest(".message-text a, .link-preview-card a, a.link-preview-card, .youtube-message-play")) {
+    if (event.target instanceof Element && event.target.closest(".message-text a, .link-preview-card a, a.link-preview-card, .youtube-message-play, .image-preview-button")) {
       openMessageActionMenu(message, event);
     }
   }

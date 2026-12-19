@@ -73,7 +73,8 @@ import { registerMessageSearchRoutes } from "./routes/messageSearch.js";
 import { createVoiceAsrService } from "./voiceAsr.js";
 import { registerWallpaperRoutes } from "./routes/wallpaper.js";
 import { registerChatStickerRoutes } from "./routes/chatStickers.js";
-import { CHAT_STICKER_MESSAGE_KIND } from "../shared/chatStickers.js";
+import { registerSharedChatStickerRoutes } from "./routes/sharedChatStickers.js";
+import { CHAT_STICKER_MESSAGE_KIND, isChatStickerMessage } from "../shared/chatStickers.js";
 import { createAppearanceService, registerAppearanceRoutes, saveImageUpload } from "./routes/appearance.js";
 import { registerReadingFontRoutes } from "./routes/readingFont.js";
 import { registerAuthRoutes } from "./routes/auth.js";
@@ -3919,6 +3920,7 @@ app.post("/api/messages/:messageId/recall", { preHandler: requireAuth }, async (
   for (const file of recalledFiles) if (!(await uploadIsStillReferenced(file))) safeUnlink("upload", file);
   const recalled = await hydrateMessage(messageId, auth.accountId);
   if (recalled) io.to(`ch:${message.channelId}`).emit("message:updated", recalled);
+  if (isChatStickerMessage(message)) io.emit("chat-stickers:updated");
   return { success: true };
 });
 
@@ -4199,6 +4201,7 @@ async function deleteMessages(messages: Array<Pick<Message, "id" | "channelId" |
   for (const file of graceFiles) if (!(await uploadIsStillReferenced(file))) safeUnlink("upload", file);
   for (const page of scorePages) safeUnlinkMusicScore(page.filePath);
   for (const channelId of channelIds) io.to(`ch:${channelId}`).emit("messages:refresh", { channelId });
+  if (messages.some(message => !!message.filePath)) io.emit("chat-stickers:updated");
   if (await prisma.channel.count({ where: { id: { in: channelIds }, kind: "music" } })) io.emit("music:updated", { action: "deleted" });
   return ids.length;
 }
@@ -4401,6 +4404,19 @@ registerChatStickerRoutes(app, {
   directory: path.join(STORAGE_ROOT, "chat-stickers"),
   requireAuth,
   authFor: request => (request as AuthedRequest).auth
+});
+
+registerSharedChatStickerRoutes(app, {
+  prisma,
+  uploadDirectory: UPLOAD_DIR,
+  requireAuth,
+  authFor: request => (request as AuthedRequest).auth,
+  hydrateMessage,
+  onShared: async (messageId) => {
+    io.emit("chat-stickers:updated");
+    const message = await hydrateMessage(messageId);
+    if (message) io.to(`ch:${message.channelId}`).emit("message:updated", message);
+  }
 });
 
 registerWallpaperRoutes(app, { prisma, requireAuth, appearance: appearanceService, changed: (accountId) => {

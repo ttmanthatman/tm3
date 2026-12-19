@@ -246,6 +246,7 @@ import TransferProgressBar from "./components/ui/TransferProgressBar.vue";
 import { usePrayer } from "./features/prayer/usePrayer";
 import { useChannelManagement } from "./features/channels/useChannelManagement";
 import { useMessageActions } from "./features/messages/useMessageActions";
+import SaveMessageStickerAction from "./features/messages/SaveMessageStickerAction.vue";
 import { useMessageForward } from "./features/messages/useMessageForward";
 import { useMediaPreview, type PinnedMediaBlock } from "./features/messages/useMediaPreview";
 import { useMessageRecall } from "./features/messages/useMessageRecall";
@@ -6776,6 +6777,7 @@ const messageRowBindings = {
           </button>
         </div>
         <div class="message-actions-list">
+          <SaveMessageStickerAction :key="pendingMessageActions.id" :message="pendingMessageActions" @saved="closeMessageActionMenu" />
           <button type="button" @click="quoteActionMessage"><MessageSquareQuote :size="15" />引用</button>
           <button v-if="isForwardableMessage(pendingMessageActions)" type="button" @click="openSingleForward"><Send :size="15" />转发</button>
           <button type="button" @click="startSelectionFromAction"><CheckCircle2 :size="15" />多选</button>

@@ -1,24 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-vue-next";
-import { MAX_CHAT_STICKER_BYTES, type ChatSticker } from "@shared/chatStickers";
+import { MAX_CHAT_STICKER_BYTES, type ChatSticker, type SharedChatSticker } from "@shared/chatStickers";
 import { api, authHeaders } from "../../api";
+import { useChatStore } from "../../store";
 
+const store = useChatStore();
 const emit = defineEmits<{ send: [file: File] }>();
 const collectionUrl = "/api/chat-stickers";
 const pageSize = 12;
 const stickers = ref<ChatSticker[]>([]);
+const sharedStickers = ref<SharedChatSticker[]>([]);
 const previews = ref<Record<string, { url: string; blob: Blob }>>({});
 const page = ref(0);
-const pageCount = computed(() => Math.max(1, Math.ceil(stickers.value.length / pageSize)));
-const visibleStickers = computed(() => stickers.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
+const collection = computed(() => managing.value ? stickers.value : [...stickers.value, ...sharedStickers.value]
+  .sort((left, right) => (right.savedAt ?? 0) - (left.savedAt ?? 0)));
+const pageCount = computed(() => Math.max(1, Math.ceil(collection.value.length / pageSize)));
+const visibleStickers = computed(() => collection.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
 const fileInput = ref<HTMLInputElement | null>(null);
 const loading = ref(false);
 const busy = ref(false);
 const managing = ref(false);
 const failure = ref("");
+const sharedFailure = ref("");
 const previewFailure = ref(false);
 const lifecycle = new AbortController();
+let sharedRequest: AbortController | undefined;
 const stickerUrl = (sticker: ChatSticker) => `${collectionUrl}/${encodeURIComponent(sticker.id)}`;
 
 async function load() {
@@ -33,6 +40,35 @@ async function load() {
   }
 }
 
+async function refreshShared() {
+  sharedRequest?.abort();
+  const controller = new AbortController();
+  sharedRequest = controller;
+  try {
+    const result = await api<{ stickers: SharedChatSticker[] }>(`${collectionUrl}/shared`, { signal: controller.signal });
+    if (controller.signal.aborted) return;
+    sharedStickers.value = result.stickers;
+    sharedFailure.value = "";
+  } catch (error) {
+    if (!controller.signal.aborted) sharedFailure.value = error instanceof Error ? error.message : "无法加载共享表情";
+  }
+}
+
+watch(() => store.socket, (socket, _, onCleanup) => {
+  if (!socket) return;
+  socket.on("chat-stickers:updated", refreshShared);
+  socket.on("channel:updated", refreshShared);
+  socket.on("connect", refreshShared);
+  onCleanup(() => {
+    socket.off("chat-stickers:updated", refreshShared);
+    socket.off("channel:updated", refreshShared);
+    socket.off("connect", refreshShared);
+  });
+}, { immediate: true });
+
+watch(managing, () => { page.value = 0; });
+watch(pageCount, count => { page.value = Math.min(page.value, count - 1); });
+
 watch(visibleStickers, (entries, _, onCleanup) => {
   const controller = new AbortController();
   const activePreviews: Record<string, { url: string; blob: Blob }> = {};
@@ -43,7 +79,10 @@ watch(visibleStickers, (entries, _, onCleanup) => {
     for (const item of Object.values(activePreviews)) URL.revokeObjectURL(item.url);
   });
   for (const sticker of entries) {
-    void fetch(`${stickerUrl(sticker)}/content`, { headers: authHeaders(), signal: controller.signal })
+    const contentUrl = "sourceMessageId" in sticker
+      ? `/api/files/${sticker.sourceMessageId}`
+      : `${stickerUrl(sticker)}/content`;
+    void fetch(contentUrl, { headers: authHeaders(), signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("无法读取表情");
         const blob = await response.blob();
@@ -88,13 +127,13 @@ async function add(event: Event) {
 }
 
 async function remove(sticker: ChatSticker) {
-  if (busy.value) return;
+  if (busy.value || "sourceMessageId" in sticker) return;
   busy.value = true;
   failure.value = "";
   try {
     await api(stickerUrl(sticker), { method: "DELETE", signal: lifecycle.signal });
     stickers.value = stickers.value.filter(item => item.id !== sticker.id);
-    page.value = Math.min(page.value, pageCount.value - 1);
+    if (!stickers.value.length) managing.value = false;
   } catch (error) {
     if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法移除表情";
   } finally {
@@ -107,8 +146,14 @@ function send(sticker: ChatSticker) {
   if (blob && !busy.value) emit("send", new File([blob], sticker.fileName, { type: blob.type }));
 }
 
-onMounted(() => { void load(); });
-onUnmounted(() => lifecycle.abort());
+onMounted(() => {
+  void load();
+  void refreshShared();
+});
+onUnmounted(() => {
+  lifecycle.abort();
+  sharedRequest?.abort();
+});
 </script>
 
 <template>
@@ -122,11 +167,11 @@ onUnmounted(() => lifecycle.abort());
 
   <div class="chat-sticker-scroll">
     <p v-if="loading" role="status">正在加载表情…</p>
-    <p v-if="failure || previewFailure" class="chat-sticker-error" role="alert">{{ failure || "部分表情预览无法加载" }}</p>
+    <p v-if="failure || sharedFailure || previewFailure" class="chat-sticker-error" role="alert">{{ failure || sharedFailure || "部分表情预览无法加载" }}</p>
     <div v-if="!loading" class="chat-sticker-grid">
       <button
         v-for="sticker in visibleStickers" :key="sticker.id" type="button"
-        :aria-label="`${managing ? '移除' : '发送'} ${sticker.name}`" :title="sticker.name"
+        :aria-label="`${managing ? '移除' : '发送'} ${sticker.name}`" :title="'sourceMessageId' in sticker ? `共享表情 · ${sticker.name}` : sticker.name"
         :disabled="busy || (!managing && !previews[sticker.id])"
         @click="managing ? remove(sticker) : send(sticker)"
       >

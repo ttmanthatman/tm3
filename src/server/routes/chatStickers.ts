@@ -16,10 +16,12 @@ type Auth = { accountId: number; isGuest?: boolean };
 
 function stickerFromFileName(fileName: string): ChatSticker | null {
   const match = stickerNamePattern.exec(fileName);
-  return match ? { id: fileName, name: match[1], fileName: `${match[1]}.${match[2]}` } : null;
+  return match ? {
+    id: fileName, name: match[1], fileName: `${match[1]}.${match[2]}`, savedAt: Number(fileName.slice(0, 13))
+  } : null;
 }
 
-function stickerLabel(fileName: string): string {
+export function stickerLabel(fileName: string): string {
   const base = fileName.split(/[\\/]/).at(-1) ?? "";
   const name = path.basename(base, path.extname(base)).replace(/\p{C}/gu, "").trim();
   // Keep the complete storage name within the filesystem's UTF-8 byte limit.
