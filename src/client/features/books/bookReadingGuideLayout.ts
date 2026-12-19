@@ -10,9 +10,15 @@ export function createBookReadingGuideLayout(guide: BookReadingGuide) {
   function groups(doc: Document, href: string) {
     const cached = groupsByDocument.get(doc);
     if (cached) return cached;
-    const blocks = doc.body?.querySelectorAll("p, li");
+    const body = doc.body;
+    // Keep the indices of existing guides when supporting quotes without paragraph markup.
+    const blocks = body ? [
+      ...body.querySelectorAll("p, li"),
+      ...[...body.querySelectorAll("blockquote")].filter(quote =>
+        !quote.closest("p, li") && !quote.querySelector("p, li, blockquote"))
+    ] : [];
     const matches = (guide.sections[href] ?? []).flatMap((summary, index) => {
-      const elements = summary.blocks.map(block => blocks?.[block]);
+      const elements = summary.blocks.map(block => blocks[block]);
       if (!elements.every((element): element is Element => !!element)) return [];
       return [{ id: `${href}:${index}`, text: summary.text, blocks: elements }];
     });

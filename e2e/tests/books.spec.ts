@@ -898,6 +898,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       <p>春天刚到的时候，山间还留着一点积雪。沿着河岸往上走，树枝间能听到清脆的鸟鸣。</p>
       <p>阳光从树叶间落下来，在石阶上铺出细碎的光斑。</p>
       <p>我停下脚步，等着远处的钟声再次响起。</p>
+      <blockquote id="bare-guide-quote">老人说，山路的尽头是他儿时读书的地方。</blockquote>
       <div style="height: 1800px"></div>`);
     const upload = await request.post("/api/admin/books", { headers, multipart: { file: {
       name: "notes.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title, chapter)
@@ -906,9 +907,14 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
     const guideDir = path.join(process.cwd(), "output", "book-reading-guides");
     const guideFile = path.join(guideDir, `${book.publicationRevision}.json`);
     const guideText = "作者用石阶上的光和远处的钟声描绘山寺路上的停留。";
+    const quoteGuideText = "老人认出这里是自己的儿时学堂。";
     fs.mkdirSync(guideDir, { recursive: true });
     fs.writeFileSync(guideFile, JSON.stringify({ version: 1, sections: {
-      "OEBPS/ch1.xhtml": [{ blocks: [3], text: "初春的山谷仍有积雪，沿途已听得见鸟鸣。" }, { blocks: [4, 5], text: guideText }]
+      "OEBPS/ch1.xhtml": [
+        { blocks: [3], text: "初春的山谷仍有积雪，沿途已听得见鸟鸣。" },
+        { blocks: [4, 5], text: guideText },
+        { blocks: [8], text: quoteGuideText }
+      ]
     } }));
     const notesUrl = `/api/books/${book.id}/notes/v2`;
     const owned = engine === "webkit" ? await webkit.launch() : null;
@@ -1008,6 +1014,13 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       await expect(guideCard).toBeVisible();
       await expect(guideOutline).toHaveCount(1);
       await expect(guideConnector).toBeVisible();
+      const quoteOutline = page.locator('[data-passage="OEBPS/ch1.xhtml:2"]');
+      await expect(rail.locator(".guide-card").filter({ hasText: quoteGuideText })).toBeVisible();
+      await expect.poll(async () => {
+        const quote = await doc.locator("#bare-guide-quote").boundingBox();
+        const outline = await quoteOutline.boundingBox();
+        return quote && outline ? Math.abs(outline.y - quote.y + 2) : Infinity;
+      }).toBeLessThan(3);
       await expect.poll(async () => (await doc.locator("body").evaluate(el => el.ownerDocument.getSelection()?.toString())) ?? "").toBe("");
       const alignedGuide = async () => {
         const outline = await guideOutline.first().boundingBox();
