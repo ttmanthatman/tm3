@@ -480,6 +480,16 @@ test("reading guides require a published book and follow its EPUB revision", asy
     assert.deepEqual((await app.inject(url)).json(), { guide: null });
     fs.writeFileSync(path.join(dir, `${book.publicationRevision}.json`), JSON.stringify(guide));
     assert.deepEqual((await app.inject(url)).json(), { guide });
+    const singleSectionGuide = {
+      version: 1,
+      sections: {
+        "OEBPS/ch1.xhtml": Array.from({ length: 5_001 }, (_, index) => ({
+          blocks: [index], text: "这是单一章节中的一段正文。"
+        }))
+      }
+    };
+    fs.writeFileSync(path.join(dir, `${book.publicationRevision}.json`), JSON.stringify(singleSectionGuide));
+    assert.deepEqual((await app.inject(url)).json(), { guide: singleSectionGuide });
     rows.get(book.id)!.isPublished = false;
     assert.equal((await app.inject(url)).statusCode, 404);
   } finally {

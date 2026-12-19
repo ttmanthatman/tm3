@@ -256,6 +256,7 @@ rsync -a --delete \
   --exclude ".git" \
   --exclude ".env" \
   --exclude "storage" \
+  --exclude "/output/book-reading-guides/" \
   --exclude "AGENTS.md" \
   "$RELEASE_DIR"/ "$APP_DIR"/ >>"$LOG_PATH" 2>&1
 

@@ -8,7 +8,7 @@ const summarySchema = z.object({
 
 export const bookReadingGuideSchema = z.object({
   version: z.literal(1),
-  sections: z.record(z.string().min(1).max(1000), z.array(summarySchema).max(5000))
+  sections: z.record(z.string().min(1).max(1000), z.array(summarySchema).max(10_000))
 }).strict();
 
 export type BookReadingGuide = z.infer<typeof bookReadingGuideSchema>;
