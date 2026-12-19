@@ -77,7 +77,7 @@ type NoteHighlightOptions = {
   onOpen: (note: BookNoteDTO) => void;
   onLayout?: (areas: BookNoteArea[]) => void;
 };
-export type BookNoteArea = { note: BookNoteDTO; rects: DOMRect[] };
+export type BookNoteArea = { note: BookNoteDTO; rects: DOMRect[]; paragraph?: Element | null };
 export type BookNoteHighlights = { refresh: () => void; destroy: () => void };
 type HighlightWindow = Window & {
   CSS?: { highlights?: HighlightRegistry };
@@ -172,7 +172,8 @@ export function renderBookNoteHighlights(doc: Document, notes: readonly BookNote
     const areas = marked.map(({ note, range }) => {
       const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
       const rect = rects.at(-1);
-      return { note, rects, rect, key: rect ? `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}` : "" };
+      const paragraph = range.commonAncestorContainer.parentElement?.closest("p, li");
+      return { note, rects, paragraph, rect, key: rect ? `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}` : "" };
     });
     options.onLayout?.(areas);
     const entries = new Map<string, { count: number; next: number }>();

@@ -10,6 +10,7 @@ import { BOOK_UPLOAD_MAX_BYTES, EpubRejectedError, readEpubMeta } from "../books
 import { registerBookNotesRoutes } from "./bookNotes.js";
 import { registerBookManagementRoutes } from "./bookManagement.js";
 import { registerBookReadingGuideRoute } from "./bookReadingGuide.js";
+import { registerBookActivityRoutes } from "./bookActivity.js";
 import { registerBookProgressRoutes } from "./bookProgress.js";
 
 export type BooksAuth = {
@@ -136,6 +137,7 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
   registerBookManagementRoutes(app, deps);
   registerBookNotesRoutes(app, deps);
   registerBookProgressRoutes(app, deps);
+  registerBookActivityRoutes(app, deps);
   registerBookReadingGuideRoute(app, deps);
 
   fs.mkdirSync(booksDir, { recursive: true });

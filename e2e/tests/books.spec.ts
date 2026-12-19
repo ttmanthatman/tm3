@@ -136,6 +136,19 @@ test("书架长按下载、独立缓存、单本笔记备份及共读进度可�
     const readerAuth = await request.post("/api/auth/login", { data: { username, password: "BookReaderTest123!" } });
     const reader = await readerAuth.json() as { token: string; account: { id: number } };
     readerId = reader.account.id;
+    const activityUrl = `/api/admin/books/${books[0].id}/activity`;
+    const readerHeaders = { Authorization: `Bearer ${reader.token}` };
+    expect((await request.get(activityUrl, { headers: readerHeaders })).status()).toBe(403);
+    const batch = { id: randomUUID(), seconds: 9, spans: [[.1, .2], [.7, .8]] };
+    for (let retry = 0; retry < 2; retry++) {
+      expect((await request.post(`/api/books/${books[0].id}/activity`, { headers: readerHeaders, data: batch })).ok()).toBe(true);
+    }
+    const stats = await request.get(activityUrl, { headers });
+    expect(stats.headers()["cache-control"]).toContain("no-store");
+    expect((await stats.json()).readers).toMatchObject([
+      { id: readerId, seconds: 9, spans: batch.spans, lastPosition: null },
+      { seconds: 0, spans: [], lastPosition: .61 }
+    ]);
     socket.auth = { token: reader.token };
     await new Promise<void>((resolve, reject) => { socket.once("session:ready", resolve); socket.once("connect_error", reject); socket.connect(); });
     socket.emit("book:reading", { active: true, bookTitle: books[0].title });
@@ -923,6 +936,10 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       if (flow === "scrolled") await doc.locator("#tap-target").click();
       const full = page.getByRole("button", { name: "图书室全屏", exact: true });
       if (await full.count()) await full.click();
+      await page.getByRole("button", { name: "Aa 阅读设置" }).click();
+      await page.getByRole("button", { name: "Bear", exact: true }).click();
+      await page.getByRole("button", { name: "关闭阅读设置" }).click();
+      await expect(doc.locator("body")).toHaveCSS("background-color", "rgb(11, 54, 64)");
       const stage = page.locator(".book-stage");
       const originalWidth = (await stage.boundingBox())!.width;
       await page.getByRole("button", { name: "我的阅读笔记", exact: true }).click();
@@ -963,18 +980,30 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
         await expect.poll(async () => (await editor.boundingBox())!.y).toBeLessThan(cardTop - 60);
         await page.locator("[data-continuous-reader]").evaluate(el => { el.scrollTop = 0; });
       }
+      await rail.getByRole("button", { name: "放大笔记字号" }).click();
+      await expect(editor).toHaveCSS("font-size", "18px");
       for (const width of [390, 360, 1280]) {
         await page.setViewportSize({ width, height: 844 });
-        await expect.poll(async () => (await doc.locator("#tap-target").boundingBox())!.width < 260).toBe(width < 500);
-        await expect(rail.locator("article")).toHaveCount(3);
-        await expect.poll(aligned).toBeLessThan(3);
+        await expect.poll(async () => (await doc.locator("#tap-target").boundingBox())!.width).toBeGreaterThan(260);
+        if (width < 500) {
+          await expect(rail.locator("article")).toHaveCount(1);
+          await expect(line).toHaveCount(0);
+          await expect.poll(async () => (await rail.boundingBox())!.y).toBeGreaterThan(400);
+          await expect.poll(async () => (await stage.boundingBox())!.width).toBe(width);
+          const marker = page.locator(`[data-passage="${ids[0]}"]`);
+          await marker.click();
+          await expect(marker).toHaveAttribute("aria-pressed", "true");
+        } else {
+          await expect(rail.locator("article")).toHaveCount(3);
+          await expect.poll(aligned).toBeLessThan(3);
+        }
         await expect.poll(() => rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         await expect(editor).toHaveValue("第二次修改");
         await page.screenshot({ path: `output/e2e/notes-${engine}-${flow}-${width}.png` });
       }
       await rail.getByRole("button", { name: "助读", exact: true }).click();
       const guideCard = rail.locator(".guide-card").filter({ hasText: guideText });
-      const guideOutline = page.locator('[data-guide-outline="OEBPS/ch1.xhtml:1"] rect');
+      const guideOutline = page.locator('[data-passage="OEBPS/ch1.xhtml:1"]');
       const guideConnector = page.locator('[data-link="OEBPS/ch1.xhtml:1"]');
       await expect(guideCard).toBeVisible();
       await expect(guideOutline).toHaveCount(1);
@@ -985,7 +1014,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
         const block = await doc.locator("p").nth(4).boundingBox();
         const lastBlock = await doc.locator("p").nth(5).boundingBox();
         return outline && block && lastBlock
-          ? Math.abs(outline.x - block.x + 4) + Math.abs(outline.width - block.width - 8)
+          ? Math.abs(outline.y - block.y + 2) + Math.abs(outline.width - 16)
             + Math.abs(outline.y + outline.height - lastBlock.y - lastBlock.height - 2)
           : Infinity;
       };
@@ -998,8 +1027,18 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       }
       for (const guideWidth of [390, 360]) {
         await page.setViewportSize({ width: guideWidth, height: 844 });
+        await expect(guideConnector).toHaveCount(0);
+        if (flow === "paginated") {
+          const toolbar = (await page.locator(".book-top").boundingBox())!;
+          await expect.poll(async () => (await doc.locator("h1").first().boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+        }
+        await guideOutline.click();
         await expect(guideCard).toBeVisible();
-        await expect(guideConnector).toBeVisible();
+        await expect(guideOutline).toHaveAttribute("aria-pressed", "true");
+        await expect(rail.locator("article")).toHaveCount(1);
+        await rail.getByRole("button", { name: "放大助读字号" }).click();
+        await expect(guideCard.locator("p")).toHaveCSS("font-size", guideWidth === 390 ? "18px" : "20px");
+        await page.screenshot({ path: `output/e2e/guide-${engine}-${flow}-${guideWidth}.png` });
         await expect.poll(() => rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       }
       await page.setViewportSize({ width: 1280, height: 844 });
@@ -1021,6 +1060,22 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
       await close.click();
       await expect(rail).toHaveCount(0);
       await expect.poll(async () => (await stage.boundingBox())!.width).toBeGreaterThan(1200);
+      await page.getByRole("button", { name: /书架/ }).click();
+      const reportUrl = `/api/admin/books/${book.id}/activity`;
+      await expect.poll(async () => (await (await request.get(reportUrl, { headers })).json()).readers[0]?.seconds).toBeGreaterThan(0);
+      await page.getByRole("button", { name: "图书室设置" }).click();
+      await page.getByRole("button", { name: "阅读情况", exact: true }).click();
+      const report = page.getByRole("region", { name: "图书阅读情况" });
+      await expect(report.getByRole("heading")).toHaveText(title);
+      await expect(report.getByRole("img", { name: /已读/ })).toBeVisible();
+      await report.locator("summary").click();
+      await expect(report.locator("details span").first()).toBeVisible();
+      for (const width of [1280, 390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(() => report.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+        await expect.poll(() => report.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await page.screenshot({ path: `output/e2e/report-${engine}-${flow}-${width}.png` });
+      }
     } finally {
       fs.rmSync(guideFile, { force: true });
       await context.close(); await owned?.close();

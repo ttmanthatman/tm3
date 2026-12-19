@@ -489,3 +489,23 @@ test("reading guides require a published book and follow its EPUB revision", asy
     fs.rmSync(denied.dir, { recursive: true, force: true });
   }
 });
+
+test("only admins can inspect readership and readers cannot forge identities or invalid activity", async () => {
+  const options: { admin?: boolean } = {};
+  const { app, dir } = await createHarness(options);
+  try {
+    assert.equal((await app.inject("/api/admin/books/1/activity")).statusCode, 403);
+    const batch = { id: randomUUID(), seconds: 10, spans: [[.1, .3]] };
+    const send = (payload: object) => app.inject({ method: "POST", url: "/api/books/1/activity", payload });
+    for (const change of [{ accountId: 99 }, { seconds: 31 }, { seconds: -1 }, { spans: [[.6, .4]] }, { spans: [[0, 2]] }]) {
+      assert.equal((await send({ ...batch, ...change })).statusCode, 400);
+    }
+    options.admin = false;
+    assert.equal((await send(batch)).statusCode, 401);
+    options.admin = true;
+    assert.equal((await app.inject("/api/admin/books/invalid/activity")).statusCode, 400);
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

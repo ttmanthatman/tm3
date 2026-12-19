@@ -133,6 +133,7 @@ test("nudgeFromSectionBoundaries pushes boundary values inside their section", (
 });
 
 test("buildBookCSS reflects theme, font size and spacing", () => {
+  assert.match(buildBookCSS(readerStyleFromStored({ theme: "bear" })), /#0b3640/);
   const dark = buildBookCSS({ theme: "dark", fontPct: 120, spacing: 1.8, margin: 48, flow: "paginated" });
   assert.match(dark, /#161617/);
   assert.match(dark, /font-size: 19\.2px !important/);

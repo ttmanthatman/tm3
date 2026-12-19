@@ -16,7 +16,8 @@ const { ready, current, picking, playing, waiting, gapSeconds, busy, error, save
         <Pause v-if="playing" :size="20" aria-hidden="true" /><Play v-else :size="20" aria-hidden="true" />
       </button>
       <button v-else-if="saved" class="book-bar-btn" type="button" :disabled="busy" @click="audio.resumeSaved">继续上次</button>
-      <label class="audiobook-gap">段间隔 <input type="number" min="0" max="10" step="0.1" :value="gapSeconds.toFixed(1)" aria-label="有声书段间隔（秒）" @change="audio.changeGap" /> 秒</label>
+      <!-- Playback ticks must not patch a draft number before its change event. -->
+      <label v-memo="[gapSeconds]" class="audiobook-gap">段间隔 <input type="number" min="0" max="10" step="0.1" :value="gapSeconds.toFixed(1)" aria-label="有声书段间隔（秒）" @change="audio.changeGap" /> 秒</label>
       <label class="audiobook-cached-toggle"><input v-model="showCached" type="checkbox" /> 显示已有音频（蓝色）</label>
     </div>
     <input v-if="current && duration > 0" type="range" min="0" :max="duration" step="0.1" :value="time" aria-label="有声书段内进度" @input="audio.seek" />

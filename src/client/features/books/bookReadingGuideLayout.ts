@@ -1,25 +1,9 @@
 import type { BookReadingGuide } from "@shared/bookReadingGuide";
 import type { NoteAnchor } from "./bookNoteSplit";
 
-type GuideRect = { x: number; y: number; width: number; height: number };
-export type GuideAnchor = NoteAnchor & { outlines: GuideRect[]; text: string };
+export type GuideAnchor = NoteAnchor & { text: string };
 type Section = { href: string };
 type BlockGroup = { id: string; text: string; blocks: Element[] };
-
-
-function extendOutline(outlines: GuideRect[], rect: GuideRect) {
-  const previous = outlines.at(-1);
-  const sharedWidth = previous ? Math.min(previous.x + previous.width, rect.x + rect.width) - Math.max(previous.x, rect.x) : 0;
-  if (!previous || sharedWidth <= Math.min(previous.width, rect.width) / 2) {
-    outlines.push(rect);
-    return;
-  }
-  const x = Math.min(previous.x, rect.x), y = Math.min(previous.y, rect.y);
-  previous.width = Math.max(previous.x + previous.width, rect.x + rect.width) - x;
-  previous.height = Math.max(previous.y + previous.height, rect.y + rect.height) - y;
-  previous.x = x;
-  previous.y = y;
-}
 
 export function createBookReadingGuideLayout(guide: BookReadingGuide) {
   const groupsByDocument = new WeakMap<Document, BlockGroup[]>();
@@ -46,7 +30,7 @@ export function createBookReadingGuideLayout(guide: BookReadingGuide) {
       if (!box.width || !box.height || box.bottom <= top || box.top >= bottom || box.right <= bounds.left || box.left >= bounds.right) continue;
       const sx = box.width / (frame.clientWidth || box.width), sy = box.height / (frame.clientHeight || box.height);
       for (const { id, text, blocks } of groups(doc, href)) {
-        const outlines: GuideRect[] = [];
+        let start = Infinity, end = -Infinity, right = 0;
         for (const block of blocks) {
           for (const rect of block.getClientRects()) {
             if (!rect.width || !rect.height) continue;
@@ -54,11 +38,13 @@ export function createBookReadingGuideLayout(guide: BookReadingGuide) {
             const y = Math.max(top, box.top + rect.top * sy - 2);
             const width = Math.min(bounds.right - 1, box.left + rect.right * sx + 4) - x;
             const height = Math.min(bottom, box.top + rect.bottom * sy + 2) - y;
-            if (width > 1 && height > 1) extendOutline(outlines, { x: x - bounds.left, y: y - bounds.top, width, height });
+            if (width <= 1 || height <= 1) continue;
+            start = Math.min(start, y - bounds.top);
+            end = Math.max(end, y + height - bounds.top);
+            right = Math.max(right, x + width - bounds.left);
           }
         }
-        const last = outlines.at(-1);
-        if (last) anchors.push({ id, text, outlines, x: last.x + last.width, y: last.y + last.height / 2 });
+        if (end > start) anchors.push({ id, text, top: start, bottom: end, x: right, y: (start + end) / 2 });
       }
     }
     return anchors.sort((a, b) => a.y - b.y || a.x - b.x);

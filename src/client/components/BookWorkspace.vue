@@ -4,7 +4,7 @@
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
 // 点按即可流式阅读；长按菜单分别提供离线缓存和 EPUB 文件下载。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { ArrowLeft, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
+import { Settings, ArrowLeft, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
 import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
@@ -40,6 +40,7 @@ import { clearBookNeighborPreloads } from "../features/books/bookAdjacentPreload
 import { createBookReaderLocations } from "../features/books/bookReaderLocations";
 import { bookTextModel } from "../features/books/bookTextModel";
 import { useBookPanelGeometry } from "../features/books/useBookPanelGeometry";
+import { paginatedSpan, useBookActivity } from "../features/books/useBookActivity";
 import { useBookProgress } from "../features/books/useBookProgress";
 import { useBookFileDownload } from "../features/books/useBookFileDownload";
 import BookAudiobookControls from "../features/books/BookAudiobookControls.vue";
@@ -49,6 +50,7 @@ import BookReadingActions from "../features/books/BookReadingActions.vue";
 import BookShelfItem from "../features/books/BookShelfItem.vue";
 import BookReaderPresence from "../features/books/BookReaderPresence.vue";
 import { useBookSelection } from "../features/books/useBookSelection";
+import BookActivityPanel from "../features/books/BookActivityPanel.vue";
 import BookNoteSplit from "../features/books/BookNoteSplit.vue";
 import { useBookNoteHighlights } from "../features/books/useBookNoteHighlights";
 import { useBookQuoteNavigation } from "../features/books/useBookQuoteNavigation";
@@ -188,7 +190,16 @@ const readerOpen = ref(false);
 const openingBook = ref(false);
 const readerError = ref("");
 const activeBook = ref<BookDTO | null>(null);
-const shelfSynthesis = useShelfAudiobookSynthesis(() => !!store.account?.isAdmin && props.active
+const shelfSettingsOpen = ref(false);
+const shelfTab = ref<"activity" | "speech" | null>(null);
+function toggleShelfSettings() {
+  shelfSettingsOpen.value = !shelfSettingsOpen.value;
+  shelfTab.value = null;
+}
+watch(() => openingBook.value || !props.active || !store.account?.isAdmin, reset => {
+  if (reset && shelfSettingsOpen.value) toggleShelfSettings();
+});
+const shelfSynthesis = useShelfAudiobookSynthesis(() => shelfTab.value === "speech" && !!store.account?.isAdmin && props.active
   && !readerOpen.value && !openingBook.value && !shelfLoading.value && !shelfError.value && books.value.length > 0);
 const {
   books: synthesisBooks, globalStatus: synthesisGlobalStatus, selectionOpen: synthesisSelectionOpen,
@@ -441,6 +452,7 @@ function closeBookView() {
   if (view && relocateHandler) view.removeEventListener("relocate", relocateHandler);
   relocateHandler = null;
   lastPreloadIndex = -1;
+  currentSection = 0;
   if (view) clearBookNeighborPreloads(view);
   if (view?.renderer?.getContents().length) view.close();
   view?.remove();
@@ -571,6 +583,26 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
 }
 
 const bookStage = ref<HTMLElement | null>(null);
+let currentSection = 0;
+const interact = useBookActivity(
+  () => props.active && readerOpen.value && !openingBook.value && !readerError.value && canSplitNotes.value
+    ? activeBook.value?.id : undefined,
+  () => {
+    if (settingsOpen.value || tocOpen.value || document.querySelector(".modal-shell")) return [];
+    const stage = bookStage.value;
+    if (continuousReader && stage && topBarElement.value && bottomBarElement.value) {
+      const top = chromeVisible.value ? Math.max(0, topBarElement.value.offsetHeight - stage.offsetTop) : 0;
+      const bottom = chromeVisible.value ? Math.max(0, stage.offsetTop + stage.clientHeight - bottomBarElement.value.offsetTop) : 0;
+      return continuousReader.visibleSpans(top, bottom);
+    }
+    const renderer = view?.renderer;
+    if (fixedLayout.value && epubBook) {
+      return paginatedSpan(sectionFractions(epubBook.sections), currentSection, 1, 3);
+    }
+    if (!view || renderer?.page === undefined || renderer.pages === undefined) return [];
+    return paginatedSpan(view.getSectionFractions(), currentSection, renderer.page, renderer.pages);
+  }
+);
 const activeBookTitle = ref("");
 
 function formatLang(value: unknown): string {
@@ -628,6 +660,8 @@ function onRelocate(event: CustomEvent<RelocateDetail>) {
   if (!view) return;
   const detail = event.detail;
   const index = detail.section?.current ?? detail.index ?? 0;
+  currentSection = index;
+  interact();
   const { range } = detail;
   const starts = view.getSectionFractions();
   const global = style.value.flow === "paginated" && view.renderer.page !== undefined && view.renderer.pages !== undefined
@@ -653,6 +687,7 @@ function onRelocate(event: CustomEvent<RelocateDetail>) {
 }
 
 function onContinuousRelocate(location: ContinuousReaderLocation) {
+  interact();
   sliderValue.value = location.globalFraction;
   progressLabel.value = `${Math.round(location.globalFraction * 100)}%`;
   chapterLabel.value = tocSectionLabels.get(location.index) ?? chapterLabel.value;
@@ -671,6 +706,7 @@ function onContinuousScrollDirection(direction: "down" | "up") {
 }
 
 function onContinuousDocumentLoad(doc: Document, index: number) {
+  doc.addEventListener("pointerdown", interact, { passive: true });
   locations.bind(doc, index);
   audiobook.bind(doc, locations.sectionHref(index));
   quoteNavigation.bind(doc, index);
@@ -731,7 +767,10 @@ function applyLayout() {
   const singleColumn = noteSplitOpen.value && canSplitNotes.value;
   const metrics = readerLayoutMetrics(style.value, stage?.clientWidth ?? 0, stage?.clientHeight ?? 0, singleColumn);
   view.renderer.setAttribute("max-column-count", singleColumn ? "1" : "2");
-  view.renderer.setAttribute("margin", `${metrics.margin}px`);
+  // A paginated page cannot be scrolled out from under the toolbar.
+  const toolbar = singleColumn && stage && topBarElement.value
+    ? Math.min(stage.clientHeight / 5, topBarElement.value.offsetHeight - stage.offsetTop) : 0;
+  view.renderer.setAttribute("margin", `${Math.max(metrics.margin, toolbar)}px`);
   view.renderer.setAttribute("max-inline-size", `${metrics.maxInlineSize}px`);
   view.renderer.setAttribute("gap", `${metrics.gapPct}%`);
   noteHighlights.refresh();
@@ -1015,6 +1054,7 @@ function onViewLoad(event: Event) {
   const doc = detail?.doc;
   if (!doc) return;
   if (!fixedLayout.value) applyBookTypography(doc, style.value);
+  doc.addEventListener("pointerdown", interact, { passive: true });
   locations.bind(doc, detail.index ?? 0);
   audiobook.bind(doc, locations.sectionHref(detail.index ?? 0));
   quoteNavigation.bind(doc, detail.index ?? 0);
@@ -1076,18 +1116,29 @@ defineExpose({ reload: loadShelf });
 <template>
   <section id="book-workspace" class="book-workspace" :class="{ split }" data-book-workspace>
     <!-- 书架 -->
-    <div v-if="!readerOpen && !openingBook" class="book-shelf">
+    <div v-if="!readerOpen && !openingBook" class="book-shelf" @keydown.esc="shelfSettingsOpen && toggleShelfSettings()">
       <header class="book-topbar">
         <button class="book-topbar-btn" type="button" @click="emitClose"><X :size="19" /> 关闭</button>
         <strong class="book-topbar-title">图书室</strong>
         <div class="book-topbar-actions">
+          <button v-if="store.account?.isAdmin" class="book-topbar-btn book-layout-btn" type="button"
+            aria-label="图书室设置" title="图书室设置" :aria-expanded="shelfSettingsOpen" @click="toggleShelfSettings">
+            <Settings :size="19" />
+          </button>
           <span class="book-topbar-hint">{{ books.length ? `${books.length} 本` : "" }}</span>
           <button v-if="splitAvailable" class="book-topbar-btn book-layout-btn" type="button" :aria-label="fullscreenLabel" :title="fullscreenLabel" @click="emit('toggle-fullscreen')">
             <Maximize2 v-if="split" :size="19" /><Minimize2 v-else :size="19" />
           </button>
         </div>
       </header>
-      <div v-if="shelfLoading" class="book-shelf-state"><LoaderCircle class="book-spin" :size="22" /> 正在打开书架…</div>
+      <nav v-if="shelfSettingsOpen && store.account?.isAdmin" class="shelf-settings" aria-label="图书室设置">
+        <button v-for="tab in (['activity', 'speech'] as const)" :key="tab" type="button"
+          :aria-pressed="shelfTab === tab" :disabled="synthesisBusy" @click="shelfTab = tab">
+          {{ tab === 'activity' ? '阅读情况' : '语音合成' }}
+        </button>
+      </nav>
+      <BookActivityPanel v-if="shelfTab === 'activity' && store.account?.isAdmin" />
+      <div v-else-if="shelfLoading" class="book-shelf-state"><LoaderCircle class="book-spin" :size="22" /> 正在打开书架…</div>
       <div v-else-if="shelfError" class="book-shelf-state error">
         <p>{{ shelfError }}</p>
         <button class="book-btn" type="button" @click="loadShelf">重试</button>
@@ -1115,7 +1166,7 @@ defineExpose({ reload: loadShelf });
           <p v-if="synthesisBusy || synthesisNotice" role="status">{{ synthesisBusy ? '正在保存语音合成设置…' : synthesisNotice }}</p>
         </template>
       </div>
-      <div v-if="!shelfLoading && !shelfError && books.length" class="book-shelf-grid">
+      <div v-if="shelfTab !== 'activity' && !shelfLoading && !shelfError && books.length" class="book-shelf-grid">
         <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
           :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :notes-account-id="canSplitNotes ? store.account?.id : undefined"
           :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
@@ -1129,8 +1180,8 @@ defineExpose({ reload: loadShelf });
     <!-- 阅读器 -->
     <div
       v-if="readerOpen || openingBook"
-      ref="readerElement"
-      class="book-reader"
+      ref="readerElement" @pointerdown.capture="interact" @keydown.capture="interact"
+      class="book-reader" :class="{ accompanied: noteSplitOpen && canSplitNotes }"
       :data-theme="style.theme"
       :style="noteSplitStyle"
     >
@@ -1207,6 +1258,7 @@ defineExpose({ reload: loadShelf });
 
       <div v-if="settingsOpen" class="book-settings" :style="panelStyle" data-book-settings role="dialog" aria-label="阅读设置">
         <button class="book-bar-btn" type="button" aria-label="关闭阅读设置" @click="settingsOpen = false"><X :size="18" />关闭</button>
+        <small v-if="canSplitNotes" class="activity-info">管理员可查看阅读时长、已读区间和上次位置。</small>
         <p v-if="fixedLayout" role="status">此书为固定版式，保留原书排版。</p>
         <fieldset :disabled="fixedLayout" class="book-typesetting">
         <div class="book-settings-row">
@@ -1344,6 +1396,9 @@ defineExpose({ reload: loadShelf });
   background: #fff0ed;
   font-size: 13px;
 }
+.shelf-settings { display: flex; justify-content: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.shelf-settings button { font: inherit; color: inherit; background: transparent; border: 0; border-radius: 9px; padding: 10px 18px; cursor: pointer; }
+.shelf-settings button[aria-pressed="true"] { background: #285f58; color: white; }
 .book-synthesis-tools {
   display: flex;
   flex-wrap: wrap;
@@ -1368,11 +1423,18 @@ defineExpose({ reload: loadShelf });
   align-content: start;
 }
 .book-invitation-notice { padding: 12px; background: #f7efdf; color: #70583b; }
-.book-reader { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.book-reader { container: reader / inline-size; position: absolute; inset: 0; display: flex; flex-direction: column; }
 .book-reader[data-theme="light"] { background: #ffffff; color: #1c1c1e; }
 .book-reader[data-theme="sepia"] { background: #f7f0e0; color: #3f3222; }
 .book-reader[data-theme="dark"] { background: #161617; color: #e5e5ea; }
 .book-stage { position: absolute; inset: var(--safe-top, 0px) calc(var(--safe-right, 0px) + var(--note-width, 0px)) var(--safe-bottom, 0px) var(--safe-left, 0px); }
+@container reader (max-width: 700px) {
+  .accompanied .book-stage, .accompanied .book-page-zone {
+    bottom: calc(38% + var(--safe-bottom, 0px)); right: var(--safe-right, 0px);
+  }
+  .accompanied .book-page-zone.previous { right: auto; }
+  .accompanied .book-page-zone.next { right: var(--safe-right, 0px); }
+}
 .book-note-load-error { position: absolute; z-index: 40; top: calc(64px + var(--safe-top, 0px)); left: 12px; right: 12px; padding: 8px; border-radius: 6px; background: #fff0ed; color: #9b2c2c; }
 .book-stage :deep(foliate-view) { width: 100%; height: 100%; display: block; }
 .book-stage :deep(.book-continuous-scroll) { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -1575,4 +1637,15 @@ defineExpose({ reload: loadShelf });
 @media (min-width: 900px) {
   .book-shelf-grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); }
 }
+
+.book-reader[data-theme="bear"] { color: #adbfbe; background: #0b3640; color-scheme: dark; }
+.book-reader[data-theme="bear"] :is(.book-bar, .book-settings, .book-toc, .book-footnote, .book-link-return) {
+  background: #103f49; color: #c2d2cf; border-color: #345b63;
+}
+.book-reader[data-theme="bear"] :is(.book-bar-btn, .book-toc-item, .book-toc-head) { color: #c2d2cf; border-color: #42636b; }
+.book-reader[data-theme="bear"] :is(.book-progress-label, .book-reader-title small, .book-settings-row > span:first-child) { color: #a0bfbd; }
+.book-reader[data-theme="bear"] .book-bar-btn.active { color: #0b3640; background: #94d2c4; }
+.book-reader[data-theme="bear"] input { accent-color: #94d2c4; }
+.activity-info { max-width: 245px; font-size: 12px; line-height: 1.5; }
+.book-settings-row[aria-label="主题"] { flex-wrap: wrap; }
 </style>

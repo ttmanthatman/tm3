@@ -140,6 +140,10 @@ test("管理员从书架长按单本、批量设置有声书合成", async ({ pa
       await page.getByRole("menuitem", { name: "书架", exact: true }).click();
     };
     await openShelf();
+    const settings = page.getByRole("button", { name: "图书室设置" });
+    const speech = page.getByRole("button", { name: "语音合成", exact: true });
+    await settings.click();
+    await speech.click();
     const batch = page.getByRole("button", { name: "批量设置语音合成" });
     await expect(batch).toBeVisible();
     const card = page.getByRole("button", { name: `阅读《${first!.title}》`, exact: true });
@@ -185,6 +189,8 @@ test("管理员从书架长按单本、批量设置有声书合成", async ({ pa
     }
     await page.locator("[data-book-workspace]").getByRole("button", { name: "关闭", exact: true }).click();
     await openShelf();
+    await settings.click();
+    await speech.click();
     await expect(card).toHaveAccessibleDescription(/合成已(开启|暂停)/);
     await expect(otherCard).toHaveAccessibleDescription(/合成已(开启|暂停)/);
   } finally {
@@ -288,7 +294,11 @@ for (const layout of [
       await expect(interval).toHaveValue("0.3");
       await expect.poll(() => requested).toEqual([1, 2, 3, 4, 1, 2, 3, 4]);
       const seek = page.getByRole("slider", { name: "有声书段内进度" });
-      // Commit the interval while paused so playback's time updates cannot interrupt the edit.
+      // Playback must advance without rewriting the draft interval.
+      await interval.fill("0.6");
+      const playingAt = await seek.inputValue();
+      await expect.poll(() => seek.inputValue()).not.toBe(playingAt);
+      await expect(interval).toHaveValue("0.6");
       await pause.click();
       await interval.fill("1.0");
       await interval.press("Tab");

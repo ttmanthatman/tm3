@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { effectScope } from "vue";
 import type { BookNoteDTO, BookNoteInput } from "@shared/bookNotes";
-import { placeNoteCards } from "./bookNoteSplit";
+import { nearestPassage, placeNoteCards } from "./bookNoteSplit";
 import { useBookMarginEdits } from "./useBookMarginEdits";
 
 const note: BookNoteDTO = {
@@ -66,4 +66,11 @@ test("failed writes stay editable, blank plain notes require explicit removal, e
   assert.equal(await editor.flushAll(), true);
   assert.deepEqual(results, ["新内容", ""]);
   scope.stop();
+});
+
+test("stacked reading follows the closest visible passage across gaps", () => {
+  const anchors = [{ id: "a", top: 5, bottom: 52, x: 1, y: 30 }, { id: "b", top: 70, bottom: 180, x: 1, y: 125 }];
+  assert.equal(nearestPassage(anchors, 35), "a");
+  assert.equal(nearestPassage(anchors, 64), "b");
+  assert.equal(nearestPassage([], 64), "");
 });

@@ -1,6 +1,7 @@
 // 图书阅读器核心：流式加载、进度换算、主题注入。
 // 与 UI 分离，保证纯函数可单测。
 import "./compatibility";
+import type { ReadingSpan } from "@shared/bookActivity";
 import { preloadBookNeighbors } from "../features/books/bookAdjacentPreload";
 import { applyBookTypography } from "../features/books/bookTypography";
 import { forgetBookTextModel } from "../features/books/bookTextModel";
@@ -9,11 +10,12 @@ import { createBookSectionQueue } from "../features/books/bookSectionQueue";
 import { getToken } from "../api";
 import { createReaderInsertionGate } from "../features/bible/readerInsertionGate";
 
-export type ReaderThemeName = "light" | "sepia" | "dark";
+export type ReaderThemeName = "light" | "sepia" | "dark" | "bear";
 
 export const READER_THEMES: Record<ReaderThemeName, { bg: string; fg: string; link: string; scheme: string; label: string }> = {
   light: { bg: "#faf7f0", fg: "#1c1c1e", link: "#0066cc", scheme: "light", label: "白" },
   sepia: { bg: "#f7f0e0", fg: "#3f3222", link: "#8b5e34", scheme: "light", label: "黄" },
+  bear: { bg: "#0b3640", fg: "#adbfbe", link: "#8bd6c6", scheme: "dark", label: "Bear" },
   dark: { bg: "#161617", fg: "#e5e5ea", link: "#8ab4f8", scheme: "dark", label: "黑" }
 };
 
@@ -39,7 +41,7 @@ export function readerStyleFromStored(stored: Partial<ReaderStyle> | null): Read
   const bounded = (input: unknown, fallback: number, min: number, max: number) =>
     typeof input === "number" && Number.isFinite(input) ? Math.max(min, Math.min(max, input)) : fallback;
   return {
-    theme: value.theme === "sepia" || value.theme === "dark" ? value.theme : "light",
+    theme: value.theme === "sepia" || value.theme === "dark" || value.theme === "bear" ? value.theme : "light",
     flow: value.flow === "paginated" ? "paginated" : "scrolled",
     fontPct: bounded(value.fontPct, 100, 70, 200),
     spacing: bounded(value.spacing, 1.6, 1.2, 2.4),
@@ -101,6 +103,7 @@ export function buildBookCSS(style: ReaderStyle, fixedLayout = false): string {
     h1 { font-size: 2rem !important; } h2 { font-size: 1.5rem !important; } h3 { font-size: 1.25rem !important; }
     h4, h5, h6 { font-size: 1.1rem !important; }
     small, sup, sub { font-size: .8em !important; }
+    ${style.theme === "bear" ? "p, li, blockquote, h1, h2, h3, h4, h5, h6, span, strong, em { color: inherit !important; background-color: transparent !important; }" : ""}
     a:link { color: ${t.link} !important; }
     p, li, blockquote, dd {
       line-height: ${style.spacing} !important;
@@ -543,6 +546,8 @@ export class ContinuousBookReader {
       this.restoreAnchor(this.layoutAnchor);
       this.lastAnchor = this.layoutAnchor ?? this.captureAnchor();
       this.layoutAnchor = null;
+      // A split changes the visible midpoint even when the scroll offset stays at zero.
+      if (!this.pendingNavigation && this.element.clientHeight) this.reportLocation();
       this.prefetchViewport();
     });
   }
@@ -644,6 +649,22 @@ export class ContinuousBookReader {
       }
     }
     return bestIndex;
+  }
+
+  visibleSpans(topInset: number, bottomInset: number): ReadingSpan[] {
+    const top = this.element.scrollTop + topInset;
+    const bottom = this.element.scrollTop + this.element.clientHeight - bottomInset;
+    const spans: ReadingSpan[] = [];
+    for (const index of this.loaded) {
+      const wrapper = this.wrappers[index];
+      if (!wrapper || wrapper.hidden || !wrapper.offsetHeight) continue;
+      const start = this.sectionStarts[index] ?? 0, end = this.sectionStarts[index + 1] ?? 1;
+      const scale = (end - start) / wrapper.offsetHeight;
+      const a = Math.max(0, top - wrapper.offsetTop);
+      const b = Math.min(wrapper.offsetHeight, bottom - wrapper.offsetTop);
+      if (b > a && scale > 0) spans.push([start + a * scale, Math.min(end, start + b * scale)]);
+    }
+    return spans;
   }
 
   private reportLocation(): void {
