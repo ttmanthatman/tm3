@@ -5,6 +5,7 @@ import { CheckCircle2, FileUp, Pin } from "lucide-vue-next";
 import type { MessageDTO, PinnedContentBlockDTO } from "@shared/types";
 import type { PinnedMediaBlock } from "../messages/useMediaPreview";
 import { chainEnded, chainPayload } from "../chain/chain";
+import ChainBody from "../chain/ChainBody.vue";
 import { compactBytes } from "../../time";
 
 defineProps<{
@@ -73,6 +74,7 @@ const emit = defineEmits<{
             </span>
           </a>
         </template>
+        <ChainBody v-if="chain" :message="chain" />
       </div>
       <footer class="pinned-view-actions">
         <span v-if="chain && chainEnded(chain)" class="pinned-chain-status">接龙已结束</span>

@@ -25,6 +25,8 @@ export interface ReplyPreviewDTO {
 
 export interface ChainPayload {
   topic: string;
+  body?: string;
+  bodyFormat?: "markdown";
   schemaVersion?: 2;
   ended?: {
     at: string;

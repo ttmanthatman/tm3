@@ -4,6 +4,7 @@ import { BookOpen } from "lucide-vue-next";
 import type { MessageDTO } from "@shared/types";
 import { chainTopicRichTextSegments, messageBibleReferenceScope } from "../messages/messageRendering";
 import { chainEnded, chainParticipantProject, chainPayload, chainRequiresSelection, type ChainBibleBindings } from "./chain";
+import ChainBody from "./ChainBody.vue";
 
 const props = defineProps<{ message: MessageDTO; bible: ChainBibleBindings; referenceScope?: string }>();
 const emit = defineEmits<{ join: [message: MessageDTO, event: MouseEvent] }>();
@@ -31,6 +32,7 @@ const scope = computed(() => props.referenceScope ?? messageBibleReferenceScope(
         </span>
       </template>
     </h3>
+    <ChainBody :message="message" />
     <small v-if="chainRequiresSelection(message)" class="chain-option-summary">
       参与时需选择：{{ payload.participation?.options.map((option) => option.label).join('、') }}、其他
     </small>

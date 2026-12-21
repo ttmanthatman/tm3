@@ -3,7 +3,9 @@ import type { ChainCreateConfigInput, ChainSelectionInput, MessageDTO } from "..
 import { api } from "../../api";
 
 export interface ChainCreateFormValue {
-  topic: string;
+  title: string;
+  body: string;
+  markdown: boolean;
   requiredSelection: boolean;
   allowMultiple: boolean;
   options: string[];
@@ -52,7 +54,9 @@ export function useChain(options: UseChainOptions) {
         body: JSON.stringify({
           channelId: options.currentChannelId.value,
           type: "chain",
-          chainTopic: value.topic,
+          chainTopic: value.title || undefined,
+          chainBody: value.body || undefined,
+          chainBodyFormat: value.body && value.markdown ? "markdown" : undefined,
           chainConfig,
           replyToId: options.getReplyToId()
         })

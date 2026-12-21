@@ -333,12 +333,20 @@ test("发起人要求具体项目后，参与者必须选择或填写其他", as
   await page.setViewportSize({ width: 1280, height: 800 });
   await loginAsAdmin(page);
 
-  async function openRequiredChain(topic: string, option: string) {
+  async function openRequiredChain(topic: string, option: string, withBody = false) {
     await page.getByRole("button", { name: "更多功能" }).click();
     await page.getByRole("button", { name: "接龙", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "发起接龙" });
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel("接龙信息").fill(topic);
+    await dialog.getByLabel("接龙标题").fill(topic);
+    if (withBody) {
+      const body = dialog.getByLabel("接龙正文");
+      await body.pressSequentially("**集合**");
+      await body.press("Shift+Enter");
+      await body.pressSequentially("自带水杯");
+      await expect(body).toHaveValue("**集合**\n自带水杯");
+      await expect(dialog.getByLabel("解析 Markdown")).not.toBeChecked();
+    }
     await dialog.getByLabel("参与者必须选择具体项目").check();
     await dialog.getByLabel("参与项目").fill(option);
     await dialog.getByRole("button", { name: "添加", exact: true }).click();
@@ -348,7 +356,11 @@ test("发起人要求具体项目后，参与者必须选择或填写其他", as
   }
 
   const presetTopic = "浏览器项目接龙：预设项";
-  const presetChain = await openRequiredChain(presetTopic, "跑步");
+  const presetChain = await openRequiredChain(presetTopic, "跑步", true);
+  const presetBody = presetChain.locator(".chain-body");
+  await expect(presetBody).toContainText("**集合**");
+  await expect(presetBody.locator("br")).toHaveCount(1);
+  await expect(presetBody.locator("strong")).toHaveCount(0);
   await expect(presetChain.getByText("参与时需选择：跑步、其他", { exact: true })).toBeVisible();
   const presetJoinButton = presetChain.getByRole("button", { name: "参与接龙", exact: true });
   await presetJoinButton.click();

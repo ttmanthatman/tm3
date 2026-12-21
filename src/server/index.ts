@@ -156,6 +156,7 @@ import {
   CHAIN_OPTION_LABEL_LIMIT,
   CHAIN_OPTION_LIMIT,
   createChainPayload,
+  generateChainTitle,
   normalizeChainOptionLabels
 } from "./services/chainService.js";
 import type {
@@ -3548,6 +3549,8 @@ app.post("/api/messages", { preHandler: requireAuth }, async (request, reply) =>
       type: z.enum(["text", "chain", "prayer", "sermon_request"]).default("text"),
       payload: z.unknown().optional(),
       chainTopic: z.string().optional(),
+      chainBody: z.string().max(10000).optional(),
+      chainBodyFormat: z.literal("markdown").optional(),
       chainText: z.string().optional(),
       chainRootId: z.number().optional(),
       chainConfig: chainConfigSchema.optional(),
@@ -3580,7 +3583,19 @@ app.post("/api/messages", { preHandler: requireAuth }, async (request, reply) =>
       payload = (latest?.payload as unknown as ChainPayload) || { topic: "接龙", participants: [] };
       version = (latest?.chainVersion || 1) + 1;
     } else {
-      payload = createChainPayload(body.chainTopic || "接龙", body.chainConfig);
+      let title = body.chainTopic?.trim();
+      const chainBody = body.chainBody?.trim() ? body.chainBody : undefined;
+      if (!title) {
+        if (!chainBody) return reply.code(400).send({ success: false, message: "请填写接龙标题或正文" });
+        const generated = await generateChainTitle(chainBody, aiSettingsStore);
+        if (!generated.success) return reply.code(generated.status).send({ success: false, message: generated.message });
+        title = generated.title;
+      }
+      payload = createChainPayload(title, body.chainConfig);
+      if (chainBody) {
+        payload.body = chainBody;
+        payload.bodyFormat = body.chainBodyFormat;
+      }
     }
     const appended = body.chainRootId
       ? appendChainParticipant(payload, actor, body.chainSelection, new Date().toISOString(), body.chainText || "")

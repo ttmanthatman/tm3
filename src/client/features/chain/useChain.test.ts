@@ -33,7 +33,7 @@ function chainMessage(): MessageDTO {
   };
 }
 
-test("sends required choices when creating a chain", async () => {
+test("sends the title, multiline Markdown body, and required choices when creating a chain", async () => {
   const originalFetch = globalThis.fetch;
   const restoreLocalStorage = installLocalStorage();
   let requestBody: Record<string, unknown> | undefined;
@@ -44,11 +44,16 @@ test("sends required choices when creating a chain", async () => {
   try {
     const chain = useChain({ currentChannelId: ref(9), getReplyToId: () => 4 });
     chain.openCreateDialog();
-    await chain.createChain({ topic: "今天锻炼", requiredSelection: true, allowMultiple: true, options: ["跑步", "游泳"] });
+    await chain.createChain({
+      title: "今天锻炼", body: "**下午**开始\n记得带水", markdown: true,
+      requiredSelection: true, allowMultiple: true, options: ["跑步", "游泳"]
+    });
     assert.deepEqual(requestBody, {
       channelId: 9,
       type: "chain",
       chainTopic: "今天锻炼",
+      chainBody: "**下午**开始\n记得带水",
+      chainBodyFormat: "markdown",
       chainConfig: { requiredSelection: true, allowMultiple: true, options: ["跑步", "游泳"] },
       replyToId: 4
     });

@@ -14,7 +14,9 @@ const emit = defineEmits<{
   submit: [value: ChainCreateFormValue];
 }>();
 
-const topic = ref("");
+const title = ref("");
+const body = ref("");
+const markdown = ref(false);
 const requiredSelection = ref(false);
 const allowMultiple = ref(false);
 const options = ref<string[]>([]);
@@ -25,7 +27,9 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    topic.value = "";
+    title.value = "";
+    body.value = "";
+    markdown.value = false;
     requiredSelection.value = false;
     allowMultiple.value = false;
     options.value = [];
@@ -68,14 +72,14 @@ function removeOption(index: number) {
 }
 
 const canSubmit = computed(() => {
-  if (!topic.value.trim() || props.busy) return false;
+  if ((!title.value.trim() && !body.value.trim()) || props.busy) return false;
   if (!requiredSelection.value) return true;
   return options.value.length > 0 || !!optionDraft.value.trim();
 });
 
 function submitForm() {
+  if (!canSubmit.value) return;
   localError.value = "";
-  if (!topic.value.trim()) return;
   if (requiredSelection.value && optionDraft.value.trim()) addOption();
   if (localError.value) return;
   if (requiredSelection.value && !options.value.length) {
@@ -83,7 +87,9 @@ function submitForm() {
     return;
   }
   emit("submit", {
-    topic: topic.value.trim(),
+    title: title.value.trim(),
+    body: body.value.trim() ? body.value : "",
+    markdown: markdown.value,
     requiredSelection: requiredSelection.value,
     allowMultiple: requiredSelection.value && allowMultiple.value,
     options: [...options.value]
@@ -99,8 +105,15 @@ function submitForm() {
         <button class="icon-btn" type="button" :disabled="busy" aria-label="关闭接龙" @click="emit('close')"><X :size="20" /></button>
       </header>
       <div class="form-grid modal-form chain-create-form">
-        <label for="chain-topic">接龙信息</label>
-        <input id="chain-topic" v-model="topic" autocomplete="off" placeholder="例如：周六聚餐报名" />
+        <label for="chain-title">接龙标题</label>
+        <input id="chain-title" v-model="title" autocomplete="off" :disabled="busy" placeholder="留空时由 DeepSeek 根据正文生成" />
+
+        <label for="chain-body">接龙正文</label>
+        <textarea id="chain-body" v-model="body" rows="3" maxlength="10000" :disabled="busy" placeholder="Shift+Enter 换行"></textarea>
+        <label class="chain-markdown-row">
+          <input v-model="markdown" type="checkbox" :disabled="busy" />
+          <span>解析 Markdown</span>
+        </label>
 
         <label class="chain-require-row">
           <input v-model="requiredSelection" type="checkbox" />
@@ -142,7 +155,9 @@ function submitForm() {
         </div>
 
         <p v-if="localError || error" class="form-error" role="alert">{{ localError || error }}</p>
-        <button class="primary-btn" type="submit" :disabled="!canSubmit">{{ busy ? "正在发布…" : "发布接龙" }}</button>
+        <button class="primary-btn" type="submit" :disabled="!canSubmit">
+          {{ busy ? (title.trim() ? "正在发布…" : "正在生成标题…") : "发布接龙" }}
+        </button>
       </div>
     </form>
   </section>
@@ -165,9 +180,28 @@ function submitForm() {
 }
 
 .chain-create-form > input,
+.chain-create-form > textarea,
 .chain-option-add input {
   color: var(--text);
   background: var(--bubble-other);
+}
+
+.chain-create-form > textarea {
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}
+
+.chain-markdown-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chain-markdown-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
 }
 
 .chain-require-row {

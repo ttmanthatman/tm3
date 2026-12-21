@@ -12,13 +12,15 @@ test("合并接龙为标签，保留微信表情及每条接龙的报名和结�
   const { channels } = await response.json() as { channels: Array<{ name: string; id: number }> };
   const channelId = channels.find(channel => channel.name === E2E_CHANNELS.default)!.id;
   const secondaryId = channels.find(channel => channel.name === E2E_CHANNELS.secondary)!.id;
-  async function createChain(topic: string, id = channelId) {
-    const result = await request.post("/api/messages", { headers, data: { channelId: id, type: "chain", chainTopic: topic } });
+  async function createChain(topic: string, id = channelId, body?: string) {
+    const result = await request.post("/api/messages", {
+      headers, data: { channelId: id, type: "chain", chainTopic: topic, chainBody: body, chainBodyFormat: body && "markdown" }
+    });
     await expect(result).toBeOK();
     return (await result.json()).message.id as number;
   }
   const first = await createChain("平安夜唱诗 [呲牙]\n一起读约翰福音 3:16");
-  const second = await createChain("周四生日蛋糕");
+  const second = await createChain("周四生日蛋糕", channelId, "**下午三点**到场 [呲牙]\n记得带餐具");
   const foreign = await createChain("第二频道的接龙", secondaryId);
   const invalid = await request.post("/api/chains/groups", {
     headers, data: { channelId, messageIds: [first, foreign] }
@@ -55,9 +57,13 @@ test("合并接龙为标签，保留微信表情及每条接龙的报名和结�
   await expect(secondTab).toHaveAttribute("aria-selected", "true");
   const panel = card.getByRole("tabpanel");
   await expect(panel.getByRole("heading")).toHaveText("周四生日蛋糕");
+  await expect(panel.locator(".chain-body strong")).toHaveText("下午三点");
+  await expect(panel.locator(".chain-body br")).toHaveCount(1);
+  await expect(panel.locator(".chain-body img.wechat-emoji")).toHaveAttribute("alt", "[呲牙]");
   await panel.getByRole("button", { name: "参与接龙" }).click();
   await page.locator(".chain-join-popover").getByRole("button", { name: "是", exact: true }).click();
   await expect(panel.locator("li")).toContainText(E2E_ADMIN.displayName);
+  await expect(panel.locator(".chain-body strong")).toHaveText("下午三点");
   await firstTab.click();
   await expect(panel.locator("li")).toHaveCount(0);
 

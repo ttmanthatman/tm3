@@ -8,6 +8,8 @@ export function chainPayload(message: MessageDTO): ChainPayload {
     : {};
   return {
     topic: typeof raw.topic === "string" ? raw.topic : message.content || "接龙",
+    body: typeof raw.body === "string" ? raw.body : undefined,
+    bodyFormat: raw.bodyFormat === "markdown" ? "markdown" : undefined,
     schemaVersion: raw.schemaVersion === 2 ? 2 : undefined,
     ended: raw.ended
       && typeof raw.ended.at === "string"

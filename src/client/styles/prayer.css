@@ -1,10 +1,14 @@
-.chain-card h3 {
+.chain-card > h3 {
   margin: 0 0 8px;
   font-size: calc(var(--message-content-font-size) + 1px);
 }
 
 .chain-card {
   position: relative;
+}
+
+.chain-card > .chain-body {
+  margin-bottom: 8px;
 }
 
 .chain-card.ended {
@@ -321,7 +325,7 @@
   color: #9f2f24;
 }
 
-.chain-card ol {
+.chain-card > ol {
   margin: 0 0 10px;
   padding: 0;
   list-style: none;
@@ -329,7 +333,7 @@
   gap: 5px;
 }
 
-.chain-card li {
+.chain-card > ol > li {
   display: grid;
   gap: 1px;
   font-size: var(--message-content-font-size);
