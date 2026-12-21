@@ -122,7 +122,7 @@ for (const scenario of [
   });
 }
 
-test("自定义表情支持静态图和动图，并以透明无边框样式持久显示", async ({ page, request }) => {
+test("自定义表情支持静态图、动图和消息引用，并以透明无边框样式持久显示", async ({ page, request }) => {
   const name = `验收动图-${Date.now()}`;
   const staticName = `透明表情-${Date.now()}`;
   const png = await sharp({
@@ -173,12 +173,47 @@ test("自定义表情支持静态图和动图，并以透明无边框样式持�
   }
   expect(await (await request.get(asset, { headers })).body()).toEqual(gif);
 
+  const channels = await request.get("/api/channels", { headers });
+  await expect(channels).toBeOK();
+  const { channels: channelList } = await channels.json() as { channels: Array<{ name: string; id: number }> };
+  const channelId = channelList.find(channel => channel.name === E2E_CHANNELS.default)!.id;
+  const secondaryId = channelList.find(channel => channel.name === E2E_CHANNELS.secondary)!.id;
+  const targetText = "这张表情回应的消息";
+  const quoted = await request.post("/api/messages", { headers, data: { channelId, content: targetText } });
+  await expect(quoted).toBeOK();
+  const { message: target } = await quoted.json();
+  const crossChannel = await request.post("/api/files/upload", {
+    headers,
+    multipart: {
+      channelId: String(secondaryId), sticker: "1", replyToId: String(target.id),
+      file: { name: "跨频道引用.gif", mimeType: "image/gif", buffer: gif }
+    }
+  });
+  expect(crossChannel.status()).toBe(400);
+  await panel.getByRole("button", { name: "关闭表情" }).click();
+  const quotedBubble = page.locator(`[data-message-id="${target.id}"] .bubble`);
+  await expect(quotedBubble).toBeVisible();
+  await quotedBubble.scrollIntoViewIfNeeded();
+  const box = (await quotedBubble.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const quoteAction = page.getByRole("button", { name: "引用", exact: true });
+  await expect(quoteAction).toBeVisible();
+  await page.mouse.up();
+  await quoteAction.click();
+  await expect(page.locator(".reply-bar")).toContainText(targetText);
+  await openStickerPanel();
+
   const publish = page.waitForResponse(response => response.url().endsWith("/api/files/upload") && response.request().method() === "POST");
   await panel.getByRole("button", { name: `发送 ${name}` }).click();
   const published = await publish;
   expect(published.ok()).toBe(true);
   const { message } = await published.json();
-  expect(message).toMatchObject({ type: "image", fileName: `${name}.gif`, payload: { kind: "chat_sticker" } });
+  expect(message).toMatchObject({
+    type: "image", fileName: `${name}.gif`, payload: { kind: "chat_sticker" }, replyTo: { id: target.id }
+  });
+  await expect(page.locator(".reply-bar")).toHaveCount(0);
+  await expect(page.locator(`[data-message-id="${message.id}"] .reply-preview`)).toContainText(targetText);
   expect(await (await request.get(`/api/files/${message.id}`, { headers })).body()).toEqual(gif);
   await expect(textarea).toHaveValue("保留的文字草稿");
 
@@ -212,6 +247,7 @@ test("自定义表情支持静态图和动图，并以透明无边框样式持�
   await page.reload();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
   await expect(page.locator(".chat-pane")).toHaveClass(/snow-caps/);
+  await expect(page.locator(`[data-message-id="${message.id}"] .reply-preview`)).toContainText(targetText);
   const bubble = page.locator(`[data-message-id="${staticMessage.id}"] .sticker-bubble`);
   const preview = bubble.getByRole("button", { name: "查看表情" });
   await expect(bubble.locator(".bubble-snow-cap")).toHaveCount(0);

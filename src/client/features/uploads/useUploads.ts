@@ -207,7 +207,7 @@ export function useUploads(options: UseUploadsOptions) {
     return { id, channelId };
   }
 
-  async function pushPendingFileMessage(file: File, fileOptions: Pick<PendingUploadDraftOptions, "originalImage" | "sticker"> = {}) {
+  async function pushPendingFileMessage(file: File, fileOptions: PendingUploadDraftOptions) {
     if (!store.currentChannelId || !store.account) return 0;
     const account = store.account;
     const channelId = store.currentChannelId;
@@ -258,12 +258,12 @@ export function useUploads(options: UseUploadsOptions) {
     return options.keepOriginalImages.value && isImageFile(file);
   }
 
-  async function uploadPickedFile(file: File, sticker = false) {
+  async function uploadPickedFile(file: File, stickerOptions: Pick<PendingUploadDraftOptions, "sticker" | "replyToId"> = {}) {
     if (options.isMusicChannel() && !/\.(mp3|m4a)$/i.test(file.name)) {
       alert("音乐频道只支持上传 MP3 和 M4A 文件");
       return { success: false, duplicate: false, skipped: false };
     }
-    const uploadOptions = { originalImage: shouldKeepOriginalImage(file), sticker };
+    const uploadOptions = { originalImage: shouldKeepOriginalImage(file), ...stickerOptions };
     const pending = await pushPendingFileMessage(file, uploadOptions);
     if (!pending) return { success: false, duplicate: false, skipped: true };
     return options.uploadFile(file, { ...uploadOptions, pendingMessageId: pending.id, channelId: pending.channelId });

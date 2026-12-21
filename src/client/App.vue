@@ -188,7 +188,10 @@ import { useComposerPlaceholder } from "./features/composer/useComposerPlacehold
 import ChainCreateDialog from "./features/chain/ChainCreateDialog.vue";
 import ChainJoinPopover from "./features/chain/ChainJoinPopover.vue";
 import ChainEndDialog from "./features/chain/ChainEndDialog.vue";
-import { canEndChain, chainEnded, chainParticipantProject, chainPayload, chainRequiresSelection } from "./features/chain/chain";
+import { canEndChain, chainEnded, chainPayload } from "./features/chain/chain";
+import ChainCard from "./features/chain/ChainCard.vue";
+import ChainGroupCard from "./features/chain/ChainGroupCard.vue";
+import { chainGroupRootIds } from "@shared/chainGroups";
 import { useChain } from "./features/chain/useChain";
 import { useSermon } from "./features/sermon/useSermon";
 import { scheduleIdlePreload } from "./features/idlePreload";
@@ -202,7 +205,6 @@ import {
   type TimelineRow
 } from "./features/timeline/useVirtualTimeline";
 import {
-  chainTopicRichTextSegments,
   escapeHtmlText,
   isMarkdownMessage,
   messageBibleReferenceScope,
@@ -2510,7 +2512,10 @@ const {
   toggleMessageSelected,
   toggleVisibleMessageSelection,
   deleteSelectedMessages,
-  pinSelectedMessages
+  pinSelectedMessages,
+  selectedChainCount,
+  groupingChainsBusy,
+  groupSelectedChains
 } = useMessageSelection({
   showChatToolsMenu,
   showAdmin,
@@ -2518,6 +2523,7 @@ const {
   pinnedExpanded,
   canPinCurrentChannel,
   restoreChatSurface,
+  onChainGroupCreated: () => scrollToNewest(false),
   closeCompetingPrompts: () => {
     pendingChain.value = null;
     pendingDownload.value = null;
@@ -4499,7 +4505,9 @@ async function uploadFile(file: File, options: UploadFileOptions = {}) {
   const uploadChannelId = options.channelId || store.currentChannelId;
   if (!uploadChannelId) return { success: false, duplicate: false, skipped: false };
   const form = new FormData();
+  const uploadReply = options.replyToId && replyTo.value?.id === options.replyToId ? replyTo.value : null;
   form.append("channelId", String(uploadChannelId));
+  if (options.replyToId) form.append("replyToId", String(options.replyToId));
   if (options.sticker) form.append("sticker", "1");
   else if (options.originalImage && isImageFile(file)) form.append("originalImage", "1");
   if (options.voice) {
@@ -4550,6 +4558,8 @@ async function uploadFile(file: File, options: UploadFileOptions = {}) {
       removePendingUpload(options.pendingMessageId);
     }
     if (result.duplicate && !result.skipped && !isMusicChannel.value && !options.suppressAlert && !options.sticker) alert("文件内容已经存在，已引用原文件并发送消息");
+    if (uploadReply && replyTo.value === uploadReply && result.message.replyTo?.id === uploadReply.id
+      && uploadChannelId === store.currentChannelId) replyTo.value = null;
     composerPanel.value = null;
     return { success: true, duplicate: !!result.duplicate, skipped: !!result.skipped, messageId: result.message.id };
   } catch (error) {
@@ -5212,7 +5222,11 @@ const chatHeaderBindings = computed(() => ({
   jumpToMessageInChannel: jumpToSearchMessage
 }));
 const composerBindings = computed(() => ({
-  sendSticker: (file: File) => { void uploadPickedFile(file, true); },
+  sendSticker: (file: File) => {
+    const target = replyTo.value;
+    const replyToId = target && target.channelId === store.currentChannelId ? target.id : undefined;
+    void uploadPickedFile(file, { sticker: true, replyToId });
+  },
   emojiContextKey: `${store.account?.id}:${store.currentChannelId}:${store.prayerOnly}:${store.graceOnly}`,
   closeComposerPanels: () => { composerPanel.value = null; },
   selectedMusicMention: selectedMusicMention.value,
@@ -5311,6 +5325,14 @@ const assistantFeatureHandlers = {
   sermon: openSermonWorkspace,
   members: () => { if (!showMembers.value) toggleCurrentMemberPane(); },
   channels: () => { showChannels.value = true; }
+};
+const chainBibleBindings = {
+  toggleBibleReference,
+  isBibleReferenceExpanded,
+  isBibleReferenceBusy,
+  bibleReferenceLookup,
+  formatBibleLookup,
+  openBibleReferenceInWorkspace
 };
 const messageRowBindings = {
   onOpenAssistantFeature: (feature: AssistantFeatureId) => assistantFeatureLauncher.value?.open(feature),
@@ -6046,6 +6068,8 @@ const messageRowBindings = {
         <span>已选择 {{ selectedMessageCount }} 条</span>
         <button class="mini-btn secondary" @click="toggleVisibleMessageSelection">{{ visibleMessagesSelected ? "取消全选" : "全选当前" }}</button>
         <button class="mini-btn" :disabled="!selectedMessageCount" @click="openForwardActionSheet"><Send :size="15" />转发</button>
+        <button v-if="selectedChainCount >= 2 && currentChannel?.canWrite !== false" class="mini-btn" type="button"
+          :disabled="groupingChainsBusy" @click="groupSelectedChains">{{ groupingChainsBusy ? "正在合并…" : "合并接龙" }}</button>
         <button v-if="canPinCurrentChannel" class="mini-btn" :disabled="!selectedMessageCount" @click="pinSelectedMessages"><Pin :size="15" />设为置顶</button>
         <button v-if="isAdmin" class="mini-btn danger-action" :disabled="!selectedMessageCount" @click="deleteSelectedMessages"><Trash2 :size="15" />删除</button>
         <button class="mini-btn secondary" @click="toggleMessageSelectionMode">完成</button>
@@ -6357,44 +6381,11 @@ const messageRowBindings = {
                   <MessageSquareQuote :size="14" />
                   {{ row.message.replyTo.senderName }}：{{ row.message.replyTo.content || row.message.replyTo.type }}
                 </button>
-                <template v-if="row.message.type === 'chain'">
-                  <div class="chain-card" :class="{ ended: chainEnded(row.message) }">
-                    <h3 class="bible-rich-text">
-                      <template v-for="segment in chainTopicRichTextSegments(row.message)" :key="segment.key">
-                        <span v-if="segment.kind === 'html'" v-html="segment.html"></span>
-                        <span v-else class="inline-bible-reference" :class="segment.className" @click.stop>
-                          <button class="inline-bible-btn" type="button" @click.stop="toggleBibleReference(messageBibleReferenceScope(row.message, 'chain'), segment.reference)">
-                            <BookOpen :size="13" />{{ segment.reference }}
-                          </button>
-                          <span v-if="isBibleReferenceExpanded(messageBibleReferenceScope(row.message, 'chain'), segment.reference)" class="inline-bible-popover">
-                            <span v-if="isBibleReferenceBusy(messageBibleReferenceScope(row.message, 'chain'), segment.reference)" class="inline-bible-empty">正在查找经文...</span>
-                            <template v-else-if="bibleReferenceLookup(messageBibleReferenceScope(row.message, 'chain'), segment.reference)?.verses.length">
-                              <small>{{ bibleReferenceLookup(messageBibleReferenceScope(row.message, 'chain'), segment.reference)?.translation }}</small>
-                              <span class="inline-bible-passage"><span class="inline-bible-body">{{ formatBibleLookup(bibleReferenceLookup(messageBibleReferenceScope(row.message, 'chain'), segment.reference), segment.reference) }}</span><button class="inline-bible-reader-link" type="button" title="在圣经中阅读" aria-label="在圣经中阅读并高亮这处经文" @click.stop="openBibleReferenceInWorkspace(messageBibleReferenceScope(row.message, 'chain'), segment.reference)"><BookOpen :size="15" /></button></span>
-                            </template>
-                            <span v-else class="inline-bible-empty">暂时找不到这处经文</span>
-                          </span>
-                        </span>
-                      </template>
-                    </h3>
-                    <small v-if="chainRequiresSelection(row.message)" class="chain-option-summary">
-                      参与时需选择：{{ chainPayload(row.message).participation?.options.map((option) => option.label).join('、') }}、其他
-                    </small>
-                    <ol>
-                      <li v-for="(p, idx) in chainPayload(row.message).participants" :key="idx">
-                        <span>{{ idx + 1 }}. {{ p.name }}</span>
-                        <small v-if="chainParticipantProject(p)">{{ chainParticipantProject(p) }}</small>
-                      </li>
-                    </ol>
-                    <small v-if="chainEnded(row.message)" class="chain-ended-meta">
-                      {{ chainPayload(row.message).ended?.byName }} 已终止此接龙
-                    </small>
-                    <button v-else class="mini-btn" @click.stop="confirmJoinChain(row.message, $event)">参与接龙</button>
-                    <span v-if="chainEnded(row.message)" class="chain-ended-stamp" role="img" aria-label="已结束">
-                      <img src="/images/chain-ended-stamp.webp" alt="" />
-                    </span>
-                  </div>
-                </template>
+                <ChainCard v-if="row.message.type === 'chain'" :message="row.message" :bible="chainBibleBindings" @join="confirmJoinChain" />
+                <ChainGroupCard
+                  v-else-if="row.message.type === 'chat_record' && chainGroupRootIds(row.message.payload).length"
+                  :message="row.message" :bible="chainBibleBindings" @join="confirmJoinChain" @end="openChainEndDialog"
+                />
                 <template v-else-if="row.message.type === 'prayer'">
                   <div class="prayer-card" :class="`status-${prayerPayload(row.message).status}`">
                     <div class="prayer-card-head">

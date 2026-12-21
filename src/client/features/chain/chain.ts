@@ -1,4 +1,4 @@
-import type { ChainPayload, MessageDTO } from "../../../shared/types";
+import type { BibleLookupDTO, ChainPayload, MessageDTO } from "../../../shared/types";
 
 type ChainParticipant = ChainPayload["participants"][number];
 
@@ -52,4 +52,13 @@ export function chainParticipantProject(participant: ChainParticipant) {
     ].join("、");
   }
   return participant.text || "";
+}
+
+export interface ChainBibleBindings {
+  toggleBibleReference: (scope: string, reference: string) => void;
+  isBibleReferenceExpanded: (scope: string, reference: string) => boolean;
+  isBibleReferenceBusy: (scope: string, reference: string) => boolean;
+  bibleReferenceLookup: (scope: string, reference: string) => BibleLookupDTO | null | undefined;
+  formatBibleLookup: (lookup: BibleLookupDTO | null | undefined, reference: string) => string;
+  openBibleReferenceInWorkspace: (scope: string, reference: string) => void;
 }

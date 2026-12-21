@@ -59,6 +59,8 @@ import { registerAdminDataRoutes } from "./routes/adminData.js";
 import { registerCalendarRoutes } from "./routes/calendar.js";
 import { createCalendarScheduler } from "./services/calendar.js";
 import { registerChainRoutes } from "./routes/chains.js";
+import { registerChainGroupRoutes } from "./routes/chainGroups.js";
+import { chainGroupRootIds } from "../shared/chainGroups.js";
 import { registerAdminLogRoutes } from "./routes/adminLogs.js";
 import { configuredUpdateBranch, registerAdminUpdateRoutes, UPDATE_REPO_URL } from "./routes/adminUpdate.js";
 import { registerThemePackRoutes } from "./routes/themePacks.js";
@@ -1755,7 +1757,11 @@ function messagePushBody(message: Message & { sender: Actor }) {
   if (message.type === "sermon_request") return `${message.sender.displayName} 申请讲道权限：${stripPushText(message.content) || "申请演讲"}`;
   if (message.type === "bible_copywork" || message.type === "bible_note") return `${message.sender.displayName} 分享了${stripPushText(message.content)}`;
   if (message.type === "bible_session") return `${message.sender.displayName} 分享了打开的圣经：${stripPushText(message.content) || "一起阅读"}`;
-  if (message.type === "chat_record") return `${message.sender.displayName} 转发了聊天记录：${stripPushText(message.content) || "聊天记录"}`;
+  if (message.type === "chat_record") {
+    return chainGroupRootIds(message.payload).length
+      ? `${message.sender.displayName} 合并了多条接龙`
+      : `${message.sender.displayName} 转发了聊天记录：${stripPushText(message.content) || "聊天记录"}`;
+  }
   if (message.type === "handwriting") return `${message.sender.displayName}：${HANDWRITING_CONTENT}`;
   if (message.type === "image") return `${message.sender.displayName} 发来一张图片`;
   if (isVoiceMessage(message)) return `${message.sender.displayName} 发来一条语音`;
@@ -3656,6 +3662,18 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
     file.file.resume();
     return reply.code(400).send({ success: false, message: "音乐频道只支持上传 MP3 和 M4A 文件" });
   }
+  let replyToId: number | undefined;
+  if (fields.replyToId) {
+    const targetId = Number(fields.replyToId.value);
+    if (Number.isInteger(targetId) && targetId > 0 && targetId <= 2147483647) {
+      const target = await prisma.message.findFirst({ where: { id: targetId, channelId }, select: { id: true } });
+      replyToId = target?.id;
+    }
+    if (!replyToId) {
+      file.file.resume();
+      return reply.code(400).send({ success: false, message: "引用的消息已移除或不在当前频道" });
+    }
+  }
   const safeName = `${crypto.randomUUID()}${ext}`;
   const outPath = path.join(UPLOAD_DIR, safeName);
   await new Promise<void>((resolve, reject) => {
@@ -3754,6 +3772,7 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
     actorId: auth.actorId,
     content: "",
     type,
+    replyToId,
     payload: imageDimensions ? { ...mergeImageDimensionsPayload(attachmentPayload, imageDimensions), imageDimensionsVersion: 2 } : attachmentPayload,
     fileName: displayFileName,
     filePath: storedFileName,
@@ -4033,6 +4052,21 @@ registerChainRoutes(app, {
   refreshChannel: (channelId, rootId) => {
     io.to(`ch:${channelId}`).emit("messages:refresh", { channelId });
     void emitPinnedChainUpdate(channelId, rootId).catch((error) => app.log.warn({ error, rootId }, "pinned chain refresh failed"));
+  }
+});
+
+registerChainGroupRoutes(app, {
+  prisma,
+  requireAuth,
+  canAccessChannel,
+  canWriteChannel,
+  hydrateMessage,
+  publishGroup: async (channelId, auth, payload, request) => {
+    const message = await createMessageFromActor({
+      channelId, actorId: auth.actorId, type: "chat_record", content: "接龙合集", payload,
+      pushOrigin: pushOriginFromHeaders(request.headers)
+    });
+    return hydrateMessage(message.id, auth.accountId);
   }
 });
 

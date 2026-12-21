@@ -4,6 +4,7 @@ import type { LinkPreviewDTO, MessageDTO, MusicMentionPayload } from "@shared/ty
 import { memoizeMessage } from "../../memoize";
 import { extractBibleReferenceMatches, extractBibleReferencesFromText } from "../../bibleReferences";
 import { chainPayload } from "../chain/chain";
+import { renderWechatEmojiHtml } from "./wechatEmojiHtml";
 
 // linkifyMessageHtml stays in App.vue (pinned by responsiveLayout.test.ts text
 // assertions); pure helpers that need linkification receive it as a parameter.
@@ -213,7 +214,11 @@ export function bibleRichTextSegmentsFromText(text: string, keyPrefix: string) {
   return splitBibleTextNode(text || "", keyPrefix);
 }
 
-export const chainTopicRichTextSegments = memoizeMessage((message: MessageDTO) => bibleRichTextSegmentsFromText(chainPayload(message).topic || "", `chain-${message.id}`));
+export const chainTopicRichTextSegments = memoizeMessage((message: MessageDTO) =>
+  bibleRichTextSegmentsFromText(chainPayload(message).topic, `chain-${message.id}`).map((segment) =>
+    segment.kind === "html" ? { ...segment, html: renderWechatEmojiHtml(segment.html) } : segment
+  )
+);
 
 export function bibleReferencesFromHtml(html: string) {
   return extractBibleReferencesFromText(plainTextFromHtml(html));

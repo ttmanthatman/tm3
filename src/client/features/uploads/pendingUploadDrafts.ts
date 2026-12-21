@@ -4,6 +4,7 @@ export type PendingUploadDraftOptions = {
   waveform?: number[];
   originalImage?: boolean;
   sticker?: boolean;
+  replyToId?: number;
 };
 
 export type PendingUploadDraft = {
