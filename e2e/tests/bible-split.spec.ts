@@ -69,7 +69,9 @@ async function chatState(page: Page) {
   });
 }
 
-test("pinned viewer stays within chat in both split orders and narrow layouts", async ({ page }) => {
+const touchTest = test.extend({ hasTouch: true });
+
+touchTest("pinned viewer stays within chat in both split orders and narrow layouts", async ({ page }) => {
   await page.setViewportSize({ width: 957, height: 1098 });
   const { adminToken } = await login(page);
   const { channelId } = await chatState(page);
@@ -110,7 +112,16 @@ test("pinned viewer stays within chat in both split orders and narrow layouts", 
         await viewer.screenshot({ path: test.info().outputPath(`pinned-${width}-${order}.png`) });
       }
     }
-    await viewer.getByRole("button", { name: "朕知道了" }).click();
+    const body = page.locator(".pinned-view-body");
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    const acknowledge = viewer.getByRole("button", { name: "朕知道了" });
+    await expect(acknowledge).toBeInViewport({ ratio: 1 });
+    const saved = page.waitForResponse(response => response.url().endsWith(`/api/channels/${channelId}/pinned/dismiss`));
+    await acknowledge.tap();
+    await expect(viewer).toHaveCount(0);
+    expect((await saved).ok()).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "查看置顶消息" })).toBeVisible();
     await expect(viewer).toHaveCount(0);
   } finally {
     test.setTimeout(test.info().timeout + 10_000);
@@ -568,6 +579,29 @@ test("fullscreen Bible suspends chat visuals, receives messages and preserves th
     const message = page.locator(`[data-message-id="${anchor.id}"]`).first();
     return Math.abs(await message.evaluate((element) => element.getBoundingClientRect().top) - top - anchor.offset);
   }).toBeLessThan(4);
+  await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
+  // An opaque theme token must still produce a translucent button.
+  await page.locator(".chat-pane").evaluate(element => {
+    (element as HTMLElement).style.setProperty("--skin-ticker", "rgb(27, 66, 52)");
+  });
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const composer = page.locator(".composer");
+    await composer.locator("textarea").fill("多行输入\n".repeat(20));
+    await expect.poll(async () => {
+      const jump = await jumpNewest.boundingBox();
+      const input = await composer.boundingBox();
+      return jump && input ? input.y - jump.y - jump.height : -1;
+    }).toBeGreaterThanOrEqual(8);
+    const alpha = await jumpNewest.evaluate(element => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.fillStyle = getComputedStyle(element).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    });
+    expect(alpha).toBeGreaterThan(0);
+    expect(alpha).toBeLessThan(255);
+  }
   await jumpNewest.click();
   await expect(scroller).toContainText(hiddenMessage);
 });

@@ -23,7 +23,7 @@ export async function mountBookNoteLibrary(root: HTMLElement) {
   const actions = ref<InstanceType<typeof BookReadingActions> | null>(null);
   const selection = ref<BookReadingContext | null>(null);
   const changed: number[] = [];
-  const app = createApp({ render: () => h(BookReadingActions, { ref: actions, selection: selection.value, activeChannelId: null, onClear: () => { selection.value = null; }, onNotesChanged: (id: number) => changed.push(id) }) });
+  const app = createApp({ render: () => h(BookReadingActions, { ref: actions, selection: selection.value, canShareBook: () => false, activeChannelId: null, onClear: () => { selection.value = null; }, onNotesChanged: (id: number) => changed.push(id) }) });
   app.use(pinia).mount(root);
   await nextTick();
   const note: BookNoteDTO = {

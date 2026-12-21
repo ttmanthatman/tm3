@@ -340,6 +340,46 @@ test("channel load backfills the pinned notice cleared by an early message page"
   assert.equal(store.channels.find((ch) => ch.id === 1)?.pinned?.id, pinned.id);
 });
 
+test("a late channel response cannot reopen an acknowledged version of a pin", async () => {
+  storage.clear();
+  storage.setItem("team-chat-token", "token-1");
+  storage.setItem("team-chat-current-channel", "1");
+  const pin: PinnedDTO = { id: 9, kind: "notice", title: "Notice", version: 1, dismissed: false };
+  const staleChannels = deferred<Response>();
+  const channel = { id: 1, name: "General", pinned: pin } as ChannelDTO;
+  const dismissals: unknown[] = [];
+  let latestChannels = staleChannels.promise;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/pinned/dismiss")) {
+      dismissals.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ success: true });
+    }
+    if (url.endsWith("/members")) return jsonResponse({ members: [] });
+    if (url.endsWith("/api/channels")) return latestChannels;
+    if (url.includes("/api/messages")) return jsonResponse({ messages: [] });
+    throw new Error(`unexpected fetch ${url}`);
+  }) as typeof fetch;
+
+  setActivePinia(createPinia());
+  const store = useChatStore();
+  store.channels = [{ ...channel, pinned: { ...pin } }];
+  store.pinned = store.channels[0].pinned ?? null;
+
+  const refreshing = store.loadChannels();
+  await store.dismissCurrentPin();
+  assert.equal(store.pinned?.dismissed, true);
+  assert.deepEqual(dismissals, [{ pinnedId: pin.id, version: pin.version }]);
+  staleChannels.resolve(jsonResponse({ channels: [channel] }));
+  await refreshing;
+  assert.equal(store.pinned?.dismissed, true);
+
+  const edited = { ...pin, version: 2 };
+  latestChannels = Promise.resolve(jsonResponse({ channels: [{ ...channel, pinned: edited }] }));
+  await store.loadChannels();
+  assert.deepEqual(store.pinned, edited);
+});
+
 test("losing the reconnected channel loads the replacement and ignores the late old page", async () => {
   storage.clear();
   storage.setItem("team-chat-current-channel", "1");

@@ -806,7 +806,6 @@ button.pinned-ticker-action {
   padding: 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 .pinned-view-body .pinned-image {
@@ -822,6 +821,8 @@ button.pinned-ticker-action {
 }
 
 .pinned-view-actions {
+  position: relative;
+  z-index: 1;
   padding: 10px 14px calc(10px + var(--safe-bottom));
   display: flex;
   align-items: center;
@@ -840,6 +841,8 @@ button.pinned-ticker-action {
 
 .pinned-ack-btn {
   min-width: 132px;
+  min-height: 44px;
+  touch-action: manipulation;
   box-shadow: 0 8px 22px rgba(7, 193, 96, 0.22);
 }
 

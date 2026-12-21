@@ -105,7 +105,16 @@ async function removeSelected() {
 </template>
 
 <style scoped>
-.narration-manager { width: min(100%, 56rem); box-sizing: border-box; margin: 0 auto; padding: .8rem; }
+.narration-manager {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 56rem);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: .8rem .8rem calc(.8rem + var(--safe-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .narration-toolbar, .narration-selection, .narration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .narration-toolbar { margin-bottom: .6rem; }
 .narration-selection { justify-content: space-between; }

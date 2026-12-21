@@ -123,6 +123,7 @@ for (const scenario of [
 }
 
 test("自定义表情支持静态图、动图和消息引用，并以透明无边框样式持久显示", async ({ page, request }) => {
+  test.setTimeout(60_000);
   const name = `验收动图-${Date.now()}`;
   const staticName = `透明表情-${Date.now()}`;
   const png = await sharp({

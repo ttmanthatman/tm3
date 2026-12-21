@@ -53,7 +53,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
         const owned = browserName === "webkit" ? await launchWebKitServer() : null;
         const browser = owned?.browser ?? await chromium.launch();
         closeBrowser = owned?.close ?? (() => browser.close());
-        context = await browser.newContext({ viewport: { width, height: 900 }, baseURL });
+        context = await browser.newContext({ viewport: { width, height: 900 }, baseURL, serviceWorkers: "block" });
         const page = await context.newPage();
         await context.addInitScript(() => {
           let requests = 0;

@@ -57,7 +57,7 @@ async function mountReader(page: Page) {
     const pinia = createPinia();
     useChatStore(pinia).$patch({ account: { id: 7, username: "reader", displayName: "读者", isAdmin: false, isGuest: false } });
     createApp(BookWorkspace, {
-      active: true, split: false, splitAvailable: false,
+      active: true, split: false, splitAvailable: false, narrations: new Map(), narrationError: "",
       initialLocation: { bookId: 1, fraction: .1 }
     }).use(pinia).mount("#host");
   }, progressKey);

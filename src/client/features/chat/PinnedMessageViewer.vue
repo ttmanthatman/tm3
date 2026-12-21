@@ -80,7 +80,7 @@ const emit = defineEmits<{
         <span v-if="chain && chainEnded(chain)" class="pinned-chain-status">接龙已结束</span>
         <span v-else-if="chain" class="pinned-chain-status">已有 {{ chainPayload(chain).participants.length }} 人接龙</span>
         <button v-if="chain && !chainEnded(chain)" class="primary-btn" @click="emit('join')">参与接龙</button>
-        <button class="primary-btn pinned-ack-btn" @click="emit('ack')">
+        <button class="primary-btn pinned-ack-btn" type="button" @click.stop="emit('ack')">
           <CheckCircle2 :size="17" />朕知道了
         </button>
       </footer>
