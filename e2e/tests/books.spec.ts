@@ -443,6 +443,7 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
     await blockPublicNetwork(page);
     await page.addInitScript(() => localStorage.setItem("book-reader-style", JSON.stringify({ flow: "paginated" })));
     await login(page);
+    headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
     await page.getByRole("button", { name: "打开图书室" }).click();
     await page.getByRole("menuitem", { name: "书架", exact: true }).click();
     await page.getByRole("button", { name: `阅读《${title}》` }).click();
@@ -458,7 +459,7 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
   } finally {
     await context.close();
     await browser.close();
-    await request.delete(`/api/admin/books/${book.id}`, { headers });
+    await expect(await request.delete(`/api/admin/books/${book.id}`, { headers })).toBeOK();
   }
 });
 
