@@ -179,6 +179,10 @@ test("ai_slmm native scripture, song and score replies survive reload and see ne
     expect(song.output.scoreIds).toEqual([score.id]);
     expect(song.sharedIds).toHaveLength(1);
 
+    const tracksLoaded = page.waitForEvent("framenavigated", frame => frame === page.mainFrame())
+      .then(() => page.waitForResponse(response =>
+        response.request().method() === "GET" && new URL(response.url()).pathname === "/api/music/tracks" && response.ok()
+      ));
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
     await expect(page.locator(".scrim")).toBeHidden();
@@ -197,6 +201,7 @@ test("ai_slmm native scripture, song and score replies survive reload and see ne
 
     const songRow = row(song.created.find(message => (message.payload as Prisma.JsonObject)?.musicTrackId === late.id)!.id);
     await expect(songRow.locator(".music-mention-title")).toHaveText(late.title);
+    expect((await (await tracksLoaded).json()).tracks).toContainEqual(expect.objectContaining({ id: late.id }));
     await songRow.getByRole("button", { name: "播放歌曲", exact: true }).click();
     await expect(songRow.locator(".music-mention-capsule")).toHaveClass(/playing/);
     const player = page.getByRole("dialog", { name: "音乐播放器", exact: true });
