@@ -449,6 +449,7 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
     await page.getByRole("button", { name: `阅读《${title}》` }).click();
     await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
     const frame = await readingFrame(page);
+    await expect(frame.locator("#legacy-note")).not.toBeInViewport();
     await frame.locator("#legacy-ref").click();
     const back = page.getByRole("button", { name: "返回原处" });
     await expect(back).toBeVisible();

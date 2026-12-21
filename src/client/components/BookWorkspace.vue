@@ -1071,7 +1071,10 @@ function onViewLink(event: Event) {
       return;
     }
     event.preventDefault();
-    void reader.goTo(detail.href).then(navigated => {
+    const target = ownerDocument && !fixedLayout.value
+      ? locations.paginatedFragmentTarget(detail.href, ownerDocument)
+      : detail.href;
+    void reader.goTo(target).then(navigated => {
       if (navigated && view === reader) linkReturn.value = () => reader.goTo(cfi);
     }).catch(showNavigationError);
     return;

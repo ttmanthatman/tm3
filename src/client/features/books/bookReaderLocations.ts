@@ -27,6 +27,20 @@ export function createBookReaderLocations(book: () => EpubBook | null, bookId: (
       return publication && index !== undefined ? createBookLocator(publication, sectionHref(index), doc, range,
         { sectionIndex: index, fraction, cfi: bookRangeCfi(book()?.sections[index]?.cfi, range) }) : null;
     },
+    paginatedFragmentTarget(href: string, doc: Document): string {
+      const current = book();
+      const resolved = current?.resolveHref?.(href);
+      if (!resolved || resolved.index !== documents.get(doc)) return href;
+      const target = resolved.anchor?.(doc);
+      if (!target || typeof target !== "object" || !("nodeType" in target) ||
+        target.nodeType !== Node.ELEMENT_NODE || !target.textContent?.trim()) return href;
+
+      // Use the text geometry of the target within its column. WebKit can
+      // report the element's box against the unfragmented layout.
+      const range = doc.createRange();
+      range.selectNodeContents(target);
+      return bookRangeCfi(current?.sections[resolved.index]?.cfi, range) ?? href;
+    },
     cfiRange(cfi: string, doc: Document): Range | null {
       try {
         const resolved = book()?.resolveCFI?.(cfi);
