@@ -450,7 +450,12 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
     await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
     const frame = await readingFrame(page);
     await expect(frame.locator("#legacy-note")).not.toBeInViewport();
-    await frame.locator("#legacy-ref").click();
+    // Exercise focus and activation before Foliate's next animation frame.
+    await frame.locator("#legacy-ref").evaluate(element => {
+      const link = element as HTMLAnchorElement;
+      link.focus({ preventScroll: true });
+      link.click();
+    });
     const back = page.getByRole("button", { name: "返回原处" });
     await expect(back).toBeVisible();
     await expect(frame.locator("#legacy-note")).toBeInViewport();
