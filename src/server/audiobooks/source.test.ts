@@ -8,7 +8,7 @@ import { AUDIOBOOK_PREPROCESSOR, AUDIOBOOK_FEMALE_VOICE } from "../../shared/aud
 import { audiobookIdentity } from "./library.js";
 import { digest, prepareAudiobook, readAudiobookSource, type AudiobookPlan } from "./source.js";
 
-test("footnote return links preserve the paragraphs they point back to", async (t) => {
+test("prefixed EPUB paragraphs and footnote return links preserve reviewed source positions", async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "audiobook-backlinks-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = path.join(directory, "book.epub");
@@ -19,18 +19,29 @@ test("footnote return links preserve the paragraphs they point back to", async (
   await epub.add("book.opf", new TextReader(
     '<package><manifest><item id="c" href="chapter.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>'
   ));
-  await epub.add("chapter.xhtml", new TextReader(`<html xmlns="http://www.w3.org/1999/xhtml"><body>
-    <p>正文<span id="footnote-3-backlink"><a href="#footnote-3" role="doc-noteref">3</a></span>继续。</p>
-    <p id="footnote-3"><a href="#footnote-3-backlink">3</a>脚注文字。</p>
-    <p>下一段正文。</p>
+  await epub.add("chapter.xhtml", new TextReader(`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:html="http://www.w3.org/1999/xhtml"><body>
+    <html:p>正文<span id="footnote-3-backlink"><a href="#footnote-3" role="doc-noteref">3</a></span>继续。</html:p>
+    <html:p id="footnote-3"><a href="#footnote-3-backlink">3</a>未标记的脚注文字。</html:p>
+    <html:aside role="doc-footnote"><html:p>有标记的脚注文字。</html:p></html:aside>
+    <html:p>下一段正文。</html:p>
     </body></html>`));
   await writeFile(filename, await epub.close());
 
   const source = await readAudiobookSource(filename);
   assert.deepEqual(source.blocks, [
     { section: "chapter.xhtml", block: 0, text: "正文继续。" },
+    { section: "chapter.xhtml", block: 1, text: "未标记的脚注文字。", inferredNote: true },
     { section: "chapter.xhtml", block: 2, text: "下一段正文。" }
   ]);
+  const plan: AudiobookPlan = {
+    version: 1, revision: source.revision, preprocessor: AUDIOBOOK_PREPROCESSOR, reviewed: true,
+    omit: [{ section: "chapter.xhtml", block: 1, start: 0, text: "未标记的脚注文字。" }]
+  };
+  assert.deepEqual(
+    prepareAudiobook(source, plan).map(segment => [segment.position.block, segment.text]),
+    [[0, "正文继续。"], [2, "下一段正文。"]]
+  );
+  assert.deepEqual(prepareAudiobook(source, { ...plan, omit: [] }), prepareAudiobook(source, plan));
 });
 
 test("inline notes are omitted without cutting narration and retain exact source spans", () => {

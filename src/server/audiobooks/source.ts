@@ -29,7 +29,7 @@ export const audiobookPlanSchema = z.strictObject({
 }).refine(plan => plan.version === 2 ? plan.performance !== undefined : !plan.performance?.length,
   "角色与情绪标注需要 v2 预处理文件");
 export type AudiobookPlan = z.infer<typeof audiobookPlanSchema>;
-export type SourceBlock = { section: string; block: number; text: string };
+export type SourceBlock = { section: string; block: number; text: string; inferredNote?: true };
 export type AudiobookSegment = {
   position: AudiobookPosition;
   start: number;
@@ -80,8 +80,8 @@ export async function readAudiobookSource(filename: string) {
     const items = new Map(elements(manifest.children, "item").map(item => [item.attribs.id, item.attribs]));
     const blocks: SourceBlock[] = [];
     const sections = new Set<string>();
-    const references: { section: string; href: string }[] = [];
-    const chapterBodies = [];
+    const chapterBodies: { section: string; body: Element }[] = [];
+    const noteTargets = new Map<string, Set<string>>();
     for (const ref of elements(spine.children, "itemref")) {
       const item = items.get(ref.attribs.idref);
       if (!item?.href || ref.attribs.linear === "no" || item.properties?.split(/\s+/u).includes("nav")) continue;
@@ -96,46 +96,37 @@ export async function readAudiobookSource(filename: string) {
       chapterBodies.push({ section, body });
       for (const link of elements(body.children, "a")) {
         const href = link.attribs.href;
-        if (href && audiobookNoteReference(name => link.attribs[name])) references.push({ section, href });
-      }
-    }
-    // Number blocks identically in both renderers. References to an unmarked note
-    // definition are excluded from the plan by their unchanged source block index.
-    const noteTargets = new Map<string, Set<string>>();
-    for (const { section, href } of references) {
-      try {
-        const target = new URL(href, `https://epub.invalid/${section}`);
-        if (target.origin !== "https://epub.invalid" || !target.hash) continue;
-        const name = target.pathname.slice(1);
-        const id = decodeURIComponent(target.hash.slice(1));
-        // A footnote's return link targets an anchor inside the narration.
-        if (/[-_]backlink$/i.test(id)) continue;
-        const ids = noteTargets.get(name) ?? new Set<string>();
-        ids.add(id);
-        noteTargets.set(name, ids);
-      } catch {
-        // Broken internal links are still excluded from narration by their markup.
+        if (!href || !audiobookNoteReference(name => link.attribs[name])) continue;
+        try {
+          const target = new URL(href, url);
+          const id = decodeURIComponent(target.hash.slice(1));
+          if (target.origin !== url.origin || !/^(?:footnote|endnote|fn)[-_]?\d+$/i.test(id)) continue;
+          const targetSection = target.pathname.slice(1);
+          const ids = noteTargets.get(targetSection) ?? new Set<string>();
+          ids.add(id);
+          noteTargets.set(targetSection, ids);
+        } catch {
+          // An invalid target provides no evidence of a note definition.
+        }
       }
     }
     for (const { section, body } of chapterBodies) {
       const targets = noteTargets.get(section);
+      // Match the reader's numbering and retain note text for plan validation.
       audiobookBlocks<ChildNode>(body, {
-        tag: node => "attribs" in node ? node.name : "",
+        tag: node => "attribs" in node ? node.name.split(":").at(-1)! : "",
         text: node => node.type === "text" ? node.data : "",
         attr: (node, name) => "attribs" in node ? node.attribs[name] : undefined,
         children: node => "children" in node ? node.children : []
       }).forEach(({ node, text }, block) => {
-        // An inline id often sits inside a paragraph; use ancestor ids for block
-        // containers and inspect the block's own descendants for inline anchors.
-        function marked(candidate: ChildNode, descendants: boolean): boolean {
-          if (!targets || !("attribs" in candidate)) return false;
-          if (targets.has(candidate.attribs.id ?? "")) return true;
-          return descendants && candidate.children.some(child => marked(child, true));
-        }
-        if (node !== body && marked(node, true)) return;
-        if (node !== body) {
-          for (let ancestor = node.parent; ancestor && ancestor !== body; ancestor = ancestor.parent) {
-            if (marked(ancestor as ChildNode, false)) return;
+        // Inline targets can be inside narration. Only mark whole note blocks.
+        if (targets) {
+          for (let ancestor: ChildNode | ReturnType<typeof parseDocument> | null = node;
+            ancestor && ancestor !== body; ancestor = ancestor.parent) {
+            if ("attribs" in ancestor && targets.has(ancestor.attribs.id ?? "")) {
+              blocks.push({ section, block, text, inferredNote: true });
+              return;
+            }
           }
         }
         blocks.push({ section, block, text });
@@ -205,6 +196,7 @@ export function prepareAudiobook(source: { revision: string; blocks: SourceBlock
       keep(cursor, range.start);
       cursor = range.end;
     }
+    if (block.inferredNote) continue;
     keep(cursor, block.text.length);
     let part = 0, start = 0;
     const textBoundaries = new Set([...segmenter.segment(text)].map(segment => segment.index));

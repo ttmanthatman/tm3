@@ -38,7 +38,9 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
     omit: [{ section: chapter, block: 1, start: 0, text: second }],
     performance: [{ section: chapter, block: 3, start: 0, text: "第三段。", role: "female", emotion: "surprised" }] };
   const source = await readAudiobookSource(path.join(folder, filename));
-  assert.deepEqual(source.blocks.map(({ text }) => text), [first, second, "第三段。"]);
+  assert.deepEqual(source.blocks.map(({ block, text }) => [block, text]), [
+    [0, first], [1, second], [2, "链接指向的无类型脚注"], [3, "第三段。"]
+  ]);
   const calls: string[] = [];
   const makeApp = async (directory: string, id: number, fingerprint: string | null = revision) => {
     const app = Fastify();
@@ -142,6 +144,7 @@ test("audiobook uses reviewed EPUB text, shares concurrent clips, and imports wi
   assert.equal(calls.length, 0);
   assert.equal((await clipRequest(from, 3, "member")).statusCode, 404);
   assert.equal((await clipRequest(from, 1, "member", 1)).statusCode, 404);
+  assert.equal((await clipRequest(from, 1, "member", 2)).statusCode, 404);
   const beforeAvailability = await from.inject({ url: `/api/books/1/audiobook/availability?section=${encodeURIComponent(chapter)}`, headers: auth("guest") });
   assert.equal(beforeAvailability.statusCode, 200);
   assert.ok(beforeAvailability.json().blocks.every((block: { cachedParts: number }) => block.cachedParts === 0));
