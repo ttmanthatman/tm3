@@ -65,6 +65,7 @@ interface UseMusicPlayerOptions {
   tracks: Ref<MusicTrackDTO[]>;
   libraryTracks: ComputedRef<MusicTrackDTO[]>;
   favoriteTracks: ComputedRef<MusicTrackDTO[]>;
+  narrations?: Ref<readonly BookNarration[]>;
   playlists: Ref<MusicPlaylistDTO[]>;
   selectedSourceKind: Ref<MusicPlaylistSourceKind>;
   selectedPlaylistId: Ref<number | null>;
@@ -78,6 +79,7 @@ interface UseMusicPlayerOptions {
   onHeatChanged?: (trackId: number, heat: number) => void;
   /** 每次实际发起播放（用户点选、切换、自动续播都会汇聚到 play()）时触发 */
   onPlaybackStart?: () => void;
+  onNarrationStart?: () => void;
   /** 当前曲目自然播完时触发；返回 true 表示外部编排器（如「/听」清单）已接管，跳过曲库内的循环/续播。 */
   onTrackEnded?: () => boolean | void;
 }
@@ -178,6 +180,9 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
 
   const currentTrackId = ref<number | null>(null);
   const currentNarration = ref<BookNarration | null>(null);
+  const narrations = computed(() => options.narrations?.value ?? []);
+  const canShiftNarration = computed(() => !!currentNarration.value &&
+    narrations.value.some(book => book.bookId !== currentNarration.value?.bookId));
   const playbackMode = ref<MusicPlaybackMode>("shuffle");
   const onlyFavorites = ref(false);
   const playing = ref(false);
@@ -807,7 +812,16 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   }
 
   async function shiftTrack(delta: number, continuePlaying = playing.value) {
-    if (currentNarration.value) return;
+    if (currentNarration.value) {
+      if (!canShiftNarration.value) return;
+      const books = narrations.value;
+      const index = books.findIndex(book => book.bookId === currentNarration.value?.bookId);
+      const next = index < 0
+        ? books[delta < 0 ? books.length - 1 : 0]
+        : books[(index + (delta < 0 ? -1 : 1) + books.length) % books.length];
+      playNarration(next);
+      return;
+    }
     if (delta < 0) {
       const previous = takePreviousMusicTrack(
         playbackHistoryIds.value,
@@ -903,12 +917,44 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   }
 
   function playNarration(narration: BookNarration) {
+    options.onNarrationStart?.();
     if (!currentNarration.value) persistPlaybackState(true);
     currentNarration.value = narration;
     currentTrackId.value = null;
     pendingRestoredProgressMs = 0;
     notifyCurrentTrackChanged();
     void play();
+  }
+
+  function playRandomNarration() {
+    const books = narrations.value;
+    const candidates = books.length > 1
+      ? books.filter(book => book.bookId !== currentNarration.value?.bookId)
+      : books;
+    const book = candidates[Math.floor(runtime.random() * candidates.length)];
+    if (book) playNarration(book);
+  }
+
+  function playHymns() {
+    if (!currentNarration.value) {
+      if (!playing.value) void play();
+      return;
+    }
+    const saved = activeAccountId && parseStoredMusicPlaybackState(
+      runtime.storage.getItem(musicPlaybackStateStorageKey(activeAccountId))
+    );
+    if (saved) applyPlaybackState(saved);
+    else setCurrentTrack(null);
+    if (!currentTrack.value) {
+      setCurrentTrack(randomMusicTrack(playableTracks.value, null, runtime.random)?.id ?? null);
+      pendingRestoredProgressMs = 0;
+    }
+    if (currentTrack.value) void play();
+    else {
+      pause(true);
+      clearAudioSource();
+      error.value = "";
+    }
   }
 
   function selectTrack(track: MusicTrackDTO) {
@@ -1135,6 +1181,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       currentTrackId,
       currentTrack,
       currentNarration,
+      canShiftNarration,
       playbackTitle,
       playableTracks,
       playbackMode,
@@ -1164,6 +1211,8 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       shiftTrack,
       selectTrack,
       playNarration,
+      playRandomNarration,
+      playHymns,
       seekNarration,
       replaceCurrentTrack,
       reconcileTracks,

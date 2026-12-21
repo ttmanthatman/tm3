@@ -33,7 +33,7 @@ export function useHeaderPlayback(options: {
   const title = computed(() => source.value === "bible" ? "有声圣经"
     : source.value === "friend" ? friend.state.currentProgram.value?.title || "良友电台" : music.state.playbackTitle.value || "暂无播放内容");
   function canShift(delta: number) {
-    if (source.value === "music" && music.state.currentNarration.value) return false;
+    if (source.value === "music" && music.state.currentNarration.value) return music.state.canShiftNarration.value;
     if (source.value !== "friend") {
       const session = options.canShiftSession(delta);
       if (session !== null) return session;
@@ -51,6 +51,10 @@ export function useHeaderPlayback(options: {
   }
   function shift(delta: number) {
     if (!canShift(delta)) return;
+    if (source.value === "music" && music.state.currentNarration.value) {
+      void music.controls.shiftTrack(delta, true);
+      return;
+    }
     if (source.value !== "friend" && options.shiftSession(delta)) return;
     if (source.value === "bible") {
       if (delta < 0) options.bible()?.previousChapter();

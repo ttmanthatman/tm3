@@ -3,6 +3,7 @@ import test from "node:test";
 import { computed, ref, watch } from "vue";
 import { createExclusiveAudio } from "../audio/exclusiveAudio.js";
 import { useBibleAudioPlayer } from "../bible/useBibleAudioPlayer.js";
+import type { BookNarration } from "../../../shared/bookNarration.js";
 import type { MusicPlaybackStateDTO, MusicPlaylistDTO, MusicTrackDTO } from "../../../shared/types.js";
 import { useMusicPlayer, type MusicPlayerRuntime } from "./useMusicPlayer.js";
 
@@ -76,6 +77,7 @@ function playbackState(
 function createHarness(input?: {
   onTrackEnded?: () => boolean | void;
   tracks?: MusicTrackDTO[];
+  narrations?: BookNarration[];
   playlists?: MusicPlaylistDTO[];
   random?: number;
   playbackState?: MusicPlaybackStateDTO | null;
@@ -83,6 +85,7 @@ function createHarness(input?: {
 }) {
   const exclusiveAudio = createExclusiveAudio();
   const tracks = ref(input?.tracks || [track(1), track(2), track(3)]);
+  const narrations = ref(input?.narrations || []);
   const playlists = ref(input?.playlists || []);
   const selectedSourceKind = ref<"library" | "favorites" | "playlist">("library");
   const selectedPlaylistId = ref<number | null>(null);
@@ -163,6 +166,7 @@ function createHarness(input?: {
     tracks,
     libraryTracks: computed(() => tracks.value),
     favoriteTracks: computed(() => tracks.value.filter((item) => item.favorited)),
+    narrations,
     playlists,
     selectedSourceKind,
     selectedPlaylistId,
@@ -183,6 +187,7 @@ function createHarness(input?: {
     exclusiveAudio,
     runtime,
     tracks,
+    narrations,
     audio,
     storageValues,
     intervals,
@@ -206,6 +211,44 @@ async function activate(harness: ReturnType<typeof createHarness>, accountId = 1
   harness.player.controls.mount();
   await harness.player.controls.activateAccount(accountId);
 }
+
+test("book narration keeps its own queue and restores the previous hymn", async () => {
+  const books = [{ bookId: 10, title: "第一本", author: "" }, { bookId: 20, title: "第二本", author: "" }];
+  const h = createHarness({ narrations: books });
+  await activate(h);
+  const { state, controls } = h.player;
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: h.runtime.storage });
+  try {
+    controls.selectTrack(h.tracks.value[1]);
+    h.audio.currentTime = 14;
+    controls.playRandomNarration();
+    assert.equal(state.currentNarration.value?.bookId, 10);
+    assert.equal(state.currentTrackId.value, null);
+    assert.equal(state.canShiftNarration.value, true);
+
+    await controls.shiftTrack(-1);
+    assert.equal(state.currentNarration.value?.bookId, 20);
+    controls.playRandomNarration();
+    assert.equal(state.currentNarration.value?.bookId, 10);
+    h.narrations.value = [books[0]];
+    assert.equal(state.canShiftNarration.value, false);
+    await controls.shiftTrack(1);
+    assert.equal(state.currentNarration.value?.bookId, 10);
+
+    controls.playHymns();
+    assert.equal(state.currentNarration.value, null);
+    assert.equal(state.currentTrackId.value, 2);
+    assert.equal(h.audio.src, "/stream/2");
+    h.audio.currentTime = 0;
+    h.audio.dispatchEvent(new Event("loadedmetadata"));
+    assert.equal(h.audio.currentTime, 14);
+  } finally {
+    controls.dispose();
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
 
 test("network errors reload the same track at the interrupted progress with bounded retries", async () => {
   const h = createHarness();

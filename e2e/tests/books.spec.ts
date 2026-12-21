@@ -1163,7 +1163,7 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
       await cover.click({ delay: 620 });
     }
     await listen.click();
-    const player = page.getByRole("dialog", { name: "音乐播放器" });
+    const player = page.getByRole("dialog", { name: "听本书" });
     await expect(player).toContainText(title);
     await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
     await expect(player.getByRole("slider", { name: "解说进度" })).toBeEnabled();
@@ -1202,7 +1202,7 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
       const cover = card.getByRole("img", { name: `《${title}》封面` });
       await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
       await card.click();
-      await expect(memberPage.getByRole("dialog", { name: "音乐播放器" }).getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+      await expect(memberPage.getByRole("dialog", { name: "听本书" }).getByRole("button", { name: "暂停", exact: true })).toBeVisible();
     } finally {
       await memberPage.close();
     }
@@ -1215,5 +1215,77 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
     await request.post("/api/admin/book-narrations/remove", { headers, data: { bookIds: [book.id] } });
     await request.delete(adminUrl, { headers });
     await request.delete(`/api/admin/accounts/${reader.account.id}`, { headers });
+  }
+});
+
+test("听本书可以随机播放、选书并用播放器和听菜单切换", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  page.setDefaultTimeout(10_000);
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+  const suffix = randomUUID().slice(0, 8);
+  const titles = [`听本书 A-${suffix}`, `听本书 B-${suffix}`];
+  const bookIds: number[] = [];
+  const { stdout: audio } = await promisify(execFile)("ffmpeg", [
+    "-nostdin", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "30", "-f", "mp3", "pipe:1"
+  ], { encoding: "buffer" });
+  try {
+    for (const title of titles) {
+      const response = await request.post("/api/admin/books", {
+        headers, multipart: { file: { name: "listen.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title) } }
+      });
+      expect(response.status()).toBe(201);
+      const { book } = await response.json() as { book: { id: number } };
+      bookIds.push(book.id);
+      const uploaded = await request.put(`/api/admin/books/${book.id}/narration`, {
+        headers, multipart: { file: { name: "listen.mp3", mimeType: "audio/mpeg", buffer: audio } }
+      });
+      expect(uploaded.ok()).toBe(true);
+    }
+    await page.setViewportSize({ width: 360, height: 740 });
+    await blockPublicNetwork(page);
+    await login(page);
+    const listen = page.getByRole("button", { name: "听", exact: true });
+    const bookEntry = page.getByRole("menuitem", { name: "听本书", exact: true });
+    await listen.click();
+    await bookEntry.click();
+    const panel = page.getByRole("dialog", { name: "听本书", exact: true });
+    const list = panel.getByRole("list", { name: "图书解说列表" });
+    const current = list.locator('[aria-current="true"]');
+    await expect(panel.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+    await expect(panel.getByRole("slider", { name: "解说进度" })).toBeEnabled();
+    await expect(current).toHaveCount(1);
+    await expect(list.getByRole("button")).toHaveCount(titles.length);
+    const first = list.getByRole("button", { name: new RegExp(titles[0]) });
+    await first.click();
+    await expect(current).toContainText(titles[0]);
+    await panel.getByRole("button", { name: "下一曲", exact: true }).click();
+    await expect(current).toContainText(titles[1]);
+    await panel.getByRole("button", { name: "上一曲", exact: true }).click();
+    await expect(current).toContainText(titles[0]);
+    await panel.getByRole("button", { name: "随机听一本", exact: true }).click();
+    await expect(current).toContainText(titles[1]);
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      const bounds = await panel.boundingBox();
+      expect(bounds?.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await expect.poll(() => panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await panel.getByRole("button", { name: "关闭播放器" }).press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(listen).toBeFocused();
+    await listen.click();
+    const menu = page.getByRole("menu", { name: "听", exact: true });
+    await menu.getByRole("menuitem", { name: "下一曲", exact: true }).click();
+    await expect(menu).toContainText(titles[0]);
+    await bookEntry.click();
+    await expect(current).toContainText(titles[0]);
+    await panel.getByRole("button", { name: "关闭播放器" }).click();
+    await listen.click();
+    await page.getByRole("menuitem", { name: "赞美诗", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "音乐播放器" })).toBeVisible();
+  } finally {
+    for (const bookId of bookIds) await request.delete(`/api/admin/books/${bookId}`, { headers });
   }
 });

@@ -9,8 +9,9 @@ test("header playback follows the active source, remembers paused radio and resp
   const calls: string[] = [];
   const currentTrack = ref<{ title: string } | null>({ title: "恩典" });
   const narration = ref<{ bookId: number; title: string } | null>(null);
+  const canShiftNarration = ref(false);
   const music = {
-    state: { playing: ref(true), currentNarration: narration, playbackTitle: computed(() => narration.value?.title || currentTrack.value?.title || ""), playableTracks: ref([1, 2]) },
+    state: { playing: ref(true), currentNarration: narration, canShiftNarration, playbackTitle: computed(() => narration.value?.title || currentTrack.value?.title || ""), playableTracks: ref([1, 2]) },
     controls: { togglePlayback: () => calls.push("song-toggle"), shiftTrack: (delta: number) => calls.push(`song:${delta}`) }
   } as unknown as MusicPlayer;
   const friend = {
@@ -56,6 +57,10 @@ test("header playback follows the active source, remembers paused radio and resp
     music.state.playing.value = true;
     assert.equal(playback.title.value, "图书解说");
     assert.equal(playback.canShift(1), false);
+    canShiftNarration.value = true;
+    assert.equal(playback.canShift(-1), true);
+    playback.shift(-1);
+    assert.equal(calls.at(-1), "song:-1");
     playback.toggle();
     assert.equal(calls.at(-1), "song-toggle");
   } finally { scope.stop(); }

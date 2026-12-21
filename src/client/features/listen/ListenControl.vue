@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Headphones, Music, Pause, Play, Radio, SkipBack, SkipForward } from "lucide-vue-next";
+import { BookOpen, Headphones, Music, Pause, Play, Radio, SkipBack, SkipForward } from "lucide-vue-next";
 import type { MusicPlaylistDTO, MusicTrackDTO } from "@shared/types";
 import AppMenu from "../../components/AppMenu.vue";
 import AppMenuItem from "../../components/AppMenuItem.vue";
 import OverflowMarquee from "../../components/OverflowMarquee.vue";
 import MusicScoreControl from "../music/MusicScoreControl.vue";
+import type { BookNarrationCatalog } from "../books/useBookNarrations";
 import type { MusicPlayer } from "../music/useMusicPlayer";
 import type { MusicSleepTimer } from "../music/useMusicSleepTimer";
 import type { HeaderPlayback } from "./useHeaderPlayback";
@@ -16,6 +17,8 @@ const expanded = defineModel<boolean>("expanded", { required: true });
 const props = defineProps<{
   playback: HeaderPlayback;
   musicPlayer: MusicPlayer;
+  bookNarrations: BookNarrationCatalog;
+  bookListeningOpen: boolean;
   favoriteTracks: MusicTrackDTO[];
   playlists: MusicPlaylistDTO[];
   sleepTimer: MusicSleepTimer;
@@ -23,6 +26,7 @@ const props = defineProps<{
   currentScoreAvailable: boolean;
   currentChannelId?: number | null;
   openMusic: () => void;
+  openBookListening: () => void;
   openFriend: () => void;
   toggleFavorite: () => void;
   openManager: () => void;
@@ -46,6 +50,7 @@ function select(action: () => void) {
 async function openMenu(last = false) {
   expanded.value = false;
   menuOpen.value = true;
+  void props.bookNarrations.reload();
   await nextTick();
   const items = root.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
   items?.[last ? items.length - 1 : 0]?.focus();
@@ -92,10 +97,13 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
         </div>
       </div>
       <AppMenuItem @click="select(props.openMusic)"><Music :size="17" /><span>赞美诗</span></AppMenuItem>
+      <AppMenuItem @click="select(props.openBookListening)"><BookOpen :size="17" /><span>听本书</span></AppMenuItem>
       <AppMenuItem @click="select(() => score?.open())"><span class="score-glyph" aria-hidden="true">谱</span><span>歌谱</span></AppMenuItem>
       <AppMenuItem @click="select(props.openFriend)"><Radio :size="17" /><span>良友电台</span></AppMenuItem>
     </AppMenu>
-    <MusicMiniPanel v-if="expanded" :player="musicPlayer" :favorite-tracks="favoriteTracks" :playlists="playlists" :sleep-timer="sleepTimer" :font-size="fontSize" @close="expanded = false" @toggle-favorite="toggleFavorite" @open-manager="openManager" />
+    <MusicMiniPanel v-if="expanded" :player="musicPlayer" :favorite-tracks="favoriteTracks" :playlists="playlists" :sleep-timer="sleepTimer" :font-size="fontSize"
+      :book-narrations="bookNarrations" :book-listening-open="bookListeningOpen"
+      @close="expanded = false" @toggle-favorite="toggleFavorite" @open-manager="openManager" />
     <MusicScoreControl ref="score" hide-trigger :current-score-available="currentScoreAvailable" :current-channel-id="currentChannelId" @current="emit('currentScore')" />
   </div>
 </template>

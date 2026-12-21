@@ -443,7 +443,8 @@ test("opening the music player starts or resumes playback without pausing an act
   const openPlayer = app.match(/function openMusicPlayer\([^)]*\) \{([\s\S]*?)\n\}/)?.[1] || "";
 
   assert.doesNotMatch(openPlayer, /pauseMusic\(/);
-  assert.match(openPlayer, /if \(!musicPlaying\.value\) void playCurrentMusic\(\);/);
+  assert.match(openPlayer, /musicPlayer\.controls\.playHymns\(\);/);
+  assert.match(musicPlayer, /function playHymns\(\) \{\s*if \(!currentNarration\.value\) \{\s*if \(!playing\.value\) void play\(\);\s*return;/);
 });
 
 test("the mini panel floats centered over a plain dim backdrop instead of covering the header", () => {
@@ -485,7 +486,7 @@ test("the mini panel stacks title, transport, modes, favorites, queue and timer 
     "music-mini-panel-transport",
     "music-mini-panel-modes",
     "收藏的曲目</h4>",
-    "music-mini-panel-source-head",
+    "{{ playbackSourceName }}",
     "定时停止"
   ];
   let cursor = -1;
@@ -589,7 +590,8 @@ test("music favorites persist per account and can constrain the playback queue",
 test("the mini panel omits the changing listener marquee", () => {
   assert.doesNotMatch(musicMiniPanel, /currentMusicListenerStatus|music-player-listener-marquee/);
   assert.doesNotMatch(musicMiniPanel, /正在播放/);
-  assert.match(musicMiniPanel, /<small v-else-if="!playing && \(currentTrack \|\| currentNarration\)" class="music-mini-panel-status">已暂停<\/small>/);
+  assert.match(musicMiniPanel, /<small v-else-if="!playing && currentTrack" class="music-mini-panel-status">已暂停<\/small>/);
+  assert.match(musicMiniPanel, /class="narration-book-info">[\s\S]*?<small v-else-if="!playing" class="music-mini-panel-status">已暂停<\/small>/);
 });
 
 test("long music titles scroll inside the mini panel", () => {

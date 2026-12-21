@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -16,6 +17,8 @@ import {
 } from "lucide-vue-next";
 import type { MusicPlaybackModeDTO, MusicPlaylistDTO, MusicPlaylistSourceKind, MusicTrackDTO } from "../../../shared/types";
 import OverflowMarquee from "../../components/OverflowMarquee.vue";
+import BookShareCover from "../books/BookShareCover.vue";
+import type { BookNarrationCatalog } from "../books/useBookNarrations";
 import type { MusicPlayer } from "./useMusicPlayer";
 import type { MusicSleepTimer } from "./useMusicSleepTimer";
 
@@ -25,6 +28,8 @@ const props = defineProps<{
   playlists: MusicPlaylistDTO[];
   sleepTimer: MusicSleepTimer;
   fontSize: number;
+  bookNarrations: BookNarrationCatalog;
+  bookListeningOpen: boolean;
 }>();
 const emit = defineEmits<{
   close: [];
@@ -32,10 +37,28 @@ const emit = defineEmits<{
   "open-manager": [];
 }>();
 
-const { currentTrack, currentTrackId, currentNarration, playbackTitle, playableTracks, playbackMode, playbackSourceKind, playbackSourceName, playbackPlaylistId, playing, loading, error } = props.player.state;
+const { currentTrack, currentTrackId, currentNarration, canShiftNarration, playbackTitle, playableTracks, playbackMode, playbackSourceKind, playbackSourceName, playbackPlaylistId, playing, loading, error } = props.player.state;
 const controls = props.player.controls;
 const { kind: timerKind, label: timerLabel } = props.sleepTimer.state;
+const { books, loading: booksLoading, error: booksError } = props.bookNarrations;
 
+const bookMode = computed(() => props.bookListeningOpen || !!currentNarration.value);
+const selected = computed(() => bookMode.value ? currentNarration.value : currentTrack.value);
+const closeButton = ref<HTMLButtonElement | null>(null);
+let previousFocus: HTMLElement | null = null;
+onMounted(() => {
+  if (!bookMode.value) return;
+  if (document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
+  closeButton.value?.focus();
+});
+onBeforeUnmount(() => {
+  if (closeButton.value?.closest("[role=dialog]")?.contains(document.activeElement)) previousFocus?.focus();
+});
+function closeOnEscape(event: KeyboardEvent) {
+  if (!bookMode.value) return;
+  event.stopPropagation();
+  emit("close");
+}
 const title = computed(() => playbackTitle.value || "歌单还是空的");
 const titleScrolling = computed(() => Array.from(title.value).length > 14);
 
@@ -99,10 +122,10 @@ function stopSongProgressTimer() {
   if (progressTimer !== undefined) window.clearInterval(progressTimer);
   progressTimer = undefined;
 }
-watch([timerKind, playing, currentNarration], ([kind, isPlaying, narration]) => {
+watch([timerKind, playing, currentNarration, loading], ([kind, isPlaying, narration, isLoading]) => {
   stopSongProgressTimer();
   refreshProgress();
-  if (!narration && (kind !== "tracks" || !isPlaying)) return;
+  if (narration ? !isPlaying && !isLoading : kind !== "tracks" || !isPlaying) return;
   progressTimer = window.setInterval(refreshProgress, narration ? 250 : 1000);
 }, { immediate: true });
 onBeforeUnmount(stopSongProgressTimer);
@@ -150,11 +173,25 @@ function playTrack(track: MusicTrackDTO) {
 
 <template>
   <Teleport to="body">
-    <div class="music-mini-backdrop" :class="{ 'narration-backdrop': currentNarration }" aria-hidden="true" @click="emit('close')"></div>
-    <section class="music-mini-panel" :class="{ 'narration-panel': currentNarration }" data-music-player role="dialog" aria-label="音乐播放器" :style="panelStyle" @click.stop>
-      <button class="icon-btn music-mini-panel-close" type="button" aria-label="关闭播放器" @click="emit('close')"><X :size="18" /></button>
+    <div class="music-mini-backdrop" :class="{ 'narration-backdrop': bookMode }" aria-hidden="true" @click="emit('close')"></div>
+    <section class="music-mini-panel" :class="{ 'narration-panel': bookMode }" data-music-player role="dialog"
+      :aria-label="bookMode ? '听本书' : '音乐播放器'" :style="panelStyle" @click.stop @keydown.esc="closeOnEscape">
+      <button ref="closeButton" class="icon-btn music-mini-panel-close" type="button" aria-label="关闭播放器" @click="emit('close')"><X :size="18" /></button>
 
-      <div class="music-mini-panel-title">
+      <div v-if="bookMode" class="narration-heading">
+        <h3><BookOpen :size="18" />听本书</h3>
+        <div v-if="currentNarration" class="narration-book">
+          <BookShareCover :book-id="currentNarration.bookId" :title="currentNarration.title" />
+          <div class="narration-book-info">
+            <strong>{{ currentNarration.title }}</strong>
+            <span v-if="currentNarration.author">{{ currentNarration.author }}</span>
+            <small v-if="error" class="music-mini-panel-status error" role="status">{{ error }}</small>
+            <small v-else-if="loading" class="music-mini-panel-status" role="status">正在缓冲…</small>
+            <small v-else-if="!playing" class="music-mini-panel-status">已暂停</small>
+          </div>
+        </div>
+      </div>
+      <div v-else class="music-mini-panel-title">
         <strong class="music-title-viewport">
           <span class="music-title-track" :class="{ scrolling: titleScrolling }">
             <span>{{ title }}</span>
@@ -163,16 +200,17 @@ function playTrack(track: MusicTrackDTO) {
         </strong>
         <small v-if="error" class="music-mini-panel-status error">{{ error }}</small>
         <small v-else-if="loading" class="music-mini-panel-status">正在缓冲…</small>
-        <small v-else-if="!playing && (currentTrack || currentNarration)" class="music-mini-panel-status">已暂停</small>
+        <small v-else-if="!playing && currentTrack" class="music-mini-panel-status">已暂停</small>
       </div>
 
       <div class="music-mini-panel-transport">
-        <button class="icon-btn" type="button" :disabled="!!currentNarration || !playableTracks.length" aria-label="上一曲" @click="controls.shiftTrack(-1)"><ChevronLeft :size="20" /></button>
-        <button class="icon-btn music-main-control" type="button" :disabled="!currentTrack && !currentNarration" :aria-label="playing ? '暂停' : '播放'" @click="controls.togglePlayback()">
-          <Pause v-if="playing" :size="21" />
+        <button class="icon-btn" type="button" :disabled="bookMode ? !canShiftNarration : !playableTracks.length" aria-label="上一曲" @click="controls.shiftTrack(-1)"><ChevronLeft :size="20" /></button>
+        <button class="icon-btn music-main-control" type="button" :disabled="!selected" :aria-label="selected && playing ? '暂停' : '播放'" @click="controls.togglePlayback()">
+          <Pause v-if="selected && playing" :size="21" />
           <Play v-else :size="21" />
         </button>
         <button
+          v-if="!bookMode"
           class="icon-btn music-mini-panel-heart"
           type="button"
           :class="{ active: !!currentTrack?.favorited }"
@@ -180,7 +218,7 @@ function playTrack(track: MusicTrackDTO) {
           :aria-label="currentTrack?.favorited ? '取消收藏当前歌曲' : '收藏当前歌曲'"
           @click="currentTrack && emit('toggle-favorite', currentTrack)"
         ><Heart :size="19" :fill="currentTrack?.favorited ? 'currentColor' : 'none'" /></button>
-        <button class="icon-btn" type="button" :disabled="!!currentNarration || !playableTracks.length" aria-label="下一曲" @click="controls.shiftTrack(1)"><ChevronRight :size="20" /></button>
+        <button class="icon-btn" type="button" :disabled="bookMode ? !canShiftNarration : !playableTracks.length" aria-label="下一曲" @click="controls.shiftTrack(1)"><ChevronRight :size="20" /></button>
       </div>
 
       <label v-if="currentNarration" class="narration-progress">
@@ -189,7 +227,33 @@ function playTrack(track: MusicTrackDTO) {
           min="0" :max="narrationDuration || 1" step="100" :value="narrationPosition" :disabled="!narrationDuration" @input="seekNarration" />
         <span>{{ clockTime(narrationDuration) }}</span>
       </label>
-      <div v-if="!currentNarration" class="music-mini-panel-modes" role="group" aria-label="播放方式">
+      <div v-if="bookMode" class="music-mini-panel-section narration-queue">
+        <h4 class="music-mini-panel-source-head">
+          <span class="music-mini-panel-source-name"><ListMusic :size="15" />图书解说列表</span>
+          <button class="music-source-switch" type="button" :disabled="!books.length" @click="controls.playRandomNarration()">
+            <Shuffle :size="14" />随机听一本
+          </button>
+        </h4>
+        <p v-if="booksLoading && !books.length" class="music-mini-panel-empty" role="status">正在加载图书解说…</p>
+        <div v-else-if="booksError" class="narration-list-error">
+          <p class="music-mini-panel-status error" role="status">{{ booksError }}</p>
+          <button class="music-source-switch" type="button" @click="bookNarrations.reload()">重试</button>
+        </div>
+        <p v-else-if="!books.length" class="music-mini-panel-empty">还没有图书解说</p>
+        <ul v-if="books.length" class="music-mini-panel-list" aria-label="图书解说列表">
+          <li v-for="book in books" :key="book.bookId">
+            <button type="button" class="music-mini-panel-track"
+              :class="{ current: book.bookId === currentNarration?.bookId }"
+              :aria-current="book.bookId === currentNarration?.bookId ? 'true' : undefined"
+              @click="controls.playNarration(book)">
+              <span>{{ book.title }}</span>
+              <small v-if="book.author">{{ book.author }}</small>
+              <small v-if="!book.isPublished">未上架</small>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div v-if="!bookMode" class="music-mini-panel-modes" role="group" aria-label="播放方式">
         <button
           v-for="mode in modes"
           :key="mode"
@@ -204,7 +268,7 @@ function playTrack(track: MusicTrackDTO) {
         </button>
       </div>
 
-      <div class="music-mini-panel-section">
+      <div v-if="!bookMode" class="music-mini-panel-section">
         <h4><Heart :size="13" />收藏的曲目</h4>
         <p v-if="!favoriteTracks.length" class="music-mini-panel-empty">还没有收藏歌曲</p>
         <ul v-else class="music-mini-panel-list">
@@ -219,7 +283,7 @@ function playTrack(track: MusicTrackDTO) {
         </ul>
       </div>
 
-      <div class="music-mini-panel-section">
+      <div v-if="!bookMode" class="music-mini-panel-section">
         <h4 class="music-mini-panel-source-head">
           <span class="music-mini-panel-source-name"><ListMusic :size="13" />{{ playbackSourceName }}</span>
           <button class="icon-btn music-mini-panel-expand" type="button" aria-label="打开歌单管理" title="打开歌单管理" @click="emit('open-manager')"><Maximize2 :size="13" /></button>
@@ -238,7 +302,7 @@ function playTrack(track: MusicTrackDTO) {
         </ul>
       </div>
 
-      <div class="music-mini-panel-section music-mini-panel-timer">
+      <div v-if="!bookMode" class="music-mini-panel-section music-mini-panel-timer">
         <h4><Timer :size="13" />定时停止<small class="music-mini-panel-timer-hint">点击右边按钮开始计时</small></h4>
         <template v-if="timerKind === 'off'">
           <form class="music-mini-panel-timer-form" @submit.prevent="armMinutes">
@@ -256,7 +320,7 @@ function playTrack(track: MusicTrackDTO) {
           <button class="music-manager-btn" type="button" @click="cancelTimer">取消定时</button>
         </div>
       </div>
-      <div v-if="sourcePickerOpen" class="music-source-picker" role="dialog" aria-label="切换歌单">
+      <div v-if="!bookMode && sourcePickerOpen" class="music-source-picker" role="dialog" aria-label="切换歌单">
         <div class="music-source-picker-head">
           <strong>切换歌单</strong>
           <button class="icon-btn" type="button" aria-label="关闭歌单切换" @click="sourcePickerOpen = false"><X :size="16" /></button>
@@ -281,7 +345,29 @@ function playTrack(track: MusicTrackDTO) {
 
 <style scoped>
 .narration-backdrop { z-index: 88; }
-.narration-panel { z-index: 89; }
-.narration-progress { display: flex; align-items: center; gap: .5rem; margin: .65rem 0; font: inherit; font-size: .8em; font-variant-numeric: tabular-nums; }
+.narration-panel {
+  z-index: 89;
+  padding: 16px;
+  color: #283a32;
+  background: linear-gradient(150deg, #fffaf0 28%, #eef4e9);
+  border-color: #d8dfcc;
+}
+.narration-panel :is(.icon-btn, h4, .music-mini-panel-empty, .music-mini-panel-status:not(.error)) { color: #465c50; }
+.narration-panel .music-main-control { color: #fff; background: #285f58; }
+.narration-panel :is(button, input):focus-visible { outline: 2px solid #285f58; outline-offset: -2px; }
+.narration-heading h3 { display: flex; align-items: center; gap: 8px; margin: 0 36px 0 0; font-size: 1em; }
+.narration-book { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 12px; }
+.narration-book-info { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.narration-book-info > span { font-size: .85em; color: #465c50; }
+.narration-progress { display: flex; align-items: center; gap: .5rem; margin: 0; font: inherit; font-size: .8em; font-variant-numeric: tabular-nums; }
 .narration-progress input { min-width: 0; flex: 1; accent-color: #285f58; }
+.narration-queue { padding-top: 8px; border-top: 1px solid #d8dfcc; }
+.narration-queue .music-mini-panel-list { max-height: min(26dvh, 224px); }
+.narration-queue .music-mini-panel-track { display: grid; gap: 3px; min-height: 42px; color: #283a32; white-space: normal; overflow-wrap: anywhere; }
+.narration-queue .music-mini-panel-track.current { background: #dbead9; color: #245046; }
+.narration-queue .music-mini-panel-track small { font-weight: 400; color: #465c50; }
+.narration-queue .music-source-switch { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; background: #fffaf0; color: #285f58; }
+.narration-queue .music-source-switch:disabled { opacity: .45; }
+.narration-list-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.narration-list-error p { margin: 0; }
 </style>

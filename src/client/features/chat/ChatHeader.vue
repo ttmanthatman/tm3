@@ -23,6 +23,7 @@ import MessageSearchWindow from "./MessageSearchWindow.vue";
 import ChatUsageHelp from "./ChatUsageHelp.vue";
 import BibleIcon from "../bible/BibleIcon.vue";
 import SermonHub from "../sermon/SermonHub.vue";
+import type { BookNarrationCatalog } from "../books/useBookNarrations";
 import type { MusicPlayer } from "../music/useMusicPlayer";
 import type { MusicSleepTimer } from "../music/useMusicSleepTimer";
 import ListenControl from "../listen/ListenControl.vue";
@@ -54,6 +55,8 @@ const props = defineProps<{
   studyPanelOpen: boolean;
   musicPlaying: boolean;
   musicPlayer: MusicPlayer;
+  bookNarrations: BookNarrationCatalog;
+  bookListeningOpen: boolean;
   headerPlayback: HeaderPlayback;
   favoriteMusicTracks: MusicTrackDTO[];
   musicPlaylists: MusicPlaylistDTO[];
@@ -86,6 +89,7 @@ const props = defineProps<{
   openBibleStudy: () => void;
   openVideoWall: () => void;
   openMusicPlayer: () => void;
+  openBookListening: () => void;
   toggleCurrentMusicFavorite: () => void;
   openMusicManagerFromMiniPanel: () => void;
   toggleFriendPrograms: () => void;
@@ -195,6 +199,8 @@ onBeforeUnmount(clearStoryHold);
       v-model:expanded="musicPlayerExpanded"
       :playback="headerPlayback"
       :music-player="musicPlayer"
+      :book-narrations="bookNarrations"
+      :book-listening-open="bookListeningOpen"
       :favorite-tracks="favoriteMusicTracks"
       :playlists="musicPlaylists"
       :sleep-timer="musicSleepTimer"
@@ -202,6 +208,7 @@ onBeforeUnmount(clearStoryHold);
       :current-score-available="musicScoreTriggerVisible || musicScoreOpen"
       :current-channel-id="currentChannel?.id"
       :open-music="openMusicPlayer"
+      :open-book-listening="openBookListening"
       :open-friend="toggleFriendPrograms"
       :toggle-favorite="toggleCurrentMusicFavorite"
       :open-manager="openMusicManagerFromMiniPanel"

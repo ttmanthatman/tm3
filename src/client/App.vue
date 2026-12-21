@@ -584,6 +584,10 @@ const {
   getBibleListeningActivity: () => bibleListeningActivity.value,
   getBookReadingActivity: () => bookReadingActivity.value
 });
+const bookListeningOpen = ref(false);
+watch(musicPlayerExpanded, open => {
+  if (!open) bookListeningOpen.value = false;
+}, { flush: "sync" });
 const {
   username,
   password,
@@ -1913,12 +1917,14 @@ const musicPlayer = useMusicPlayer({
   tracks: musicTracks,
   libraryTracks: sortedMusicTracks,
   favoriteTracks: favoriteMusicTracks,
+  narrations: bookNarrations.books,
   playlists: musicPlaylists,
   selectedSourceKind: musicSourceKind,
   selectedPlaylistId: selectedMusicPlaylistId,
   scoreOpen: musicScoreOpen,
   onCurrentTrackChanged: reconcileOpenMusicScore,
   onListeningChanged: publishMusicListening,
+  onNarrationStart: () => listenSession.stop(),
   // 「/听」会话接管自己点播的歌曲结束事件（返回 true 时曲库不再自动续播）
   onTrackEnded: () => listenSession.handleTrackEnded(),
   onHeatChanged: (trackId, heat) => {
@@ -1939,7 +1945,6 @@ const {
   handleAccountChange: handleMusicAccountChange,
   activateAccount: activateMusicAccount,
   persistPlaybackState: persistMusicPlaybackState,
-  play: playCurrentMusic,
   pause: pauseMusic,
   stop: stopMusic,
   togglePlayback: toggleMusicPlayback,
@@ -2011,9 +2016,19 @@ const listenSession = useListenSession<MusicTrackDTO>({
 });
 
 function startBookNarration(narration: BookNarration) {
-  listenSession.stop();
+  void bookNarrations.reload();
   musicPlayer.controls.playNarration(narration);
   musicPlayerExpanded.value = true;
+}
+
+async function openBookListening() {
+  const accountId = store.account?.id;
+  bookListeningOpen.value = true;
+  musicPlayerExpanded.value = true;
+  showChatToolsMenu.value = false;
+  if (!bookNarrations.books.value.length || bookNarrations.error.value) await bookNarrations.reload();
+  if (accountId !== store.account?.id || !bookListeningOpen.value || bookNarrations.error.value) return;
+  if (!musicPlayer.state.currentNarration.value) musicPlayer.controls.playRandomNarration();
 }
 
 function isNarrationPlaying(bookId: number) {
@@ -4323,7 +4338,7 @@ function openMusicPlayer() {
   musicPlayerExpanded.value = !musicPlayerExpanded.value;
   if (musicPlayerExpanded.value) {
     showChatToolsMenu.value = false;
-    if (!musicPlaying.value) void playCurrentMusic();
+    musicPlayer.controls.playHymns();
   }
 }
 
@@ -5157,6 +5172,8 @@ const chatHeaderBindings = computed(() => ({
   bibleOpen: bibleWorkspaceVisible.value,
   musicPlaying: musicPlaying.value,
   musicPlayer,
+  bookNarrations,
+  bookListeningOpen: bookListeningOpen.value,
   headerPlayback,
   favoriteMusicTracks: favoriteMusicTracks.value,
   musicPlaylists: musicPlaylists.value,
@@ -5190,6 +5207,7 @@ const chatHeaderBindings = computed(() => ({
   openVideoWall: () => { videoWallOpen.value = true; },
   studyPanelOpen: studyWorkspaceVisible.value,
   openMusicPlayer,
+  openBookListening,
   toggleCurrentMusicFavorite,
   openMusicManagerFromMiniPanel,
   toggleFriendPrograms,
