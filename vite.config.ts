@@ -1,8 +1,29 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+function clientBuildCommit(): string | null {
+  const root = fileURLToPath(new URL(".", import.meta.url));
+  try {
+    const commit = execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
+      cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+    if (/^[0-9a-f]{40}$/i.test(commit)) return commit;
+  } catch {
+    // Source deployed without .git ships the same metadata as the server.
+  }
+  try {
+    const { commit } = JSON.parse(readFileSync(new URL("./build-info.json", import.meta.url), "utf8")) as { commit?: unknown };
+    return typeof commit === "string" && /^[0-9a-f]{40}$/i.test(commit) ? commit : null;
+  } catch {
+    return null;
+  }
+}
+
+export default defineConfig(({ command }) => ({
+  define: { __APP_BUILD_COMMIT__: JSON.stringify(command === "build" ? clientBuildCommit() : null) },
   plugins: [vue()],
   root: ".",
   publicDir: "public",
@@ -48,4 +69,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));

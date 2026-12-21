@@ -30,8 +30,7 @@ import type {
   BibleReferenceLabelMode,
   ChannelDTO,
   DeviceSessionDTO,
-  ThemeDTO,
-  VersionDTO
+  ThemeDTO
 } from "@shared/types";
 import { APP_VERSION, RELEASE_DATE, RELEASE_NOTES } from "@shared/release";
 import { api } from "../../api";
@@ -67,8 +66,7 @@ interface SettingsPanelBindings {
   isChannelMuted: (channelId: number) => boolean;
   setChannelMuted: (channel: ChannelDTO, muted: boolean) => Promise<void>;
   avatarText: (name: string) => string;
-  serverVersion: Ref<VersionDTO | null>;
-  compareVersions: (a: string, b: string) => number;
+  staleVersionMessage: ComputedRef<string>;
   reloadToLatestVersion: () => Promise<void>;
   releaseHistory: Ref<Array<{ version: string; date: string; notes: readonly string[] }>>;
   releaseDeveloper: ComputedRef<string>;
@@ -130,8 +128,7 @@ const {
   isChannelMuted,
   setChannelMuted,
   avatarText,
-  serverVersion,
-  compareVersions,
+  staleVersionMessage,
   reloadToLatestVersion,
   releaseHistory,
   releaseDeveloper
@@ -397,11 +394,8 @@ function deviceIcon(kind: string) {
               <strong>v{{ APP_VERSION }}</strong>
               <small>{{ RELEASE_DATE }} · 开发者：{{ releaseDeveloper }}</small>
             </div>
-            <div v-if="serverVersion && compareVersions(serverVersion.version, APP_VERSION) > 0" class="release-update-card">
-              <div>
-                <b>发现服务器新版本 v{{ serverVersion.version }}</b>
-                <small>当前手机里的版本是 v{{ APP_VERSION }}</small>
-              </div>
+            <div v-if="staleVersionMessage" class="release-update-card">
+              <div><b>{{ staleVersionMessage }}</b></div>
               <button class="mini-btn" @click="reloadToLatestVersion">刷新到最新版</button>
             </div>
             <div class="release-current">

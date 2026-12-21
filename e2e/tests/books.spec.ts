@@ -1099,7 +1099,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
   });
 }
 
-test("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL }, info) => {
+test("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
   test.setTimeout(60_000);
   page.setDefaultTimeout(10_000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
@@ -1151,13 +1151,17 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
     expect((await request.get(stream, { headers: { ...headers, Range: "bytes=0-7" } })).status()).toBe(206);
 
     const cover = shelf.getByRole("button");
-    await cover.scrollIntoViewIfNeeded();
-    const box = (await cover.boundingBox())!;
-    const touch = await page.context().newCDPSession(page);
-    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 25, y: box.y + 25 }] });
     const listen = page.getByRole("menuitem", { name: "听解说", exact: true });
-    await expect(listen).toBeVisible();
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    if (browserName === "chromium") {
+      await cover.scrollIntoViewIfNeeded();
+      const box = (await cover.boundingBox())!;
+      const touch = await page.context().newCDPSession(page);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 25, y: box.y + 25 }] });
+      await expect(listen).toBeVisible();
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await cover.click({ delay: 620 });
+    }
     await listen.click();
     const player = page.getByRole("dialog", { name: "音乐播放器" });
     await expect(player).toContainText(title);

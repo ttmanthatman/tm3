@@ -67,7 +67,6 @@ import type {
   PinnedContentBlockDTO,
   UpdateCheckDTO,
   UpdateStatusDTO,
-  VersionDTO,
   ThemeDTO,
   ActorDTO
 } from "@shared/types";
@@ -229,6 +228,7 @@ import AiSessionEndStamp from "./features/messages/AiSessionEndStamp.vue";
 import AssistantFeatureLauncher from "./features/messages/AssistantFeatureLauncher.vue";
 import type { AssistantFeatureId } from "@shared/assistantTools";
 import { useAiSettings } from "./features/admin/useAiSettings";
+import { useClientVersion } from "./features/settings/useClientVersion";
 import type { SettingsTab } from "./features/settings/settingsTabs";
 import PrayerUpdateEditor from "./features/prayer/PrayerUpdateEditor.vue";
 import RelatedVersesPanel from "./features/prayer/RelatedVersesPanel.vue";
@@ -1401,9 +1401,11 @@ const {
   bookNarrations: () => bookNarrations.books.value,
   chooseActiveSuggestion: () => chooseActiveComposerSuggestion()
 });
-const serverVersion = ref<VersionDTO | null>(null);
-const staleVersionVisible = ref(false);
-const staleVersionMessage = ref("");
+declare const __APP_BUILD_COMMIT__: string | null;
+const { serverVersion, staleVersionMessage, checkServerVersion, reloadToLatestVersion } = useClientVersion(
+  { version: APP_VERSION, commit: __APP_BUILD_COMMIT__ },
+  () => !!input.value.trim() || !!replyTo.value || messageSendPending.value || Object.keys(pendingUploads.value).length > 0
+);
 const updateCheck = ref<UpdateCheckDTO | null>(null);
 const updateStatus = ref<UpdateStatusDTO | null>(null);
 const updateBusy = ref(false);
@@ -1501,6 +1503,8 @@ onMounted(async () => {
   window.addEventListener("pagehide", handlePageHideFlush);
   window.addEventListener("reception-closed", handleReceptionClosed);
   const linkedChannelId = Number(new URLSearchParams(window.location.search).get("channelId") || 0);
+  void checkServerVersion();
+  versionCheckTimer = window.setInterval(() => void checkServerVersion(), 60_000);
   try {
     await store.bootstrap();
   } catch (error) {
@@ -1536,8 +1540,6 @@ onMounted(async () => {
     void loadMcStatus();
   }
   if (isLogRoute.value && store.account?.isAdmin) await loadAdminLoginLogs();
-  await checkServerVersion();
-  versionCheckTimer = window.setInterval(() => void checkServerVersion(), 60_000);
   // Channel data loads in the background after bootstrap's identity phase;
   // only deep links need to wait for the channel list before navigating.
   if (linkedChannelId) await store.whenChannelsReady();
@@ -2810,8 +2812,7 @@ const settingsPanelBindings = {
   isChannelMuted,
   setChannelMuted,
   avatarText,
-  serverVersion,
-  compareVersions,
+  staleVersionMessage,
   reloadToLatestVersion,
   releaseHistory,
   releaseDeveloper
@@ -3583,44 +3584,6 @@ function deviceLabel(kind: string) {
   if (kind === "mobile") return "手机";
   if (kind === "tablet") return "平板";
   return "电脑";
-}
-
-function compareVersions(a: string, b: string) {
-  const left = a.split(".").map((part) => Number(part.replace(/\D.*/, "")) || 0);
-  const right = b.split(".").map((part) => Number(part.replace(/\D.*/, "")) || 0);
-  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-    const diff = (left[index] || 0) - (right[index] || 0);
-    if (diff) return diff;
-  }
-  return 0;
-}
-
-async function clearAppCaches() {
-  if ("serviceWorker" in navigator) {
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map((registration) => registration.update().catch(() => undefined)));
-  }
-  if ("caches" in window) {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith("team-chat-app-")).map((key) => caches.delete(key)));
-  }
-}
-
-async function reloadToLatestVersion() {
-  staleVersionMessage.value = "正在刷新到最新版本...";
-  await clearAppCaches().catch(() => undefined);
-  window.location.reload();
-}
-
-async function checkServerVersion() {
-  const version = await api<VersionDTO>("/api/version").catch(() => null);
-  if (!version) return;
-  serverVersion.value = version;
-  if (compareVersions(version.version, APP_VERSION) <= 0) return;
-  staleVersionMessage.value = `服务器已更新到 v${version.version}，当前是 v${APP_VERSION}`;
-  staleVersionVisible.value = true;
-  const hasDraft = !!input.value.trim() || !!replyTo.value || Object.keys(pendingUploads.value).length > 0;
-  if (!hasDraft) window.setTimeout(() => void reloadToLatestVersion(), 1200);
 }
 
 async function loadUpdateStatus() {
@@ -5775,7 +5738,7 @@ const messageRowBindings = {
   </main>
 
   <main v-else class="app-shell" :data-skin="activeThemeConfig.id" :data-chrome="themeArt.chrome ? 'framed' : undefined" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
-    <section v-if="staleVersionVisible" class="version-refresh-banner">
+    <section v-if="staleVersionMessage" class="version-refresh-banner">
       <span>{{ staleVersionMessage }}</span>
       <button class="mini-btn secondary" @click="reloadToLatestVersion">立即刷新</button>
     </section>
