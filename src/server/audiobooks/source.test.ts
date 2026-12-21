@@ -1,8 +1,37 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { TextReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import { AUDIOBOOK_PREPROCESSOR, AUDIOBOOK_FEMALE_VOICE } from "../../shared/audiobook.js";
 import { audiobookIdentity } from "./library.js";
-import { digest, prepareAudiobook, type AudiobookPlan } from "./source.js";
+import { digest, prepareAudiobook, readAudiobookSource, type AudiobookPlan } from "./source.js";
+
+test("footnote return links preserve the paragraphs they point back to", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "audiobook-backlinks-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, "book.epub");
+  const epub = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+  await epub.add("META-INF/container.xml", new TextReader(
+    '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'
+  ));
+  await epub.add("book.opf", new TextReader(
+    '<package><manifest><item id="c" href="chapter.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>'
+  ));
+  await epub.add("chapter.xhtml", new TextReader(`<html xmlns="http://www.w3.org/1999/xhtml"><body>
+    <p>正文<span id="footnote-3-backlink"><a href="#footnote-3" role="doc-noteref">3</a></span>继续。</p>
+    <p id="footnote-3"><a href="#footnote-3-backlink">3</a>脚注文字。</p>
+    <p>下一段正文。</p>
+    </body></html>`));
+  await writeFile(filename, await epub.close());
+
+  const source = await readAudiobookSource(filename);
+  assert.deepEqual(source.blocks, [
+    { section: "chapter.xhtml", block: 0, text: "正文继续。" },
+    { section: "chapter.xhtml", block: 2, text: "下一段正文。" }
+  ]);
+});
 
 test("inline notes are omitted without cutting narration and retain exact source spans", () => {
   const text = "你好[12]，世界。";

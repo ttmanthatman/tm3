@@ -107,8 +107,11 @@ export async function readAudiobookSource(filename: string) {
         const target = new URL(href, `https://epub.invalid/${section}`);
         if (target.origin !== "https://epub.invalid" || !target.hash) continue;
         const name = target.pathname.slice(1);
+        const id = decodeURIComponent(target.hash.slice(1));
+        // A footnote's return link targets an anchor inside the narration.
+        if (/[-_]backlink$/i.test(id)) continue;
         const ids = noteTargets.get(name) ?? new Set<string>();
-        ids.add(decodeURIComponent(target.hash.slice(1)));
+        ids.add(id);
         noteTargets.set(name, ids);
       } catch {
         // Broken internal links are still excluded from narration by their markup.
