@@ -40,6 +40,8 @@ import { biblePassageMessagePayload } from "@shared/biblePassages";
 import BibleTopicShareCard from "../bible/BibleTopicShareCard.vue";
 import { bibleTopicMessagePayload } from "@shared/bibleTopics";
 import { parseBiblePassageShare, parseLegacyMergedBiblePassages, readingNoteComment } from "../reading-shares/readingShareMessage";
+import { bookNarrationShare, type BookNarration } from "@shared/bookNarration";
+import BookNarrationCard from "../books/BookNarrationCard.vue";
 import BookShareCard from "../books/BookShareCard.vue";
 import { parseBookShareMessage } from "../books/bookShareMessage";
 import ListenPlaylistCard from "../listen/ListenPlaylistCard.vue";
@@ -76,6 +78,8 @@ const props = defineProps<{
   messageRichTextSegments: (message: MessageDTO) => BibleRichTextSegment[];
   linkPreviewFor: (message: MessageDTO) => LinkPreviewDTO | null;
   musicMentionTextHtml: (message: MessageDTO) => string;
+  isNarrationPlaying: (bookId: number) => boolean;
+  toggleNarration: (narration: BookNarration) => void;
   musicMentionTitle: (message: MessageDTO) => string;
   musicMentionBackground: (message: MessageDTO) => string;
   isMentionedMusicPlaying: (message: MessageDTO) => boolean;
@@ -95,6 +99,7 @@ const props = defineProps<{
 
 const zoomAnnouncement = computed(() => props.message.type === "system" ? zoomAnnouncementPayload(props.message.payload) : null);
 const bookNoteShare = computed(() => props.message.type === "text" ? bookNoteSharePayload(props.message.payload) : null);
+const narrationShare = computed(() => props.message.type === "text" ? bookNarrationShare(props.message.payload) : null);
 const bookShare = computed(() => props.message.type === "text" ? parseBookShareMessage(props.message.content, window.location.origin) : null);
 const listenPlaylist = computed(() => props.message.type === "text" ? listenPlaylistPayload(props.message.payload) : null);
 const linkPreview = computed(() => bookShare.value ? null : props.linkPreviewFor(props.message));
@@ -111,7 +116,7 @@ const noteComment = computed(() => bookNoteShare.value ? readingNoteComment(prop
 const scriptureOnly = computed(() => {
   const reference = messageScriptureOnlyReference(props.message);
   if (!reference) return null;
-  if (passageShare.value || bibleShare.value || bibleTopicShare.value || bookNoteShare.value || bookShare.value || listenPlaylist.value) return null;
+  if (narrationShare.value || passageShare.value || bibleShare.value || bibleTopicShare.value || bookNoteShare.value || bookShare.value || listenPlaylist.value) return null;
   return { reference, scope: messageBibleReferenceScope(props.message, "content") };
 });
 watch(scriptureOnly, (value) => {
@@ -183,6 +188,7 @@ const emit = defineEmits<{
       @next-chapter="emit('listen-next-chapter')"
     />
     <BookNoteShareCard v-else-if="bookNoteShare" :note="bookNoteShare.note" :content="message.content" :paper-seed="message.clientRequestId || message.id" :comment="noteComment" :active="handwritingSurfaceActive ?? true" />
+    <BookNarrationCard v-else-if="narrationShare" :narration="narrationShare" :playing="isNarrationPlaying(narrationShare.bookId)" @toggle="toggleNarration(narrationShare)" />
     <BookShareCard v-else-if="bookShare" :context="bookShare" :paper-seed="message.clientRequestId || message.id" :comment="bookShare.comment" />
     <BibleScriptureCard v-else-if="passageShare" class="bible-passage-share-card" :passages="passageShare.passages" :source-id="'sourceId' in passageShare ? passageShare.sourceId : undefined" :translation="passageShare.translation" :show-translation="passageShare.showTranslation" :paper-seed="message.clientRequestId || message.id" :open-passage="openBiblePassage" :play="playScripture" />
     <BiblePassageShareCard v-else-if="bibleShare" :paper-seed="message.clientRequestId || message.id" :passage="bibleShare" :open-passage="openBiblePassage" :play="playScripture" />
@@ -344,6 +350,7 @@ const emit = defineEmits<{
           :claim-auto-play="consumeHandwritingPlayback ? () => consumeHandwritingPlayback!(message) : undefined"
         />
         <BookNoteShareCard v-else-if="bookNoteShare" :note="bookNoteShare.note" :content="message.content" :paper-seed="message.clientRequestId || message.id" :comment="noteComment" :active="handwritingSurfaceActive ?? true" />
+        <BookNarrationCard v-else-if="narrationShare" :narration="narrationShare" :playing="isNarrationPlaying(narrationShare.bookId)" @toggle="toggleNarration(narrationShare)" />
         <BookShareCard v-else-if="bookShare" :context="bookShare" :paper-seed="message.clientRequestId || message.id" :comment="bookShare.comment" />
         <BibleScriptureCard v-else-if="passageShare" class="bible-passage-share-card" :passages="passageShare.passages" :source-id="'sourceId' in passageShare ? passageShare.sourceId : undefined" :translation="passageShare.translation" :show-translation="passageShare.showTranslation" :paper-seed="message.clientRequestId || message.id" :open-passage="openBiblePassage" :play="playScripture" />
         <BiblePassageShareCard v-else-if="bibleShare" :paper-seed="message.clientRequestId || message.id" :passage="bibleShare" :open-passage="openBiblePassage" :play="playScripture" />

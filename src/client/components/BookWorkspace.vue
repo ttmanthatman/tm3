@@ -47,6 +47,8 @@ import BookAudiobookControls from "../features/books/BookAudiobookControls.vue";
 import { useAudiobook } from "../features/books/useAudiobook";
 import { useShelfAudiobookSynthesis } from "../features/books/useShelfAudiobookSynthesis";
 import BookReadingActions from "../features/books/BookReadingActions.vue";
+import type { BookNarration, BookNarrationEntry } from "@shared/bookNarration";
+import BookNarrationManager from "../features/books/BookNarrationManager.vue";
 import BookShelfItem from "../features/books/BookShelfItem.vue";
 import BookReaderPresence from "../features/books/BookReaderPresence.vue";
 import { useBookSelection } from "../features/books/useBookSelection";
@@ -57,7 +59,7 @@ import { useBookQuoteNavigation } from "../features/books/useBookQuoteNavigation
 import { useChatStore } from "../store";
 import type { BookLocation, BookReadingContext } from "../features/books/bookReading";
 
-const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean }>();
+const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean; narrations: Map<number, BookNarrationEntry>; narrationError: string }>();
 const fullscreenLabel = computed(() => props.split ? "图书室全屏" : "缩小图书室，恢复分屏");
 const actions = ref<InstanceType<typeof BookReadingActions> | null>(null);
 const invitation = ref<BookLocation | null>(props.initialLocation ?? null);
@@ -167,6 +169,8 @@ watch(() => props.initialLocation, (value) => {
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "toggle-fullscreen"): void;
+  (e: "play-narration", narration: BookNarration): void;
+  (e: "refresh-narrations"): void;
   (e: "reading-change", activity: { active: boolean; bookTitle: string | null }): void;
 }>();
 
@@ -191,7 +195,49 @@ const openingBook = ref(false);
 const readerError = ref("");
 const activeBook = ref<BookDTO | null>(null);
 const shelfSettingsOpen = ref(false);
-const shelfTab = ref<"activity" | "speech" | null>(null);
+const shelfTab = ref<"activity" | "speech" | "narration" | null>(null);
+const shelfTabs = [
+  { id: "activity", label: "阅读情况" }, { id: "speech", label: "语音合成" }, { id: "narration", label: "解说管理" }
+] as const;
+const narrationInput = ref<HTMLInputElement | null>(null);
+const narrationBusy = ref(false);
+const narrationNotice = ref("");
+const narrationUploadError = ref("");
+let narrationTarget: BookDTO | null = null;
+
+function playNarration(book: BookDTO) {
+  const narration = props.narrations.get(book.id);
+  if (narration) emit("play-narration", narration);
+}
+
+function uploadNarration(book: BookDTO) {
+  if (!store.account?.isAdmin || narrationBusy.value) return;
+  narrationTarget = book;
+  narrationInput.value?.click();
+}
+
+async function onNarrationFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const book = narrationTarget;
+  input.value = "";
+  narrationTarget = null;
+  if (!file || !book || !store.account?.isAdmin || narrationBusy.value) return;
+  narrationBusy.value = true;
+  narrationUploadError.value = "";
+  narrationNotice.value = "";
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    await api(`/api/admin/books/${book.id}/narration`, { method: "PUT", body: form });
+    narrationNotice.value = `《${book.title}》解说已保存`;
+    emit("refresh-narrations");
+  } catch (error) {
+    narrationUploadError.value = error instanceof Error ? error.message : "解说上传失败";
+  } finally {
+    narrationBusy.value = false;
+  }
+}
 function toggleShelfSettings() {
   shelfSettingsOpen.value = !shelfSettingsOpen.value;
   shelfTab.value = null;
@@ -478,7 +524,7 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
   readerOpen.value = false;
   readerError.value = "";
   activeBook.value = book;
-  emit("reading-change", { active: true, bookTitle: book.title });
+  emit("reading-change", book.isPublished === false ? { active: false, bookTitle: null } : { active: true, bookTitle: book.title });
   try {
     await nextTick();
     if (disposed || request !== openSequence) return;
@@ -1132,9 +1178,9 @@ defineExpose({ reload: loadShelf });
         </div>
       </header>
       <nav v-if="shelfSettingsOpen && store.account?.isAdmin" class="shelf-settings" aria-label="图书室设置">
-        <button v-for="tab in (['activity', 'speech'] as const)" :key="tab" type="button"
-          :aria-pressed="shelfTab === tab" :disabled="synthesisBusy" @click="shelfTab = tab">
-          {{ tab === 'activity' ? '阅读情况' : '语音合成' }}
+        <button v-for="tab in shelfTabs" :key="tab.id" type="button"
+          :aria-pressed="shelfTab === tab.id" :disabled="synthesisBusy" @click="shelfTab = tab.id">
+          {{ tab.label }}
         </button>
       </nav>
       <BookActivityPanel v-if="shelfTab === 'activity' && store.account?.isAdmin" />
@@ -1147,6 +1193,16 @@ defineExpose({ reload: loadShelf });
         <p>还没有图书</p>
         <p class="book-shelf-sub">管理员可在「管理 → 图书」上传 EPUB 图书</p>
       </div>
+      <input v-if="store.account?.isAdmin" ref="narrationInput" type="file" hidden accept=".mp3,.m4a,audio/mpeg,audio/mp4"
+        aria-label="选择图书解说音频" @change="onNarrationFile" />
+      <p v-if="narrationUploadError" class="book-download-error" role="alert">{{ narrationUploadError }}</p>
+      <p v-if="narrationBusy || narrationNotice" class="book-invitation-notice" role="status">{{ narrationBusy ? "正在上传解说…" : narrationNotice }}</p>
+      <p v-if="narrationError && shelfTab !== 'activity'" class="book-download-error" role="alert">
+        {{ narrationError }} <button class="book-btn" type="button" @click="emit('refresh-narrations')">重试</button>
+      </p>
+      <BookNarrationManager v-if="shelfTab === 'narration' && store.account?.isAdmin && !shelfLoading && !shelfError"
+        :books="sortedBooks" :narrations="narrations" :upload-busy="narrationBusy"
+        @upload="uploadNarration" @play="playNarration" @refresh="emit('refresh-narrations')" />
       <p v-if="downloadError || fileDownloadError" class="book-download-error" role="alert">{{ downloadError || fileDownloadError }}</p>
       <p v-if="invitationNotice" class="book-invitation-notice" role="status">{{ invitationNotice }}</p>
       <div v-if="synthesisLoading || synthesisBooks.size || synthesisError" class="book-synthesis-tools">
@@ -1166,9 +1222,11 @@ defineExpose({ reload: loadShelf });
           <p v-if="synthesisBusy || synthesisNotice" role="status">{{ synthesisBusy ? '正在保存语音合成设置…' : synthesisNotice }}</p>
         </template>
       </div>
-      <div v-if="shelfTab !== 'activity' && !shelfLoading && !shelfError && books.length" class="book-shelf-grid">
+      <div v-if="shelfTab !== 'activity' && shelfTab !== 'narration' && !shelfLoading && !shelfError && books.length" class="book-shelf-grid">
         <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
           :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :notes-account-id="canSplitNotes ? store.account?.id : undefined"
+          :has-narration="narrations.has(book.id)" :can-upload-narration="!!store.account?.isAdmin" :narration-busy="narrationBusy"
+          @play-narration="playNarration(book)" @upload-narration="uploadNarration(book)"
           :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
           :selection-open="synthesisSelectionOpen" :selected="synthesisSelectedIds.has(book.id)"
           :synthesis-busy="synthesisBusy" :selection-full="synthesisSelectionFull"
@@ -1229,7 +1287,7 @@ defineExpose({ reload: loadShelf });
           <button class="book-bar-btn" type="button" aria-label="图书收藏夹" @click="showBookFavorites"><Heart :size="17" /></button>
           <button v-if="canSplitNotes" class="book-bar-btn" :class="{ active: noteSplitOpen }" type="button"
             aria-label="我的阅读笔记" :aria-pressed="noteSplitOpen" @click="toggleNoteSplit"><NotebookPen :size="17" /></button>
-          <button class="book-bar-btn" type="button" aria-label="从这里邀请共读" @click="activeBook && inviteBook(activeBook, sliderValue)"><Send :size="17" /></button>
+          <button class="book-bar-btn" type="button" v-if="activeBook?.isPublished !== false" aria-label="从这里邀请共读" @click="activeBook && inviteBook(activeBook, sliderValue)"><Send :size="17" /></button>
         <span class="book-progress-label">{{ progressLabel }}</span>
         <input type="range" min="0" max="1" step="0.001" :value="sliderValue" aria-label="阅读进度" @input="onSliderInput" />
         </div>
@@ -1330,7 +1388,7 @@ defineExpose({ reload: loadShelf });
       <div v-else-if="syncState.status === 'revision-mismatch'" class="book-sync-notice" role="alert">图书版本已变化，旧地址未同步。请重新打开图书并选择新的阅读位置。</div>
       <p v-if="noteHighlightsError" class="book-note-load-error" role="alert">{{ noteHighlightsError }} <button @click="noteHighlights.reload()">重试读取笔记</button></p>
     </div>
-    <BookReadingActions ref="actions" :selection="selection" :active-channel-id="activeChannelId ?? null" @clear="clearSelection" @jump="jumpToLocation" @notes-changed="noteHighlights.reload" @favorites-changed="noteHighlights.reload()" />
+    <BookReadingActions ref="actions" :selection="selection" :can-share-book="id => books.some(book => book.id === id && book.isPublished !== false)" :active-channel-id="activeChannelId ?? null" @clear="clearSelection" @jump="jumpToLocation" @notes-changed="noteHighlights.reload" @favorites-changed="noteHighlights.reload()" />
   </section>
 </template>
 

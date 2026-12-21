@@ -115,7 +115,7 @@ test("管理员从书架长按单本、批量设置有声书合成", async ({ pa
     for (const suffix of ["甲", "乙"]) {
       const title = `${prefix}-${suffix}`;
       const epub = await ebook(title);
-      const upload = await request.post("/api/admin/books", { headers, multipart: {
+      const upload = await request.post(suffix === "乙" ? "/api/admin/books?publish=false" : "/api/admin/books", { headers, multipart: {
         file: { name: "shelf.epub", mimeType: "application/epub+zip", buffer: epub }
       } });
       expect(upload.ok()).toBe(true);
@@ -158,6 +158,7 @@ test("管理员从书架长按单本、批量设置有声书合成", async ({ pa
     await enable.click();
     await expect(card).toHaveAccessibleDescription(/合成已(开启|暂停)/);
     const otherCard = page.getByRole("button", { name: `阅读《${second!.title}》`, exact: true });
+    await expect(otherCard).toContainText("未上架");
     await expect(otherCard).toHaveAccessibleDescription("合成已关闭");
     await otherCard.focus();
     await otherCard.press("Shift+F10");

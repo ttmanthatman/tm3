@@ -490,6 +490,7 @@ export interface AdminBookDTO extends BookDTO {
 }
 
 export interface BookDTO {
+  isPublished?: boolean;
   id: number;
   title: string;
   author: string;

@@ -28,7 +28,7 @@ import {
 import type { MessageDTO, MusicTrackDTO } from "@shared/types";
 import { BIBLE_STUDY_ASSISTANT, BIBLE_STUDY_ROOM, isBibleStudyRoom } from "@shared/bibleStudy";
 import AvatarImage from "../../components/ui/AvatarImage.vue";
-import type { SlashCommandSuggestion } from "./useComposer";
+import type { ComposerAudioMention, SlashCommandSuggestion } from "./useComposer";
 import type { UnconfirmedSend } from "./unconfirmedSends";
 import type { ComposerPlaceholderPhase } from "./useComposerPlaceholder";
 import EmojiPicker from "./EmojiPicker.vue";
@@ -64,7 +64,7 @@ const props = defineProps<{
   emojiContextKey: string;
   sendSticker: (file: File) => void;
   closeComposerPanels: () => void;
-  selectedMusicMention: MusicTrackDTO | null;
+  selectedMusicMention: ComposerAudioMention | null;
   listenMusicMentions: MusicTrackDTO[];
   prayerComposerPhotoPreview: string;
   composerPanel: "voice" | "more" | null;
@@ -87,7 +87,7 @@ const props = defineProps<{
   retryUnconfirmed: (row: UnconfirmedSend) => void;
   showComposerSuggestionMenu: boolean;
   activeComposerSuggestionKind: "music" | "mention" | "effect" | null;
-  matchingMusicMentionTracks: MusicTrackDTO[];
+  matchingMusicMentionTracks: ComposerAudioMention[];
   composerSuggestionIndex: number;
   matchingMentionMembers: MentionMember[];
   matchingSlashCommands: SlashCommandSuggestion[];
@@ -116,7 +116,7 @@ const props = defineProps<{
   toggleMorePanel: () => void;
   handlePickedFile: (event: Event) => void;
   handlePickedFiles: (event: Event) => void;
-  chooseMusicMentionSuggestion: (track: MusicTrackDTO) => void;
+  chooseMusicMentionSuggestion: (track: ComposerAudioMention) => void;
   chooseMentionSuggestion: (member: { displayName: string }) => void;
   chooseSlashCommand: (item: SlashCommandSuggestion) => void;
   avatarText: (name: string) => string;
@@ -176,8 +176,8 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
     </div>
     <div v-if="selectedMusicMention" class="music-mention-chip">
       <AudioLines :size="17" />
-      <span><small>已提及歌曲</small><strong>{{ selectedMusicMention.title }}</strong></span>
-      <button class="icon-btn" type="button" @click="removeMusicMention" aria-label="取消提及歌曲"><X :size="16" /></button>
+      <span><small>{{ 'bookId' in selectedMusicMention ? '已选择图书解说' : '已提及歌曲' }}</small><strong>{{ selectedMusicMention.title }}</strong></span>
+      <button class="icon-btn" type="button" @click="removeMusicMention" :aria-label="'bookId' in selectedMusicMention ? '取消分享图书解说' : '取消提及歌曲'"><X :size="16" /></button>
     </div>
     <div v-if="listenMusicMentions.length" class="music-mention-chip listen-mention-chip" aria-label="一起听清单里的歌曲">
       <Headphones :size="17" />
@@ -271,15 +271,15 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
         <template v-if="activeComposerSuggestionKind === 'music'">
           <button
             v-for="(track, index) in matchingMusicMentionTracks"
-            :key="track.id"
+            :key="'bookId' in track ? `narration-${track.bookId}` : track.id"
             type="button"
             class="composer-suggestion music-suggestion"
             :class="{ active: index === composerSuggestionIndex }"
             @click="chooseMusicMentionSuggestion(track)"
           >
-            <AudioLines :size="18" />
+            <Headphones v-if="'bookId' in track" :size="18" /><AudioLines v-else :size="18" />
             <span>{{ track.title }}</span>
-            <small>热度 {{ track.heat }}</small>
+            <small v-if="'bookId' in track">图书解说</small><small v-else>热度 {{ track.heat }}</small>
           </button>
         </template>
         <template v-else-if="activeComposerSuggestionKind === 'mention'">

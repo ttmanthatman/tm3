@@ -11,8 +11,8 @@ const digestPattern = /^[a-f0-9]{64}$/;
 
 export function registerBookReadingGuideRoute(
   app: FastifyInstance,
-  { prisma, requireAuth, readingGuideDir = path.join(ROOT, "output", "book-reading-guides") }:
-    Pick<BooksRouteDeps, "prisma" | "requireAuth" | "readingGuideDir">
+  { prisma, requireAuth, authFor, readingGuideDir = path.join(ROOT, "output", "book-reading-guides") }:
+    Pick<BooksRouteDeps, "prisma" | "requireAuth" | "authFor" | "readingGuideDir">
 ) {
   app.get("/api/books/:id/reading-guide", { preHandler: [requireAuth] }, async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");
@@ -22,7 +22,7 @@ export function registerBookReadingGuideRoute(
       where: { id: params.data.id },
       select: { isPublished: true, deletedAt: true, publicationRevision: true }
     });
-    if (!book?.isPublished || book.deletedAt) return reply.code(404).send({ success: false, message: "图书不存在" });
+    if (!book || book.deletedAt || (!book.isPublished && !authFor(request).isAdmin)) return reply.code(404).send({ success: false, message: "图书不存在" });
     const revision = book.publicationRevision;
     if (!revision || !digestPattern.test(revision)) return { guide: null };
     try {

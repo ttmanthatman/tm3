@@ -13,6 +13,7 @@ const books = ref<AdminBookDTO[]>([]);
 const loading = ref(true);
 const error = ref("");
 const uploading = ref(false);
+const unpublishedUpload = ref(false);
 const uploadError = ref("");
 const actionBusy = ref(false);
 const audiobookTarget = ref<AdminBookDTO | null>(null);
@@ -20,7 +21,7 @@ const deleteTarget = ref<AdminBookDTO | null>(null);
 const view = ref<"published" | "unpublished" | "trash">("published");
 const tabs = [
   { id: "published", label: "已上架" },
-  { id: "unpublished", label: "已下架" },
+  { id: "unpublished", label: "未上架" },
   { id: "trash", label: "回收站" }
 ] as const;
 const visibleBooks = computed(() => books.value.filter(book => view.value === "trash"
@@ -58,12 +59,13 @@ async function onFileChange(event: Event) {
   try {
     const form = new FormData();
     form.append("file", file);
-    const res = await api<{ success: boolean; book: AdminBookDTO }>("/api/admin/books", {
+    const query = unpublishedUpload.value ? "?publish=false" : "";
+    const res = await api<{ success: boolean; book: AdminBookDTO }>(`/api/admin/books${query}`, {
       method: "POST",
       body: form
     });
-    books.value = [{ ...res.book, isPublished: true, deletedAt: null }, ...books.value];
-    view.value = "published";
+    books.value = [{ ...res.book, deletedAt: null }, ...books.value];
+    view.value = res.book.isPublished ? "published" : "unpublished";
     emit("message", `已上传《${res.book.title}》`);
   } catch (err) {
     uploadError.value = err instanceof Error ? err.message : "上传失败";
@@ -96,7 +98,7 @@ async function changeStatus(book: AdminBookDTO, action: "publish" | "unpublish" 
     await api(`/api/admin/books/${book.id}`, { method: "PATCH", body: JSON.stringify({ action }) });
     book.isPublished = action === "publish";
     book.deletedAt = null;
-    emit("message", action === "restore" ? `《${book.title}》已恢复到已下架，可重新上架` : `《${book.title}》已${action === "publish" ? "上架" : "下架"}，所有数据均保留`);
+    emit("message", action === "restore" ? `《${book.title}》已恢复到未上架，可重新上架` : `《${book.title}》已${action === "publish" ? "上架" : "下架"}，所有数据均保留`);
   } catch (err) {
     emit("message", err instanceof Error ? err.message : "操作失败");
   } finally {
@@ -127,6 +129,7 @@ onMounted(loadBooks);
         <BookUp2 v-else :size="16" />
         {{ uploading ? "正在上传…" : "上传 EPUB 图书" }}
       </button>
+      <label class="admin-books-hint"><input v-model="unpublishedUpload" type="checkbox" :disabled="uploading" /> 暂不上架，仅管理员可见</label>
       <p class="admin-books-hint">单本不超过 60MB；服务端自动提取标题、作者与封面；带 DRM 加密的书会被拒绝。</p>
     </div>
     <p v-if="uploadError" class="admin-books-error" role="alert">{{ uploadError }}</p>
@@ -140,7 +143,7 @@ onMounted(loadBooks);
       <p>{{ error }}</p>
       <button class="mini-btn" type="button" @click="loadBooks">重试</button>
     </div>
-    <div v-else-if="!visibleBooks.length" class="admin-page-state">{{ view === "trash" ? "回收站为空" : view === "unpublished" ? "没有已下架的图书" : "没有已上架的图书" }}</div>
+    <div v-else-if="!visibleBooks.length" class="admin-page-state">{{ view === "trash" ? "回收站为空" : view === "unpublished" ? "没有未上架的图书" : "没有已上架的图书" }}</div>
 
     <ul v-else class="admin-books-list">
       <li v-for="book in visibleBooks" :key="book.id" class="admin-books-row">

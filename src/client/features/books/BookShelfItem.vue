@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Check, Cloud, Download, HardDrive, HardDriveDownload, LoaderCircle, NotebookPen, Send, Trash2, Upload, Volume2, VolumeX } from "lucide-vue-next";
+import { Check, Cloud, Download, HardDrive, HardDriveDownload, Headphones, LoaderCircle, NotebookPen, Send, Trash2, Upload, Volume2, VolumeX } from "lucide-vue-next";
 import type { BookDTO } from "@shared/types";
 import type { BookDownloadState } from "../../books/cache";
 import AppMenu from "../../components/AppMenu.vue";
@@ -10,9 +10,10 @@ import NotesTransfer from "../notes/NotesTransfer.vue";
 const props = defineProps<{
   book: BookDTO; coverUrl: string; progress: number; state: BookDownloadState; percent: number; notesAccountId?: number; fileDownloadBusy?: boolean;
   synthesisEnabled: boolean | undefined; synthesisPaused: boolean; synthesisBusy: boolean;
+  hasNarration: boolean; canUploadNarration: boolean; narrationBusy: boolean;
   selectionOpen: boolean; selected: boolean; selectionFull: boolean;
 }>();
-const emit = defineEmits<{ open: []; invite: []; cache: []; download: []; remove: []; notes: []; "notes-imported": []; select: []; synthesis: [enabled: boolean] }>();
+const emit = defineEmits<{ open: []; invite: []; cache: []; download: []; remove: []; notes: []; "notes-imported": []; select: []; synthesis: [enabled: boolean]; "play-narration": []; "upload-narration": [] }>();
 const transfer = ref<InstanceType<typeof NotesTransfer> | null>(null);
 const card = ref<HTMLButtonElement | null>(null), menu = ref<HTMLElement | null>(null);
 const position = ref<{ left: number; top: number } | null>(null);
@@ -87,6 +88,7 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
         </span>
       </span>
       <span class="book-card-title">{{ book.title }}</span><span class="book-card-author">{{ book.author || '佚名' }}</span>
+      <span v-if="book.isPublished === false" class="book-synthesis-label">未上架</span>
       <span v-if="synthesisEnabled !== undefined" :id="`book-synthesis-${book.id}`" class="book-synthesis-label" :class="{ enabled: synthesisEnabled && !synthesisPaused }">{{ synthesisLabel }}</span>
     </button>
     <NotesTransfer v-if="notesAccountId" ref="transfer" domain="books" :account-id="notesAccountId"
@@ -99,7 +101,11 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
             <AppMenuItem v-if="synthesisEnabled !== undefined" :disabled="synthesisBusy" @click="close(); emit('synthesis', !synthesisEnabled)">
               <VolumeX v-if="synthesisEnabled" :size="18" /><Volume2 v-else :size="18" />{{ synthesisEnabled ? '关闭语音合成' : '开启语音合成' }}
             </AppMenuItem>
-            <AppMenuItem :disabled="!notesAccountId" @click="choose('invite')"><Send :size="18" />邀请共读</AppMenuItem>
+            <AppMenuItem v-if="hasNarration" @click="close(); emit('play-narration')"><Headphones :size="18" />听解说</AppMenuItem>
+            <AppMenuItem v-if="canUploadNarration" :disabled="narrationBusy" @click="close(); emit('upload-narration')">
+              <Upload :size="18" />{{ hasNarration ? "更换解说" : "上传解说" }}
+            </AppMenuItem>
+            <AppMenuItem v-if="book.isPublished !== false" :disabled="!notesAccountId" @click="choose('invite')"><Send :size="18" />邀请共读</AppMenuItem>
             <AppMenuItem :disabled="fileDownloadBusy" @click="choose('download')"><Download :size="18" />{{ fileDownloadBusy ? '下载中…' : '下载' }}</AppMenuItem>
             <AppMenuItem :disabled="state === 'ready' || state === 'downloading' || state === 'checking'" @click="choose('cache')"><HardDriveDownload :size="18" />{{ state === 'ready' ? '已缓存到本机' : state === 'downloading' ? `缓存中 ${percent}%` : '缓存到本机' }}</AppMenuItem>
             <AppMenuItem :disabled="state !== 'ready'" @click="choose('remove')"><Trash2 :size="18" />清除本机缓存</AppMenuItem>

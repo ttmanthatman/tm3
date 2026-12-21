@@ -1,3 +1,4 @@
+import { bookNarrationLabel, type BookNarration, type BookNarrationEntry } from "@shared/bookNarration";
 import { computed, nextTick, ref, watch, type Ref } from "vue";
 import {
   ArrowDown,
@@ -48,6 +49,7 @@ export type SlashCommandSuggestion =
   | ({ kind: "effect" } & (typeof effectCommands)[number]);
 
 export type ComposerParseResult = { content: string; effect?: MessageEffect; type?: "text" | "prayer" | "grace" | "sermon_request" | "listen"; contentFormat?: "markdown" };
+export type ComposerAudioMention = MusicTrackDTO | BookNarration;
 export type ComposerMentionToken = { start: number; end: number; query: string };
 
 export function messageEffect(message: MessageDTO): MessageEffect | null {
@@ -59,7 +61,7 @@ export function messageEffect(message: MessageDTO): MessageEffect | null {
 interface UseComposerOptions {
   input: Ref<string>;
   composerFocused: Ref<boolean>;
-  selectedMusicMention: Ref<MusicTrackDTO | null>;
+  selectedMusicMention: Ref<ComposerAudioMention | null>;
   /** 「/听」草稿里按选择顺序累积的歌曲；发送时按正文中 `@@歌名` 的位置重排 */
   listenMusicMentions: Ref<MusicTrackDTO[]>;
   composerCaret: Ref<number>;
@@ -84,6 +86,7 @@ interface UseComposerOptions {
   stopRecording: () => void;
   audioFile: Ref<File | null>;
   sortedMusicTracks: () => MusicTrackDTO[];
+  bookNarrations?: () => BookNarrationEntry[];
   chooseActiveSuggestion: () => void;
 }
 
@@ -305,8 +308,12 @@ export function useComposer(options: UseComposerOptions) {
     const token = musicMentionToken.value;
     if (!token || bibleStudyRoom.value) return [];
     const query = token.query.trim().toLowerCase();
-    if (!query) return options.sortedMusicTracks();
-    return options.sortedMusicTracks().filter((track) => track.title.toLowerCase().includes(query) || track.fileName.toLowerCase().includes(query));
+    const tracks = options.sortedMusicTracks().filter(track =>
+      !query || track.title.toLowerCase().includes(query) || track.fileName.toLowerCase().includes(query));
+    if (isListenDraft(input.value)) return tracks;
+    const narrations = (options.bookNarrations?.() ?? []).filter(book =>
+      book.isPublished && (!query || `${book.title} 图书解说 ${book.author}`.toLowerCase().includes(query)));
+    return [...narrations, ...tracks];
   });
   const activeComposerSuggestionKind = computed<"music" | "mention" | "effect" | null>(() => {
     if (matchingMusicMentionTracks.value.length > 0) return "music";
@@ -437,7 +444,9 @@ export function useComposer(options: UseComposerOptions) {
       options.messageSendStatus.value = "请写一处经文，或用 @@ 选一首歌";
       return;
     }
-    const normalizedContent = listenDraft
+    const narration = musicMention && "bookId" in musicMention ? musicMention : null;
+    const narrationComment = narration ? parsed.content.replace(`@@${narration.title}`, "").trim() : "";
+    const normalizedContent = narration ? bookNarrationLabel(narration) : listenDraft
       ? listenPlaylistContent(listenDraft.preview, listenDraft.note)
       : parsed.content || (musicMention ? `提及歌曲：${musicMention.title}` : "");
     if (!normalizedContent || !store.currentChannelId) return;
@@ -458,14 +467,16 @@ export function useComposer(options: UseComposerOptions) {
         return;
       }
     }
-    const messagePayload = listenDraft
+    const messagePayload = narration
+      ? { kind: "book_narration", bookId: narration.bookId, ...(narrationComment ? { comment: narrationComment } : {}) }
+      : listenDraft
       ? { kind: "listen_playlist", items: listenDraft.items, ...(listenDraft.note ? { note: listenDraft.note } : {}) }
       : {
           ...(messageType === "prayer" ? { kind: "prayer", status: "active" } : {}),
           ...(messageType === "sermon_request" ? { note: content } : {}),
           ...(parsed.effect ? { effect: parsed.effect } : {}),
           ...(parsed.contentFormat ? { contentFormat: parsed.contentFormat } : {}),
-          ...(musicMention ? { musicTrackId: musicMention.id } : {}),
+          ...(musicMention && "id" in musicMention ? { musicTrackId: musicMention.id } : {}),
           ...(prayerImageMessageId ? { imageMessageId: prayerImageMessageId } : {})
         };
     const payload = {

@@ -46,10 +46,12 @@ export function bookDto(book: {
   fileSize: number;
   publicationRevision: string | null;
   createdAt: Date;
+  isPublished: boolean;
   progress: { fraction: number }[];
 }): BookDTO {
   return {
     id: book.id,
+    isPublished: book.isPublished,
     title: book.title,
     author: book.author,
     language: book.language,
@@ -142,10 +144,11 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
 
   fs.mkdirSync(booksDir, { recursive: true });
 
-  app.get("/api/books", { preHandler: [requireAuth] }, async (request) => {
+  app.get("/api/books", { preHandler: [requireAuth] }, async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
     const auth = authFor(request);
     const books = await prisma.book.findMany({
-      where: { isPublished: true, deletedAt: null },
+      where: { deletedAt: null, ...(auth.isAdmin ? {} : { isPublished: true }) },
       orderBy: { createdAt: "desc" },
       include: { progress: { where: { accountId: auth.accountId }, select: { fraction: true } } }
     });
@@ -153,6 +156,8 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
   });
 
   app.post("/api/admin/books", { preHandler: [requireAdmin] }, async (request, reply) => {
+    const query = z.object({ publish: z.enum(["true", "false"]).optional() }).safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ success: false, message: "无效的图书上架状态" });
     const part = await request.file({ limits: { fileSize: BOOK_UPLOAD_MAX_BYTES, files: 1 } });
     if (!part) return reply.code(400).send({ success: false, message: "请选择要上传的 EPUB 文件" });
     const original = part.filename || "";
@@ -204,6 +209,7 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
     const auth = authFor(request);
     const book = await prisma.book.create({
       data: {
+        isPublished: query.data.publish !== "false",
         title: meta.title.slice(0, 200),
         author: meta.author.slice(0, 120),
         language: meta.language.slice(0, 20),
@@ -222,7 +228,7 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
     const params = z.object({ id: z.coerce.number().int().positive() }).safeParse(request.params);
     if (!params.success) return reply.code(400).send({ success: false, message: "无效的图书 ID" });
     const book = await prisma.book.findUnique({ where: { id: params.data.id }, select: { fileName: true, isPublished: true, deletedAt: true } });
-    if (!book || !book.isPublished || book.deletedAt || !bookFileNameRe.test(book.fileName)) return reply.code(404).send({ success: false, message: "图书不存在" });
+    if (!book || book.deletedAt || (!book.isPublished && !authFor(request).isAdmin) || !bookFileNameRe.test(book.fileName)) return reply.code(404).send({ success: false, message: "图书不存在" });
     const filePath = path.join(booksDir, book.fileName);
     if (!fs.existsSync(filePath)) return reply.code(404).send({ success: false, message: "图书文件缺失" });
     return sendBookFile(request, reply, filePath, book.fileName);
@@ -245,7 +251,7 @@ export function registerBooksRoutes(app: FastifyInstance, deps: BooksRouteDeps) 
     const body = progressSchema.safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ success: false, message: "无效的进度数据" });
     const book = await prisma.book.findUnique({ where: { id: params.data.id }, select: { id: true, isPublished: true, deletedAt: true } });
-    if (!book || !book.isPublished || book.deletedAt) return reply.code(404).send({ success: false, message: "图书不存在" });
+    if (!book || book.deletedAt || (!book.isPublished && !authFor(request).isAdmin)) return reply.code(404).send({ success: false, message: "图书不存在" });
     const auth = authFor(request);
     await prisma.bookProgress.upsert({
       where: { bookId_accountId: { bookId: book.id, accountId: auth.accountId } },

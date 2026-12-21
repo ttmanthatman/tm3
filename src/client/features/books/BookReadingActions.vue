@@ -17,7 +17,7 @@ import BookNoteContent from "./BookNoteContent.vue";
 import BookFavorites from "./BookFavorites.vue";
 import { BIBLE_FAVORITE_COLOR_PRESETS } from "@shared/bibleFavoriteColors";
 
-const props = defineProps<{ selection: BookReadingContext | null; activeChannelId: number | null }>();
+const props = defineProps<{ selection: BookReadingContext | null; activeChannelId: number | null; canShareBook: (bookId: number) => boolean }>();
 const emit = defineEmits<{ clear: []; jump: [location: BookLocation]; 'notes-changed': [bookId: number]; 'favorites-changed': [] }>();
 const store = useChatStore();
 const available = computed(() => !!store.account && !store.account.isGuest);
@@ -75,7 +75,7 @@ async function highlight(color: string) {
 }
 
 function share(context: BookReadingContext, note?: BookNoteDTO) {
-  if (!available.value) return;
+  if (!props.canShareBook(context.bookId) || !available.value) return;
   shareComment.value = "";
   sharedNote.value = note ?? null;
   shareContext.value = { ...context };
@@ -84,7 +84,7 @@ function share(context: BookReadingContext, note?: BookNoteDTO) {
 }
 async function sendShare() {
   const context = shareContext.value, channelId = shareChannelId.value;
-  if (!context || !channelId || shareBusy.value) return;
+  if (!context || !props.canShareBook(context.bookId) || !channelId || shareBusy.value) return;
   if (!channels.value.some((channel) => channel.id === channelId)) { shareError.value = "当前聊天室不可发送，请重新选择"; return; }
   const precise = bookLocatorSchema.safeParse(context.locator);
   const noteContent = escapeHtmlText(shareComment.value.trim() || `阅读笔记 · 《${context.title}》`) + (precise.success ? `<br><a href="${escapeHtmlText(bookReadingUrl({ bookId: context.bookId, fraction: context.fraction, locator: precise.data }, window.location.origin))}">打开书中的位置</a>` : "");
@@ -136,6 +136,7 @@ async function removeNote() {
   finally { noteBusy.value = false; }
 }
 async function shareStory(context: BookReadingContext) {
+  if (!props.canShareBook(context.bookId)) return;
   if (storyBusy.value) return;
   storyBusy.value = true; notice.value = "";
   try { storyImage.value = await bookExcerptImage(context); storyContext.value = { ...context }; }
@@ -157,8 +158,8 @@ defineExpose({
     <div class="book-highlight-colors" aria-label="收藏高亮颜色"><span>选择颜色</span><button v-for="preset in BIBLE_FAVORITE_COLOR_PRESETS" :key="preset.color" type="button" :aria-label="`${preset.name}高亮`" :aria-pressed="selectedColor === preset.color" :style="{ backgroundColor: preset.color }" :disabled="selectionTooLong || highlightBusy" @click="selectedColor = preset.color"></button></div>
     <button class="book-selection-save" type="button" :disabled="selectionTooLong || highlightBusy" @click="highlight(selectedColor)"><Heart :size="16" />{{ highlightBusy ? '收藏中…' : '收藏摘录' }}</button>
     <button type="button" :disabled="selectionTooLong" @click="edit(selection)"><NotebookPen :size="16" />做笔记</button>
-    <button type="button" :disabled="selectionTooLong" @click="share(selection)"><Send :size="16" />聊天室</button>
-    <button type="button" :disabled="selectionTooLong || storyBusy" @click="shareStory(selection)"><Sparkles :size="16" />我的故事</button>
+    <button v-if="canShareBook(selection.bookId)" type="button" :disabled="selectionTooLong" @click="share(selection)"><Send :size="16" />聊天室</button>
+    <button v-if="canShareBook(selection.bookId)" type="button" :disabled="selectionTooLong || storyBusy" @click="shareStory(selection)"><Sparkles :size="16" />我的故事</button>
     <button type="button" aria-label="取消选择" @click="emit('clear')"><X :size="16" /></button>
   </aside>
   <div v-if="notice" class="book-action-notice" role="status">{{ notice }}<button aria-label="关闭提示" @click="notice = ''"><X :size="14" /></button></div>
@@ -173,8 +174,8 @@ defineExpose({
       <footer>
         <button @click="emit('jump', note); closeLibrary()"><BookOpen :size="15" />回到原文</button>
         <button @click="edit(noteContext(note), note)">编辑</button>
-        <button @click="shareNote(note)"><Send :size="15" />聊天室</button>
-        <button :disabled="storyBusy" @click="shareStory(noteContext(note))">我的故事</button>
+        <button v-if="canShareBook(note.bookId)" @click="shareNote(note)"><Send :size="15" />聊天室</button>
+        <button v-if="canShareBook(note.bookId)" :disabled="storyBusy" @click="shareStory(noteContext(note))">我的故事</button>
         <button @click="deleteNote = note">删除</button>
       </footer>
     </article>

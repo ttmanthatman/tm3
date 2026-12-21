@@ -1,6 +1,8 @@
 import { devices, expect, test, webkit, type Frame, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { io } from "socket.io-client";
@@ -858,9 +860,9 @@ test("图书管理支持下架、删除确认、回收站恢复，并保留阅�
   }
   await row.getByRole("button", { name: `下架《${title}》` }).click();
   await expect(row).toHaveCount(0);
-  expect((await (await request.get("/api/books", { headers })).json()).books.some((item: { id: number }) => item.id === book.id)).toBe(false);
-  expect((await request.get(`/api/books/${book.id}/file`, { headers })).status()).toBe(404);
-  await admin.getByRole("button", { name: "已下架", exact: true }).click();
+  expect((await (await request.get("/api/books", { headers })).json()).books.find((item: { id: number }) => item.id === book.id)).toMatchObject({ isPublished: false });
+  expect((await request.get(`/api/books/${book.id}/file`, { headers })).status()).toBe(200);
+  await admin.getByRole("button", { name: "未上架", exact: true }).click();
   await row.getByRole("button", { name: `上架《${title}》` }).click();
   await admin.getByRole("button", { name: "已上架", exact: true }).click();
   await row.getByRole("button", { name: `删除《${title}》` }).click();
@@ -877,7 +879,7 @@ test("图书管理支持下架、删除确认、回收站恢复，并保留阅�
   await admin.getByRole("button", { name: "回收站", exact: true }).click();
   await row.getByRole("button", { name: `恢复《${title}》` }).click();
   await expect(row).toHaveCount(0);
-  await admin.getByRole("button", { name: "已下架", exact: true }).click();
+  await admin.getByRole("button", { name: "未上架", exact: true }).click();
   await row.getByRole("button", { name: `上架《${title}》` }).click();
   await expect(row).toHaveCount(0);
   const books = (await (await request.get("/api/books", { headers })).json()).books;
@@ -1096,3 +1098,118 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
     }
   });
 }
+
+test("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL }, info) => {
+  test.setTimeout(60_000);
+  page.setDefaultTimeout(10_000);
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+  const title = `解说回归${randomUUID().slice(0, 8)}`;
+  const username = `narration-${randomUUID().slice(0, 8)}`;
+  const password = "NarrationRegression123!";
+  await request.post("/api/admin/accounts", { headers, data: { username, password, displayName: "解说测试读者" } });
+  const readerAuth = await request.post("/api/auth/login", { data: { username, password } });
+  const reader = await readerAuth.json();
+  const readerHeaders = { Authorization: `Bearer ${reader.token}` };
+  const epub = await buildEpub(title);
+  const created = await request.post("/api/admin/books?publish=false", {
+    headers, multipart: { file: { name: "shelf.epub", mimeType: "application/epub+zip", buffer: epub } }
+  });
+  expect(created.status()).toBe(201);
+  const { book } = await created.json();
+  const url = `/api/books/${book.id}`;
+  const adminUrl = `/api/admin/books/${book.id}`;
+  const stream = `${url}/narration/stream`;
+  const file = await promisify(execFile)("ffmpeg", [
+    "-nostdin", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "15", "-f", "mp3", "pipe:1"
+  ], { encoding: "buffer" });
+  try {
+    expect((await request.get(url + "/file", { headers: readerHeaders })).status()).toBe(404);
+    expect((await request.get(url + "/cover", { headers: readerHeaders })).status()).toBe(404);
+    expect((await request.put(adminUrl + "/narration", {
+      headers: readerHeaders, multipart: { file: { name: "test.mp3", mimeType: "audio/mpeg", buffer: file.stdout } }
+    })).status()).toBe(403);
+    await blockPublicNetwork(page);
+    await login(page);
+    headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
+    await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
+    await page.getByRole("button", { name: "打开图书室", exact: true }).click();
+    await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+    const shelf = page.locator(`[data-book-id="${book.id}"]`);
+    await expect(shelf).toContainText("未上架");
+    await bookShelfAction(page, title, "上传解说", book.id);
+    await page.getByLabel("选择图书解说音频").setInputFiles({ name: "test.mp3", mimeType: "audio/mpeg", buffer: file.stdout });
+    await expect(page.getByRole("status").filter({ hasText: "解说已保存" })).toBeVisible();
+    expect((await request.get(stream, { headers: readerHeaders })).status()).toBe(404);
+    expect((await (await request.get("/api/book-narrations", { headers: readerHeaders })).json()).narrations).not.toContainEqual(expect.objectContaining({ bookId: book.id }));
+    const range = await request.get(stream, { headers: { ...headers, Range: "bytes=0-7" } });
+    expect(range.status()).toBe(206);
+    expect(await range.body()).toEqual(file.stdout.subarray(0, 8));
+    expect((await request.put(adminUrl + "/narration", {
+      headers, multipart: { file: { name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not audio") } }
+    })).status()).toBe(400);
+    expect((await request.get(stream, { headers: { ...headers, Range: "bytes=0-7" } })).status()).toBe(206);
+
+    const cover = shelf.getByRole("button");
+    await cover.scrollIntoViewIfNeeded();
+    const box = (await cover.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 25, y: box.y + 25 }] });
+    const listen = page.getByRole("menuitem", { name: "听解说", exact: true });
+    await expect(listen).toBeVisible();
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await listen.click();
+    const player = page.getByRole("dialog", { name: "音乐播放器" });
+    await expect(player).toContainText(title);
+    await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+    await expect(player.getByRole("slider", { name: "解说进度" })).toBeEnabled();
+    await player.getByRole("button", { name: "关闭播放器" }).click();
+
+    await page.getByRole("button", { name: "图书室设置" }).click();
+    await page.getByRole("button", { name: "解说管理" }).click();
+    const manager = page.getByRole("region", { name: "图书解说管理" });
+    await manager.getByRole("textbox", { name: "搜索解说图书" }).fill(title);
+    const row = manager.getByRole("listitem").filter({ hasText: title });
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(row).toBeVisible();
+      await expect.poll(() => manager.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath(`narration-manager-${width}.png`) });
+    }
+
+    expect((await request.patch(adminUrl, { headers, data: { action: "publish" } })).ok()).toBe(true);
+    const memberPage = await page.context().browser()!.newPage();
+    try {
+      await blockPublicNetwork(memberPage);
+      memberPage.setDefaultTimeout(10_000);
+      await memberPage.goto(baseURL!);
+      await memberPage.getByPlaceholder("用户名").fill(username);
+      await memberPage.getByPlaceholder("密码").fill(password);
+      await memberPage.getByRole("button", { name: "登录", exact: true }).click();
+      await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+      readerHeaders.Authorization = `Bearer ${await memberPage.evaluate(() => localStorage.getItem("team-chat-token"))}`;
+      expect((await request.get(stream, { headers: { ...readerHeaders, Range: "bytes=-8" } })).status()).toBe(206);
+      await memberPage.getByRole("button", { name: "关闭圣经", exact: true }).click();
+      const composer = memberPage.locator(".composer-input-shell textarea");
+      await composer.fill(`@@${title}`);
+      await memberPage.getByRole("button", { name: `${title} 图书解说` }).click();
+      await composer.press("Enter");
+      const card = memberPage.getByRole("button", { name: `听《${title}》解说` });
+      const cover = card.getByRole("img", { name: `《${title}》封面` });
+      await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await card.click();
+      await expect(memberPage.getByRole("dialog", { name: "音乐播放器" }).getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+    } finally {
+      await memberPage.close();
+    }
+    await manager.getByRole("checkbox", { name: `选择《${title}》解说` }).check();
+    await manager.getByRole("button", { name: /移除所选解说/ }).click();
+    await page.getByRole("dialog", { name: "移除图书解说" }).getByRole("button", { name: "确认移除" }).click();
+    await expect(row).toContainText("未上传解说");
+    expect((await request.get(stream, { headers: readerHeaders })).status()).toBe(404);
+  } finally {
+    await request.post("/api/admin/book-narrations/remove", { headers, data: { bookIds: [book.id] } });
+    await request.delete(adminUrl, { headers });
+    await request.delete(`/api/admin/accounts/${reader.account.id}`, { headers });
+  }
+});

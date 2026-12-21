@@ -5,6 +5,7 @@ import type {
   MusicPlaylistSourceKind,
   MusicTrackDTO
 } from "@shared/types";
+import { bookNarrationLabel, type BookNarration } from "@shared/bookNarration";
 import { APP_VERSION } from "@shared/release";
 import { creditedMusicListenMs, isQualifiedMusicPlay } from "@shared/musicPlayback";
 import { shouldWriteMusicProgress, type MusicProgressState } from "@shared/activityLog";
@@ -30,6 +31,8 @@ const MUSIC_FADE_OUT_MS = 900;
 const MUSIC_STATE_SYNC_INTERVAL_MS = 30_000;
 const MUSIC_STALL_TIMEOUT_MS = 15_000;
 const MUSIC_RECOVERY_LIMIT = 2;
+
+type PlayerAudio = MusicTrackDTO | BookNarration;
 
 type MusicPlayerRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
 
@@ -163,13 +166,18 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   const exclusiveAudio = options.exclusiveAudio || getSharedExclusiveAudio();
   const request = options.request || api;
   const runtime = options.runtime || browserRuntime();
-  const streamUrl = options.streamUrl || ((track: MusicTrackDTO) =>
+  const musicStreamUrl = options.streamUrl || ((track: MusicTrackDTO) =>
     `/api/music/tracks/${track.id}/stream?token=${encodeURIComponent(getToken())}`);
+  const streamUrl = (track: PlayerAudio) => "bookId" in track
+    ? `/api/books/${track.bookId}/narration/stream?token=${encodeURIComponent(getToken())}`
+    : musicStreamUrl(track);
+  const sourceKey = (track: PlayerAudio) => "bookId" in track ? `book:${track.bookId}` : String(track.id);
   // Range requests already trigger the worker's complete-file cache fill.
   // A second CACHE_RESOURCE download competes with playback on a weak link.
   const primeTrackCache = options.primeTrackCache;
 
   const currentTrackId = ref<number | null>(null);
+  const currentNarration = ref<BookNarration | null>(null);
   const playbackMode = ref<MusicPlaybackMode>("shuffle");
   const onlyFavorites = ref(false);
   const playing = ref(false);
@@ -191,6 +199,9 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   const currentTrack = computed(() =>
     options.tracks.value.find((track) => track.id === currentTrackId.value) || null
   );
+  const activeAudio = computed(() => currentNarration.value || currentTrack.value);
+  const playbackTitle = computed(() => currentNarration.value
+    ? bookNarrationLabel(currentNarration.value) : currentTrack.value?.title || "");
   const playbackSourceName = computed(() => {
     if (playbackSourceKind.value === "playlist") return playbackPlaylist.value?.name || "聊天室曲库";
     if (playbackSourceKind.value === "favorites" || onlyFavorites.value) return "收藏的曲目";
@@ -227,20 +238,20 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   function scheduleRecovery(delay: number) {
     if (!playbackIntended || disposed || recoveryTimer !== undefined) return;
     const target = audio;
-    const trackId = currentTrackId.value;
+    const source = target?.dataset.trackId;
     const generation = accountGeneration;
     const progress = target?.currentTime || 0;
     recoveryTimer = runtime.setTimeout(() => {
       recoveryTimer = undefined;
       if (!target || target !== audio || generation !== accountGeneration ||
-          trackId !== currentTrackId.value || !playbackIntended || disposed) return;
+          source !== target.dataset.trackId || !playbackIntended || disposed) return;
       if (!target.error && !target.paused && target.currentTime > progress + 0.1) return;
       if (recoveryAttempts >= MUSIC_RECOVERY_LIMIT) {
         pause(true);
         error.value = "网络中断，请点击播放继续";
         return;
       }
-      const track = currentTrack.value;
+      const track = activeAudio.value;
       if (!track) return;
       recoveryAttempts++;
       pendingRestoredProgressMs = Math.max(0, target.currentTime * 1000);
@@ -260,6 +271,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   }
 
   function setCurrentTrack(trackId: number | null) {
+    currentNarration.value = null;
     currentTrackId.value = trackId;
     notifyCurrentTrackChanged();
   }
@@ -285,7 +297,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   }
 
   function playbackStateSnapshot(accountId = activeAccountId): MusicPlaybackStateDTO | null {
-    if (!accountId) return null;
+    if (!accountId || currentNarration.value) return null;
     const trackId = currentTrack.value?.id || null;
     const currentBelongsToQueue = !trackId || playableTracks.value.some((track) => track.id === trackId);
     const sourceKind = currentBelongsToQueue ? playbackSourceKind.value : "library";
@@ -314,7 +326,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     }).catch(() => null);
     if (!result?.state || activeAccountId !== accountId || accountGeneration !== generation || disposed) return;
     playbackServerUpdatedAt.value = result.state.updatedAt;
-    if (!result.accepted && !playing.value) applyPlaybackState(result.state);
+    if (!result.accepted && !playing.value && !currentNarration.value) applyPlaybackState(result.state);
   }
 
   function persistPlaybackState(syncNow = false) {
@@ -413,7 +425,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     const state = local && (!server || Date.parse(local.updatedAt) > Date.parse(server.updatedAt))
       ? local
       : server;
-    if (state) {
+    if (state && !currentNarration.value) {
       applyPlaybackState(state);
       if (state === local) void syncPlaybackState(state, accountId, generation);
     }
@@ -442,7 +454,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     if (!runtime.mediaSession || !runtime.createMediaMetadata) return;
     syncMusicMediaSession(
       runtime.mediaSession,
-      { title: currentTrack.value?.title || "", playing: playing.value },
+      { title: playbackTitle.value, playing: playing.value },
       runtime.createMediaMetadata
     );
   }
@@ -638,17 +650,18 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     clearRecovery();
     playing.value = false;
     loading.value = false;
-    error.value = code === 3 || code === 4
+    error.value = currentNarration.value ? "暂时无法播放这本书的解说" : code === 3 || code === 4
       ? "歌曲文件无法解码或格式不支持，请切换歌曲"
       : "歌曲加载中断，请点击播放继续";
     exclusiveAudio.deactivate("music");
     notifyListeningChanged();
   }
 
-  function setAudioTrack(track: MusicTrackDTO) {
+  function setAudioTrack(track: PlayerAudio) {
     initializeAudio();
-    if (!audio || audio.dataset.trackId === String(track.id)) return;
-    void primeTrackCache?.(track);
+    const key = sourceKey(track);
+    if (!audio || audio.dataset.trackId === key) return;
+    if (!("bookId" in track)) void primeTrackCache?.(track);
     clearRecovery();
     recoveryAttempts = 0;
     recoveringSource = false;
@@ -656,13 +669,14 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     if (playSession && audio.dataset.trackId) void reportProgress(playSession, audio, "changed");
     clearFade();
     audio.src = streamUrl(track);
-    audio.dataset.trackId = String(track.id);
+    audio.dataset.trackId = key;
     // play() performs source selection; avoid resetting the background media session with load().
-    beginPlaySession(track);
+    if ("bookId" in track) playSession = null;
+    else beginPlaySession(track);
   }
 
   async function play(playOptions?: { fadeIn?: boolean; recovering?: boolean }) {
-    const track = currentTrack.value;
+    const track = activeAudio.value;
     if (!track) {
       error.value = "歌单还是空的";
       return;
@@ -697,7 +711,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
         disposed ||
         generation !== accountGeneration ||
         targetAudio !== audio ||
-        currentTrackId.value !== track.id || attempt !== playAttempt || !playbackIntended
+        targetAudio.dataset.trackId !== sourceKey(track) || attempt !== playAttempt || !playbackIntended
       ) {
         return;
       }
@@ -720,7 +734,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       }
     } catch (playError) {
       if (disposed || generation !== accountGeneration || targetAudio !== audio ||
-          currentTrackId.value !== track.id || attempt !== playAttempt || !playbackIntended) return;
+          targetAudio.dataset.trackId !== sourceKey(track) || attempt !== playAttempt || !playbackIntended) return;
       recoveringSource = false;
       if (targetAudio.error) {
         handleError();
@@ -733,7 +747,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       playing.value = false;
       error.value = playError instanceof Error && playError.name === "NotAllowedError"
         ? "请再次点击播放"
-        : "歌曲暂时无法播放";
+        : currentNarration.value ? "暂时无法播放这本书的解说" : "歌曲暂时无法播放";
     }
   }
 
@@ -785,7 +799,15 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     error.value = "";
   }
 
+  function seekNarration(positionMs: number) {
+    const duration = currentPlaybackDurationMs();
+    if (audio && currentNarration.value && duration > 0 && Number.isFinite(positionMs)) {
+      audio.currentTime = Math.max(0, Math.min(positionMs, duration)) / 1000;
+    }
+  }
+
   async function shiftTrack(delta: number, continuePlaying = playing.value) {
+    if (currentNarration.value) return;
     if (delta < 0) {
       const previous = takePreviousMusicTrack(
         playbackHistoryIds.value,
@@ -849,6 +871,12 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     // Keep Now Playing active until the synchronous continuation has selected its source.
     if (playSession && audio) void reportProgress(playSession, audio, "ended");
     notifyListeningChanged();
+    if (currentNarration.value) {
+      playing.value = false;
+      loading.value = false;
+      exclusiveAudio.deactivate("music");
+      return;
+    }
     if (options.onTrackEnded?.() === true) {
       if (!playbackIntended) {
         playing.value = false;
@@ -872,6 +900,15 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       exclusiveAudio.deactivate("music");
       notifyListeningChanged();
     }
+  }
+
+  function playNarration(narration: BookNarration) {
+    if (!currentNarration.value) persistPlaybackState(true);
+    currentNarration.value = narration;
+    currentTrackId.value = null;
+    pendingRestoredProgressMs = 0;
+    notifyCurrentTrackChanged();
+    void play();
   }
 
   function selectTrack(track: MusicTrackDTO) {
@@ -976,6 +1013,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   }
 
   function reconcileTracks() {
+    if (currentNarration.value) return;
     const previousId = currentTrackId.value;
     const wasPlaying = playing.value;
     const byId = new Map(options.tracks.value.map((track) => [track.id, track]));
@@ -1087,7 +1125,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
   });
 
   const stopMediaSessionWatch = watch(
-    [() => currentTrack.value?.title || "", playing],
+    [playbackTitle, playing],
     syncCurrentMediaSession,
     { flush: "sync" }
   );
@@ -1096,6 +1134,8 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
     state: {
       currentTrackId,
       currentTrack,
+      currentNarration,
+      playbackTitle,
       playableTracks,
       playbackMode,
       playbackSourceKind,
@@ -1123,6 +1163,8 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       togglePlayback,
       shiftTrack,
       selectTrack,
+      playNarration,
+      seekNarration,
       replaceCurrentTrack,
       reconcileTracks,
       handlePlaylistDeleted,

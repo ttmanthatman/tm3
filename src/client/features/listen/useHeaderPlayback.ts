@@ -29,10 +29,11 @@ export function useHeaderPlayback(options: {
   const source = computed(() => lastSource.value === "bible" && !options.bible()?.active ? "music" : lastSource.value);
   const playing = computed(() => music.state.playing.value || friend.state.playing.value || !!options.bible()?.playing);
   const available = computed(() => source.value === "bible" ? !!options.bible()?.active
-    : source.value === "friend" ? !!friend.state.currentProgram.value : !!music.state.currentTrack.value);
+    : source.value === "friend" ? !!friend.state.currentProgram.value : !!music.state.playbackTitle.value);
   const title = computed(() => source.value === "bible" ? "有声圣经"
-    : source.value === "friend" ? friend.state.currentProgram.value?.title || "良友电台" : music.state.currentTrack.value?.title || "暂无播放内容");
+    : source.value === "friend" ? friend.state.currentProgram.value?.title || "良友电台" : music.state.playbackTitle.value || "暂无播放内容");
   function canShift(delta: number) {
+    if (source.value === "music" && music.state.currentNarration.value) return false;
     if (source.value !== "friend") {
       const session = options.canShiftSession(delta);
       if (session !== null) return session;

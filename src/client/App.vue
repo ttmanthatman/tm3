@@ -99,7 +99,9 @@ import AvatarImage from "./components/ui/AvatarImage.vue";
 import ChannelIcon from "./components/ui/ChannelIcon.vue";
 import { useVoiceRecording } from "./features/voice/useVoiceRecording";
 import { useUploads, type UploadFileOptions } from "./features/uploads/useUploads";
-import { messageEffect, useComposer } from "./features/composer/useComposer";
+import type { BookNarration } from "@shared/bookNarration";
+import { useBookNarrations } from "./features/books/useBookNarrations";
+import { messageEffect, useComposer, type ComposerAudioMention } from "./features/composer/useComposer";
 import { useAuth } from "./features/auth/useAuth";
 import BibleChatSeparator from "./features/bible/BibleChatSeparator.vue";
 import { useBibleWorkspaceIntegration } from "./features/bible/useBibleWorkspaceIntegration";
@@ -481,7 +483,8 @@ const isReceptionInviteRoute = window.location.pathname === "/visit" || window.l
 const receptionInviteToken = receptionInviteRouteMatch?.[1] || "";
 const input = ref("");
 const composerFocused = ref(false);
-const selectedMusicMention = ref<MusicTrackDTO | null>(null);
+const selectedMusicMention = ref<ComposerAudioMention | null>(null);
+const bookNarrations = useBookNarrations(() => store.account?.id);
 // 「/听」草稿可反复 @@ 选歌，按选择顺序累积；普通消息仍只允许一首（selectedMusicMention）
 const listenMusicMentions = ref<MusicTrackDTO[]>([]);
 const composerCaret = ref(0);
@@ -491,6 +494,9 @@ const replyTo = ref<MessageDTO | null>(null);
 const musicMentionToken = computed(() => (
   selectedMusicMention.value && !isListenDraft(input.value) ? null : musicMentionTokenAtCursor(input.value, composerCaret.value)
 ));
+watch(() => !!musicMentionToken.value && !isListenDraft(input.value), open => {
+  if (open) void bookNarrations.reload();
+});
 const showChannels = ref(false);
 const showFavorites = ref(false);
 const showGraceFavorites = ref(false);
@@ -605,6 +611,7 @@ const {
 } = useSermon({ getSocket: () => store.socket });
 const sermonWorkspaceOpen = ref(false);
 const bookWorkspaceOpen = ref(false);
+watch(bookWorkspaceOpen, open => { if (open) void bookNarrations.reload(); });
 const { bookLocation } = useBookNavigation(() => store.account?.id, openBookWorkspace);
 const sermonEntryOpen = ref(false);
 // 首次打开后才挂载讲道台 chunk（懒加载），之后保持挂载以保留滑入滑出过渡。
@@ -1391,6 +1398,7 @@ const {
   stopRecording,
   audioFile,
   sortedMusicTracks: () => sortedMusicTracks.value,
+  bookNarrations: () => bookNarrations.books.value,
   chooseActiveSuggestion: () => chooseActiveComposerSuggestion()
 });
 const serverVersion = ref<VersionDTO | null>(null);
@@ -1999,6 +2007,21 @@ const listenSession = useListenSession<MusicTrackDTO>({
   },
   onUnavailable: (message) => alert(message)
 });
+
+function startBookNarration(narration: BookNarration) {
+  listenSession.stop();
+  musicPlayer.controls.playNarration(narration);
+  musicPlayerExpanded.value = true;
+}
+
+function isNarrationPlaying(bookId: number) {
+  return musicPlayer.state.currentNarration.value?.bookId === bookId && musicPlaying.value;
+}
+
+function toggleBookNarration(narration: BookNarration) {
+  if (isNarrationPlaying(narration.bookId)) pauseMusic(true);
+  else startBookNarration(narration);
+}
 
 function listenSessionFor(message: MessageDTO) {
   const current = listenSession.current.value;
@@ -3648,13 +3671,13 @@ async function startServerUpdate() {
   }
 }
 
-function chooseMusicMentionSuggestion(track: MusicTrackDTO) {
+function chooseMusicMentionSuggestion(track: ComposerAudioMention) {
   const token = musicMentionToken.value;
   const start = token?.start ?? input.value.length;
   const end = token?.end ?? input.value.length;
   const mention = `@@${track.title} `;
   input.value = `${input.value.slice(0, start)}${mention}${input.value.slice(end)}`;
-  if (listenComposerActive.value) listenMusicMentions.value = [...listenMusicMentions.value, track];
+  if (listenComposerActive.value && "id" in track) listenMusicMentions.value = [...listenMusicMentions.value, track];
   else selectedMusicMention.value = track;
   composerPanel.value = null;
   composerSuggestionSuppressed.value = true;
@@ -5355,6 +5378,8 @@ const messageRowBindings = {
   messageContentHtml,
   messageRichTextSegments,
   linkPreviewFor,
+  isNarrationPlaying,
+  toggleNarration: toggleBookNarration,
   musicMentionTextHtml,
   musicMentionTitle,
   musicMentionBackground,
@@ -5808,6 +5833,10 @@ const messageRowBindings = {
       :split-available="bibleSplitAvailable"
       @toggle-fullscreen="readingLayout.toggleFullscreen('book')"
       @close="closeBookWorkspace"
+      :narrations="bookNarrations.byBookId.value"
+      :narration-error="bookNarrations.error.value"
+      @refresh-narrations="bookNarrations.reload(true)"
+      @play-narration="startBookNarration"
       @reading-change="handleBookReadingChange"
     />
 

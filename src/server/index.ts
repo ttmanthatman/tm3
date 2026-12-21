@@ -33,6 +33,9 @@ import { registerBibleTopicRoutes } from "./routes/bibleTopics.js";
 import { registerBibleRoutes } from "./routes/bible.js";
 import { registerBibleAudioRoutes } from "./routes/bibleAudio.js";
 import { chatRecordItemRef, registerForwardRoutes } from "./routes/forward.js";
+import { registerBookNarrationRoutes } from "./routes/bookNarrations.js";
+import { BookNarrationUnavailableError, createBookNarrations } from "./services/bookNarrations.js";
+import { bookNarrationLabel, bookNarrationShare } from "../shared/bookNarration.js";
 import { registerBooksRoutes } from "./routes/books.js";
 import { registerAudiobookRoutes } from "./routes/audiobooks.js";
 import { createTtsSettingsStore } from "./audiobooks/ttsSettings.js";
@@ -281,6 +284,7 @@ function socketCorsOrigin(origin: string | undefined, callback: (error: Error | 
 }
 
 const prisma = new PrismaClient();
+const bookNarrations = createBookNarrations(prisma, path.join(STORAGE_ROOT, "book-narrations"));
 const appearanceService = createAppearanceService({ prisma });
 const aiSettingsStore = createAiSettingsStore({ prisma, secret: AI_SETTINGS_SECRET });
 const ttsSettingsStore = createTtsSettingsStore(prisma, aiSettingsStore);
@@ -329,6 +333,7 @@ const app = Fastify({
 imageProcessingLog.warn = (data, message) => app.log.warn(data, message);
 
 app.setErrorHandler((error, request, reply) => {
+  if (error instanceof BookNarrationUnavailableError) return reply.code(404).send({ success: false, message: error.message });
   if (error instanceof z.ZodError) {
     return reply.code(400).send({ success: false, message: "invalid request", issues: error.issues });
   }
@@ -586,6 +591,7 @@ async function resolveMusicTrack(trackId: number) {
 async function cleanTextMessagePayload(input: unknown) {
   const payload = cleanMessagePayload(input);
   if (!input || typeof input !== "object" || Array.isArray(input)) return payload;
+  if ((input as { kind?: unknown }).kind === "book_narration") return bookNarrations.share(input);
   if ((input as { kind?: unknown }).kind === "book_note") return bookNoteShareSchema.parse(input);
   if ((input as { kind?: unknown }).kind === "listen_playlist") return cleanListenPlaylistPayload(input, resolveMusicTrack);
   if ((input as { kind?: unknown }).kind === "bible_passage") return cleanBiblePassagePayload(input);
@@ -3619,7 +3625,9 @@ app.post("/api/messages", { preHandler: requireAuth }, async (request, reply) =>
   }
   const textPayload = body.type === "text" ? await cleanTextMessagePayload(body.payload) : undefined;
   const biblePassage = biblePassageMessagePayload(textPayload);
-  const content = biblePassage ? biblePassageMessageContent(biblePassage) : cleanText(body.content);
+  const narration = bookNarrationShare(textPayload);
+  const content = narration ? cleanText(bookNarrationLabel(narration))
+    : biblePassage ? biblePassageMessageContent(biblePassage) : cleanText(body.content);
   if (!content.replace(/<[^>]*>/g, "").trim() && !/<br\s*\/?>/i.test(content)) return reply.code(400).send({ success: false, message: "消息不能为空" });
   if (body.type === "prayer") {
     const payload = cleanPrayerPayload(body.payload);
@@ -4014,6 +4022,11 @@ registerBooksRoutes(app, {
   requireAdmin,
   authFor: (request) => (request as AuthedRequest).auth,
   imageWebpEffort: IMAGE_WEBP_EFFORT
+});
+
+registerBookNarrationRoutes(app, {
+  narrations: bookNarrations, requireAuth, requireMediaAuth, requireAdmin,
+  isAdmin: request => (request as AuthedRequest).auth.isAdmin
 });
 
 registerTtsSettingsRoutes(app, { requireAdmin, store: ttsSettingsStore });
@@ -4746,7 +4759,8 @@ io.on("connection", async (socket: Socket) => {
       // 「/听」清单的正文摘要按服务端解析后的引用重写，保证通知/回复预览与卡片一致
       const listenPlaylist = body.type === "text" ? listenPlaylistPayload(payload) : null;
       const biblePassage = body.type === "text" ? biblePassageMessagePayload(payload) : null;
-      const content = study?.content ?? handwriting?.content ?? (biblePassage
+      const narration = body.type === "text" ? bookNarrationShare(payload) : null;
+      const content = study?.content ?? handwriting?.content ?? (narration ? cleanText(bookNarrationLabel(narration)) : biblePassage
         ? biblePassageMessageContent(biblePassage)
         : listenPlaylist ? listenPlaylistContent(listenPlaylist.items, listenPlaylist.note) : cleanText(body.content || ""));
       const channelId = study?.channelId ?? body.channelId;
@@ -4795,7 +4809,7 @@ io.on("connection", async (socket: Socket) => {
     } catch (error) {
       ack?.({
         success: false,
-        ...(error instanceof HandwritingValidationError || error instanceof BiblePassageValidationError || error instanceof z.ZodError ? { code: "not_sent" } : {}),
+        ...(error instanceof HandwritingValidationError || error instanceof BiblePassageValidationError || error instanceof BookNarrationUnavailableError || error instanceof z.ZodError ? { code: "not_sent" } : {}),
         message: error instanceof Error ? error.message : "发送失败"
       });
     }

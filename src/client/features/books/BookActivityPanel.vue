@@ -55,7 +55,7 @@ function coverage(spans: ReadingSpan[]) {
       <div class="picker">
         <select v-model="selected" aria-label="选择图书" :disabled="!catalog.length">
           <option v-for="book in catalog" :key="book.id" :value="book.id">
-            {{ book.title }}{{ book.author ? ' · ' + book.author : '' }}{{ book.isPublished ? '' : '（已下架）' }}
+            {{ book.title }}{{ book.author ? ' · ' + book.author : '' }}{{ book.isPublished ? '' : '（未上架）' }}
           </option>
         </select>
         <button type="button" aria-label="刷新阅读情况" :disabled="loading" @click="refresh++"><RefreshCw aria-hidden="true" :size="17" /></button>

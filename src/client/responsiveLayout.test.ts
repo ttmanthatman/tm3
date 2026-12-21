@@ -589,7 +589,7 @@ test("music favorites persist per account and can constrain the playback queue",
 test("the mini panel omits the changing listener marquee", () => {
   assert.doesNotMatch(musicMiniPanel, /currentMusicListenerStatus|music-player-listener-marquee/);
   assert.doesNotMatch(musicMiniPanel, /正在播放/);
-  assert.match(musicMiniPanel, /<small v-else-if="!playing && currentTrack" class="music-mini-panel-status">已暂停<\/small>/);
+  assert.match(musicMiniPanel, /<small v-else-if="!playing && \(currentTrack \|\| currentNarration\)" class="music-mini-panel-status">已暂停<\/small>/);
 });
 
 test("long music titles scroll inside the mini panel", () => {

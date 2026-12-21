@@ -73,7 +73,7 @@ async function createHarness(options: { admin?: boolean } = {}) {
   let nextId = 1;
   const prisma = {
     book: {
-      findMany: async ({ where }: { where?: { isPublished?: boolean; deletedAt?: null } } = {}) => [...rows.values()].filter(row => !where || (row.isPublished === where.isPublished && row.deletedAt === null)),
+      findMany: async ({ where }: { where?: { isPublished?: boolean; deletedAt?: null } } = {}) => [...rows.values()].filter(row => !where || ((where.isPublished === undefined || row.isPublished === where.isPublished) && row.deletedAt === null)),
       updateMany: async ({ where, data }: { where: { id: number; deletedAt?: null | { not: null } }; data: Partial<BookRow> }) => {
         const row = rows.get(where.id);
         if (!row || (where.deletedAt === null && row.deletedAt !== null) || (where.deletedAt && row.deletedAt === null)) return { count: 0 };
@@ -93,7 +93,7 @@ async function createHarness(options: { admin?: boolean } = {}) {
           publicationRevision: (data.publicationRevision as string | null) ?? null,
           createdAt: new Date(),
           createdById: (data.createdById as number | null) ?? null,
-          isPublished: true,
+          isPublished: data.isPublished !== false,
           deletedAt: null,
           progress: []
         };
@@ -453,9 +453,11 @@ test("unpublish and republish retain identity and bytes; ordinary readers cannot
   const book = (await upload(app, "book.epub", epub)).json().book;
   const url = `/api/admin/books/${book.id}`;
   assert.equal((await app.inject({ method: "PATCH", url, payload: { action: "unpublish" } })).statusCode, 200);
-  assert.equal((await app.inject("/api/books")).json().books.length, 0);
+  assert.equal((await app.inject("/api/books")).json().books[0].isPublished, false);
+  assert.equal((await app.inject(`/api/books/${book.id}/file`)).statusCode, 200);
   assert.equal((await app.inject("/api/admin/books")).json().books[0].isPublished, false);
   options.admin = undefined; // Authenticated ordinary reader.
+  assert.equal((await app.inject("/api/books")).json().books.length, 0);
   for (const suffix of ["file", "cover", "notes", "notes/v2", "progress/v2"]) {
     assert.equal((await app.inject(`/api/books/${book.id}/${suffix}`)).statusCode, 404);
   }
@@ -469,8 +471,9 @@ test("unpublish and republish retain identity and bytes; ordinary readers cannot
   for (const action of ["publish", "unpublish", "restore"]) assert.equal((await app.inject({ method: "PATCH", url, payload: { action } })).statusCode, 403);
 });
 
-test("reading guides require a published book and follow its EPUB revision", async () => {
-  const { app, dir, rows } = await createHarness({ admin: true });
+test("reading guides enforce book visibility and follow its EPUB revision", async () => {
+  const options: { admin?: boolean } = { admin: true };
+  const { app, dir, rows } = await createHarness(options);
   const denied = await createHarness({ admin: false });
   try {
     const book = (await upload(app, "guide.epub", await buildEpub())).json().book;
@@ -491,6 +494,8 @@ test("reading guides require a published book and follow its EPUB revision", asy
     fs.writeFileSync(path.join(dir, `${book.publicationRevision}.json`), JSON.stringify(singleSectionGuide));
     assert.deepEqual((await app.inject(url)).json(), { guide: singleSectionGuide });
     rows.get(book.id)!.isPublished = false;
+    assert.deepEqual((await app.inject(url)).json(), { guide: singleSectionGuide });
+    options.admin = undefined;
     assert.equal((await app.inject(url)).statusCode, 404);
   } finally {
     await app.close();

@@ -32,11 +32,11 @@ const emit = defineEmits<{
   "open-manager": [];
 }>();
 
-const { currentTrack, currentTrackId, playableTracks, playbackMode, playbackSourceKind, playbackSourceName, playbackPlaylistId, playing, loading, error } = props.player.state;
+const { currentTrack, currentTrackId, currentNarration, playbackTitle, playableTracks, playbackMode, playbackSourceKind, playbackSourceName, playbackPlaylistId, playing, loading, error } = props.player.state;
 const controls = props.player.controls;
 const { kind: timerKind, label: timerLabel } = props.sleepTimer.state;
 
-const title = computed(() => currentTrack.value?.title || "歌单还是空的");
+const title = computed(() => playbackTitle.value || "歌单还是空的");
 const titleScrolling = computed(() => Array.from(title.value).length > 14);
 
 const queue = computed(() => playableTracks.value);
@@ -78,15 +78,32 @@ function refreshSongProgress() {
   currentSongProgress.value = durationMs > 0 ? Math.min(100, Math.round((controls.currentPlaybackTimeMs() / durationMs) * 100)) : 0;
 }
 let progressTimer: number | undefined;
+const narrationPosition = ref(0);
+const narrationDuration = ref(0);
+function refreshProgress() {
+  refreshSongProgress();
+  narrationPosition.value = controls.currentPlaybackTimeMs();
+  narrationDuration.value = controls.currentPlaybackDurationMs();
+}
+function seekNarration(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  controls.seekNarration(value);
+  refreshProgress();
+}
+function clockTime(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 function stopSongProgressTimer() {
   if (progressTimer !== undefined) window.clearInterval(progressTimer);
   progressTimer = undefined;
 }
-watch([timerKind, playing], ([kind, isPlaying]) => {
+watch([timerKind, playing, currentNarration], ([kind, isPlaying, narration]) => {
   stopSongProgressTimer();
-  if (kind !== "tracks" || !isPlaying) return;
-  refreshSongProgress();
-  progressTimer = window.setInterval(refreshSongProgress, 1000);
+  refreshProgress();
+  if (!narration && (kind !== "tracks" || !isPlaying)) return;
+  progressTimer = window.setInterval(refreshProgress, narration ? 250 : 1000);
 }, { immediate: true });
 onBeforeUnmount(stopSongProgressTimer);
 
@@ -133,8 +150,8 @@ function playTrack(track: MusicTrackDTO) {
 
 <template>
   <Teleport to="body">
-    <div class="music-mini-backdrop" aria-hidden="true" @click="emit('close')"></div>
-    <section class="music-mini-panel" data-music-player role="dialog" aria-label="音乐播放器" :style="panelStyle" @click.stop>
+    <div class="music-mini-backdrop" :class="{ 'narration-backdrop': currentNarration }" aria-hidden="true" @click="emit('close')"></div>
+    <section class="music-mini-panel" :class="{ 'narration-panel': currentNarration }" data-music-player role="dialog" aria-label="音乐播放器" :style="panelStyle" @click.stop>
       <button class="icon-btn music-mini-panel-close" type="button" aria-label="关闭播放器" @click="emit('close')"><X :size="18" /></button>
 
       <div class="music-mini-panel-title">
@@ -146,12 +163,12 @@ function playTrack(track: MusicTrackDTO) {
         </strong>
         <small v-if="error" class="music-mini-panel-status error">{{ error }}</small>
         <small v-else-if="loading" class="music-mini-panel-status">正在缓冲…</small>
-        <small v-else-if="!playing && currentTrack" class="music-mini-panel-status">已暂停</small>
+        <small v-else-if="!playing && (currentTrack || currentNarration)" class="music-mini-panel-status">已暂停</small>
       </div>
 
       <div class="music-mini-panel-transport">
-        <button class="icon-btn" type="button" :disabled="!playableTracks.length" aria-label="上一曲" @click="controls.shiftTrack(-1)"><ChevronLeft :size="20" /></button>
-        <button class="icon-btn music-main-control" type="button" :disabled="!currentTrack" :aria-label="playing ? '暂停' : '播放'" @click="controls.togglePlayback()">
+        <button class="icon-btn" type="button" :disabled="!!currentNarration || !playableTracks.length" aria-label="上一曲" @click="controls.shiftTrack(-1)"><ChevronLeft :size="20" /></button>
+        <button class="icon-btn music-main-control" type="button" :disabled="!currentTrack && !currentNarration" :aria-label="playing ? '暂停' : '播放'" @click="controls.togglePlayback()">
           <Pause v-if="playing" :size="21" />
           <Play v-else :size="21" />
         </button>
@@ -163,10 +180,16 @@ function playTrack(track: MusicTrackDTO) {
           :aria-label="currentTrack?.favorited ? '取消收藏当前歌曲' : '收藏当前歌曲'"
           @click="currentTrack && emit('toggle-favorite', currentTrack)"
         ><Heart :size="19" :fill="currentTrack?.favorited ? 'currentColor' : 'none'" /></button>
-        <button class="icon-btn" type="button" :disabled="!playableTracks.length" aria-label="下一曲" @click="controls.shiftTrack(1)"><ChevronRight :size="20" /></button>
+        <button class="icon-btn" type="button" :disabled="!!currentNarration || !playableTracks.length" aria-label="下一曲" @click="controls.shiftTrack(1)"><ChevronRight :size="20" /></button>
       </div>
 
-      <div class="music-mini-panel-modes" role="group" aria-label="播放方式">
+      <label v-if="currentNarration" class="narration-progress">
+        <span>{{ clockTime(narrationPosition) }}</span>
+        <input type="range" aria-label="解说进度" :aria-valuetext="clockTime(narrationPosition)"
+          min="0" :max="narrationDuration || 1" step="100" :value="narrationPosition" :disabled="!narrationDuration" @input="seekNarration" />
+        <span>{{ clockTime(narrationDuration) }}</span>
+      </label>
+      <div v-if="!currentNarration" class="music-mini-panel-modes" role="group" aria-label="播放方式">
         <button
           v-for="mode in modes"
           :key="mode"
@@ -255,3 +278,10 @@ function playTrack(track: MusicTrackDTO) {
     </section>
   </Teleport>
 </template>
+
+<style scoped>
+.narration-backdrop { z-index: 88; }
+.narration-panel { z-index: 89; }
+.narration-progress { display: flex; align-items: center; gap: .5rem; margin: .65rem 0; font: inherit; font-size: .8em; font-variant-numeric: tabular-nums; }
+.narration-progress input { min-width: 0; flex: 1; accent-color: #285f58; }
+</style>

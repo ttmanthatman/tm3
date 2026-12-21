@@ -18,7 +18,7 @@ interface AudiobookRouteDeps {
   directory: string;
   requireAuth: preHandlerHookHandler;
   requireAdmin: preHandlerHookHandler;
-  authFor(request: FastifyRequest): { accountId: number; isGuest: boolean };
+  authFor(request: FastifyRequest): { accountId: number; isGuest: boolean; isAdmin: boolean };
   synthesize?: Parameters<typeof createAudiobookLibrary>[2];
   loadApiKey?: Parameters<typeof createAudiobookLibrary>[3];
   loadProfile?: Parameters<typeof createAudiobookLibrary>[4];
@@ -46,7 +46,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
 
   async function shelfAudiobooks(ids?: number[]) {
     const candidates = await deps.prisma.book.findMany({
-      where: { isPublished: true, deletedAt: null, publicationRevision: { not: null }, id: ids ? { in: ids } : undefined },
+      where: { deletedAt: null, publicationRevision: { not: null }, id: ids ? { in: ids } : undefined },
       select: { id: true, publicationRevision: true }
     });
     const available = await Promise.all(candidates.map(book => library.hasPlan(book.publicationRevision)));
@@ -64,12 +64,12 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
     const parsed = changeSynthesis.safeParse(request.body);
     if (!parsed.success) return fail(reply, 400, "请选择有效的有声书");
     const ids = [...new Set(parsed.data.bookIds)];
-    if ((await shelfAudiobooks(ids)).length !== ids.length) return fail(reply, 409, "部分图书已下架或尚未绑定有声书，请刷新书架");
+    if ((await shelfAudiobooks(ids)).length !== ids.length) return fail(reply, 409, "部分图书已移入回收站或尚未绑定有声书，请刷新书架");
     await synthesis.setEnabled(ids, parsed.data.enabled);
     return { success: true };
   });
 
-  async function findBook(request: FastifyRequest, reply: FastifyReply, forAdmin = false) {
+  async function findBook(request: FastifyRequest, reply: FastifyReply) {
     const params = z.object({ id: z.coerce.number().int().positive().max(2147483647) }).safeParse(request.params);
     if (!params.success) {
       fail(reply, 400, "无效的图书 ID");
@@ -79,7 +79,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
       where: { id: params.data.id },
       select: { publicationRevision: true, fileName: true, title: true, isPublished: true, deletedAt: true }
     });
-    if (!book || book.deletedAt || (!forAdmin && !book.isPublished)) {
+    if (!book || book.deletedAt || (!book.isPublished && !deps.authFor(request).isAdmin)) {
       fail(reply, 404, "图书不存在");
       return null;
     }
@@ -141,7 +141,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
   });
 
   app.get(adminRoute, admin, async (request, reply) => {
-    const edition = await findBook(request, reply, true);
+    const edition = await findBook(request, reply);
     if (!edition) return;
     const book = await library.index(edition);
     return reply.header("Cache-Control", "private, no-store").send({
@@ -152,7 +152,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
   });
 
   app.post(`${adminRoute}/bind`, admin, async (request, reply) => {
-    const edition = await findBook(request, reply, true);
+    const edition = await findBook(request, reply);
     if (!edition) return;
     const body = z.strictObject({ token: z.guid() }).safeParse(request.body);
     if (!body.success) return fail(reply, 400, "无效的导入预览");
@@ -174,7 +174,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
   });
 
   app.delete(`${adminRoute}/preview/:token`, admin, async (request, reply) => {
-    const edition = await findBook(request, reply, true);
+    const edition = await findBook(request, reply);
     if (!edition) return;
     const token = z.guid().safeParse((request.params as { token: string }).token);
     if (!token.success) return fail(reply, 400, "无效的导入预览");
@@ -188,7 +188,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
   });
 
   app.get(`${adminRoute}/export`, admin, async (request, reply) => {
-    const edition = await findBook(request, reply, true);
+    const edition = await findBook(request, reply);
     if (!edition) return;
     const book = await library.index(edition);
     if (!book) return fail(reply, 404, "此书尚未导入有声书预处理文件");
@@ -198,7 +198,7 @@ export function registerAudiobookRoutes(app: FastifyInstance, deps: AudiobookRou
   });
 
   const receiveImport = (preview: boolean) => async (request: FastifyRequest, reply: FastifyReply) => {
-    const edition = await findBook(request, reply, true);
+    const edition = await findBook(request, reply);
     if (!edition) return;
     if (!preview && !edition.revision) return fail(reply, 409, "请先上传预览并确认绑定，以校验此书版本");
     if (!request.isMultipart()) return fail(reply, 400, "请选择有声书文件");

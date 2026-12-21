@@ -10,7 +10,7 @@ export function registerBookActivityRoutes(app: FastifyInstance, { prisma, requi
     const book = params.safeParse(request.params), body = activityBatch.safeParse(request.body);
     if (!book.success || !body.success) return reply.code(400).send({ message: "阅读记录无效" });
     const { id } = book.data;
-    if (!await prisma.book.findFirst({ where: { id, isPublished: true, deletedAt: null }, select: { id: true } })) {
+    if (!await prisma.book.findFirst({ where: { id, deletedAt: null, ...(authFor(request).isAdmin ? {} : { isPublished: true }) }, select: { id: true } })) {
       return reply.code(404).send({ message: "图书不存在" });
     }
     await service.record(id, authFor(request).accountId, body.data);

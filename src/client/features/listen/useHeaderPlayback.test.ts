@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectScope, reactive, ref } from "vue";
+import { computed, effectScope, reactive, ref } from "vue";
 import type { MusicPlayer } from "../music/useMusicPlayer.js";
 import type { FriendPlayer } from "../friend/useFriendPlayer.js";
 import { useHeaderPlayback } from "./useHeaderPlayback.js";
@@ -8,8 +8,9 @@ import { useHeaderPlayback } from "./useHeaderPlayback.js";
 test("header playback follows the active source, remembers paused radio and respects mixed-session boundaries", () => {
   const calls: string[] = [];
   const currentTrack = ref<{ title: string } | null>({ title: "恩典" });
+  const narration = ref<{ bookId: number; title: string } | null>(null);
   const music = {
-    state: { playing: ref(true), currentTrack, playableTracks: ref([1, 2]) },
+    state: { playing: ref(true), currentNarration: narration, playbackTitle: computed(() => narration.value?.title || currentTrack.value?.title || ""), playableTracks: ref([1, 2]) },
     controls: { togglePlayback: () => calls.push("song-toggle"), shiftTrack: (delta: number) => calls.push(`song:${delta}`) }
   } as unknown as MusicPlayer;
   const friend = {
@@ -51,5 +52,11 @@ test("header playback follows the active source, remembers paused radio and resp
     assert.equal(playback.available.value, false);
     playback.toggle();
     assert.equal(calls.length, 7);
+    narration.value = { bookId: 1, title: "图书解说" };
+    music.state.playing.value = true;
+    assert.equal(playback.title.value, "图书解说");
+    assert.equal(playback.canShift(1), false);
+    playback.toggle();
+    assert.equal(calls.at(-1), "song-toggle");
   } finally { scope.stop(); }
 });
