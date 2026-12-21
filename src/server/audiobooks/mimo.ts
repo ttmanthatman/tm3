@@ -8,7 +8,7 @@ import { loadMimoReference } from "./mimoReferences.js";
 import type { AudiobookSegment } from "./source.js";
 
 export const mimoEmotionInstructions: Record<AudiobookEmotion, string> = {
-  neutral: "普通讲述，平稳自然，不过度表演。",
+  neutral: "",
   happy: "这段台词表现高兴。", excited: "这段台词表现兴奋。", sad: "这段台词表现悲伤。",
   angry: "这段台词表现愤怒。", nervous: "这段台词表现紧张。", fearful: "这段台词表现害怕。",
   surprised: "这段台词表现惊讶。", sarcastic: "这段台词表现讽刺。", desperate: "这段台词表现绝望。",
