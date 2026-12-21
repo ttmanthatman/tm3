@@ -2,13 +2,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AUDIOBOOK_LEGACY_DEFAULT_VOICE } from "../../shared/audiobook.js";
 import { MIMO_CLONE_VOICES } from "../../shared/ttsVoices.js";
-import { settingsForMimo, synthesizeMimo } from "./mimo.js";
+import { mimoNarrationInstruction, settingsForMimo, synthesizeMimo } from "./mimo.js";
 import { digest } from "./source.js";
 
 const segment = { position: { section: "chapter.xhtml", block: 3, part: 0 }, start: 0, end: 6, text: "你好，读者！", blockHash: digest("你好，读者！") };
 const response = (finish = "stop") => new Response(JSON.stringify({ choices: [{ finish_reason: finish,
   message: { audio: { data: Buffer.from("ID3 test audio").toString("base64"), transcript: null } } }],
   usage: { prompt_tokens: 20, completion_tokens: 30, total_tokens: 50 } }));
+
+test("MiMo sends only the narration instruction for default narration and neutral dialogue", async t => {
+  const fetcher = t.mock.method(globalThis, "fetch", async (_url: string, _init: RequestInit) => response());
+  await synthesizeMimo(segment, "白桦", "test-key");
+  await synthesizeMimo({ ...segment, role: "female", emotion: "neutral" }, "茉莉", "test-key");
+
+  const expectedMessages = [
+    { role: "user", content: mimoNarrationInstruction },
+    { role: "assistant", content: segment.text }
+  ];
+  for (const [index, voice] of ["白桦", "茉莉"].entries()) {
+    const request = fetcher.mock.calls[index]?.arguments[1];
+    assert.ok(request);
+    const body = JSON.parse(String(request.body));
+    assert.deepEqual(body.messages, expectedMessages);
+    assert.deepEqual(body.audio, { format: "mp3", voice });
+  }
+});
 
 test("MiMo uses the selected preset, independent emotion instructions and paragraph-only mapping", async t => {
   const fetcher = t.mock.method(globalThis, "fetch", async () => response());
@@ -59,6 +77,7 @@ test("MiMo clone presets reuse their fixed reference for new text and retain par
       const body = requests.at(-1)!;
       assert.equal(body.model, "mimo-v2.5-tts-voiceclone");
       assert.deepEqual(body.audio, { format: "mp3", voice: `data:audio/wav;base64,${reference.toString("base64")}` });
+      assert.equal(body.messages[0]!.content, mimoNarrationInstruction);
       assert.equal(body.messages[1]!.content, text);
       assert.equal(body.referenceDigest, undefined);
     }
