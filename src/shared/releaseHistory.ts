@@ -1480,11 +1480,20 @@ const RELEASE_2_19_5_NOTES = [
   "接龙正文显示微信表情。可多选接龙并发布为标签式合集，各条接龙的报名名单和结束状态独立同步。"
 ] as const
 
+const RELEASE_2_19_6_NOTES = [
+  "接龙可分开填写标题与正文，正文支持 Shift+Enter 换行和可选 Markdown 排版。只填正文时由 DeepSeek 生成标题。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.20.0",
+    date: "2026-12-22",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.19.6",
     date: "2026-12-21",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_19_6_NOTES
   },
   {
     version: "2.19.5",
