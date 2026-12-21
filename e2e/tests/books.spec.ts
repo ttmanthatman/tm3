@@ -1101,7 +1101,10 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
   });
 }
 
-test("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
+// Keep the mocked long shelf observable after WebKit activates the app service worker.
+const narrationTest = test.extend({ serviceWorkers: "block" });
+
+narrationTest("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
   test.setTimeout(60_000);
   page.setDefaultTimeout(10_000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
