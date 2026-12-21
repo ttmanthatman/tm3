@@ -90,7 +90,13 @@ for (const browserName of ["chromium", "webkit"] as const) {
             return destination.stream;
           };
         });
-        await page.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+        await page.route("**/*", route => {
+          const url = new URL(route.request().url());
+          if (url.protocol === "blob:" || url.protocol === "data:" || ["127.0.0.1", "localhost"].includes(url.hostname)) {
+            return route.continue();
+          }
+          return route.abort();
+        });
         await page.goto("/");
         await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
         await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
