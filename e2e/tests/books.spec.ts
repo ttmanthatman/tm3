@@ -8,6 +8,7 @@ import path from "node:path";
 import { io } from "socket.io-client";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { bookShelfAction } from "../book-shelf.js";
+import { prepareChatLogin } from "../helpers/chat.js";
 
 const CONTAINER = `<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -1211,18 +1212,14 @@ narrationTest("图书解说长按上传和播放、带封面分享及批量管�
     }
 
     expect((await request.patch(adminUrl, { headers, data: { action: "publish" } })).ok()).toBe(true);
-    const memberPage = await page.context().browser()!.newPage();
+    const memberPage = await page.context().browser()!.newPage({ baseURL, serviceWorkers: "block" });
     try {
       await blockPublicNetwork(memberPage);
       memberPage.setDefaultTimeout(10_000);
-      await memberPage.goto(baseURL!);
-      await memberPage.getByPlaceholder("用户名").fill(username);
-      await memberPage.getByPlaceholder("密码").fill(password);
-      await memberPage.getByRole("button", { name: "登录", exact: true }).click();
+      readerHeaders.Authorization = `Bearer ${await prepareChatLogin(memberPage, { username, password })}`;
+      await memberPage.goto("/", { waitUntil: "domcontentloaded" });
       await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-      readerHeaders.Authorization = `Bearer ${await memberPage.evaluate(() => localStorage.getItem("team-chat-token"))}`;
       expect((await request.get(stream, { headers: { ...readerHeaders, Range: "bytes=-8" } })).status()).toBe(206);
-      await memberPage.getByRole("button", { name: "关闭圣经", exact: true }).click();
       const composer = memberPage.locator(".composer-input-shell textarea");
       await composer.fill(`@@${title}`);
       await memberPage.getByRole("button", { name: `${title} 图书解说` }).click();
