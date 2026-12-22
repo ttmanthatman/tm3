@@ -78,7 +78,7 @@ test("同口令同昵称的两个浏览器保持独立访客身份，主人可�
       await guest.getByPlaceholder("你的称呼").fill("同名访客");
       await guest.getByRole("button", { name: "进入会客厅", exact: true }).click();
       await expect(guest.getByTestId("active-channel-name")).toHaveText(roomName);
-      await focusChat(guest);
+      await expect(guest.locator(".scrim")).toBeHidden();
       const auth = { Authorization: `Bearer ${await guest.evaluate(() => localStorage.getItem("team-chat-token"))}` };
       const response = await request.get("/api/auth/me", { headers: auth });
       expect(response.ok()).toBe(true);

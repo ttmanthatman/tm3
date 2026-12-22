@@ -1071,9 +1071,14 @@ function onViewLink(event: Event) {
       return;
     }
     event.preventDefault();
-    void reader.goTo(detail.href).then(navigated => {
-      if (navigated && view === reader) linkReturn.value = () => reader.goTo(cfi);
-    }).catch(showNavigationError);
+    // Foliate scrolls to the clicked element in its next focus frame.
+    // Navigate after that callback so it cannot restore the source page.
+    requestAnimationFrame(() => {
+      if (view !== reader) return;
+      void reader.goTo(detail.href).then(navigated => {
+        if (navigated && view === reader) linkReturn.value = () => reader.goTo(cfi);
+      }).catch(showNavigationError);
+    });
     return;
   }
   if (resolution.kind !== "footnote") return;

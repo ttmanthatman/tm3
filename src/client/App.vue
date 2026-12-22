@@ -4427,15 +4427,9 @@ function loadMessageFontSizePreference(accountId?: number | null) {
   return clampMessageFontSize(Number(saved));
 }
 
-async function collapsePinned() {
-  const pinned = visiblePinned.value;
-  if (!pinned || !pinnedExpanded.value || !store.currentChannelId) return;
+function collapsePinned() {
   pinnedExpanded.value = false;
-  pinned.dismissed = true;
-  await api(`/api/channels/${store.currentChannelId}/pinned/dismiss`, {
-    method: "POST",
-    body: JSON.stringify({ pinnedId: pinned.id, version: pinned.version })
-  }).catch(() => undefined);
+  void store.dismissCurrentPin().catch(error => console.warn("无法同步置顶消息的已读状态", error));
 }
 
 function openPinnedFromTicker() {
@@ -6594,11 +6588,10 @@ const messageRowBindings = {
           aria-hidden="true"
         ></div>
         </div>
+        <button v-if="!isMusicChannel && (awayFromNewest || hasUnreadMessages || store.hasNewerMessages)" type="button" class="new-message-jump" aria-label="跳到最新消息" @click="scrollToNewest()">
+          <ArrowDown :size="18" />
+        </button>
       </div>
-
-      <button v-if="!showingFavoriteSurface && !isMusicChannel && (awayFromNewest || hasUnreadMessages || store.hasNewerMessages)" type="button" class="new-message-jump" aria-label="跳到最新消息" @click="scrollToNewest()">
-        <ArrowDown :size="18" />
-      </button>
 
       <SocialComposer :mode="socialMode" :channel-id="store.currentChannelId" @request-bottle-motion="composerBarRef?.requestBottleMotion()" @close="socialMode = null" />
       <ComposerBar

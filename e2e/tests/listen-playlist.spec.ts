@@ -1,17 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusChat } from "../helpers/chat.js";
+import { prepareChatLogin } from "../helpers/chat.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 
 // 「/听」播放清单：composer 斜杠命令 → 服务端解析经文引用 → 聊天里渲染清单卡片（含播放控制）。
 // e2e 库没有有声圣经包，点播放会收到「暂未开放」提示；播放编排的状态机由 useListenSession 单测覆盖。
 
 async function loginAsAdmin(page: Page) {
-  await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await prepareChatLogin(page, E2E_ADMIN);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-  await focusChat(page);
 }
 
 test("/听 draft becomes the same scripture card with ordered passages and a play action", async ({ page }) => {

@@ -344,7 +344,7 @@
   position: absolute;
   left: 50%;
   right: auto;
-  bottom: calc(58px + var(--keyboard-offset));
+  bottom: 10px;
   z-index: 7;
   width: 34px;
   height: 34px;
@@ -354,7 +354,8 @@
   display: grid;
   place-items: center;
   color: var(--skin-ticker-text, #fff);
-  background: var(--skin-ticker, rgba(15, 23, 42, 0.52));
+  background: rgba(15, 23, 42, 0.65);
+  background: color-mix(in srgb, var(--skin-ticker, #0f172a) 68%, transparent);
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
   backdrop-filter: blur(8px);
   transform: translateX(-50%);

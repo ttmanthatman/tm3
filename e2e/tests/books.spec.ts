@@ -8,6 +8,7 @@ import path from "node:path";
 import { io } from "socket.io-client";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { bookShelfAction } from "../book-shelf.js";
+import { prepareChatLogin } from "../helpers/chat.js";
 
 const CONTAINER = `<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -206,7 +207,8 @@ test("书架长按下载、独立缓存、单本笔记备份及共读进度可�
       } else { await cover.hover(); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); }
       const menu = page.getByRole("menu", { name: "《短书名》操作" });
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole("menuitem")).toHaveCount(7);
+      await expect(menu.getByRole("menuitem", { name: "上传解说", exact: true })).toBeVisible();
+      await expect(menu.getByRole("menuitem")).toHaveCount(8);
       const box = (await menu.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
       await expect(page.locator(".book-reader")).toHaveCount(0);
@@ -442,11 +444,19 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
     await blockPublicNetwork(page);
     await page.addInitScript(() => localStorage.setItem("book-reader-style", JSON.stringify({ flow: "paginated" })));
     await login(page);
+    headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
     await page.getByRole("button", { name: "打开图书室" }).click();
     await page.getByRole("menuitem", { name: "书架", exact: true }).click();
     await page.getByRole("button", { name: `阅读《${title}》` }).click();
+    await expect(page.getByText("正在打开…", { exact: true })).toHaveCount(0);
     const frame = await readingFrame(page);
-    await frame.locator("#legacy-ref").click();
+    await expect(frame.locator("#legacy-note")).not.toBeInViewport();
+    // Exercise focus and activation before Foliate's next animation frame.
+    await frame.locator("#legacy-ref").evaluate(element => {
+      const link = element as HTMLAnchorElement;
+      link.focus({ preventScroll: true });
+      link.click();
+    });
     const back = page.getByRole("button", { name: "返回原处" });
     await expect(back).toBeVisible();
     await expect(frame.locator("#legacy-note")).toBeInViewport();
@@ -456,7 +466,7 @@ test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) =>
   } finally {
     await context.close();
     await browser.close();
-    await request.delete(`/api/admin/books/${book.id}`, { headers });
+    await expect(await request.delete(`/api/admin/books/${book.id}`, { headers })).toBeOK();
   }
 });
 
@@ -1099,8 +1109,11 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
   });
 }
 
-test("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
-  test.setTimeout(60_000);
+// Keep the mocked long shelf observable after WebKit activates the app service worker.
+const narrationTest = test.extend({ serviceWorkers: "block" });
+
+narrationTest("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
+  test.setTimeout(90_000);
   page.setDefaultTimeout(10_000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
   const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
@@ -1130,6 +1143,16 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
       headers: readerHeaders, multipart: { file: { name: "test.mp3", mimeType: "audio/mpeg", buffer: file.stdout } }
     })).status()).toBe(403);
     await blockPublicNetwork(page);
+    await page.route("**/api/books/10000*/cover", route => route.fulfill({ status: 404 }));
+    await page.route("**/api/books", async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const original = data.books.find((entry: { id: number }) => entry.id === book.id);
+      const fixtures = Array.from({ length: 24 }, (_, index) => ({
+        ...original, id: 1_000_000 + index, title: `滚动测试图书 ${index + 1}`, coverName: null
+      }));
+      await route.fulfill({ response, json: { ...data, books: [...data.books, ...fixtures] } });
+    });
     await login(page);
     headers.Authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}`;
     await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
@@ -1172,6 +1195,14 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
     await page.getByRole("button", { name: "图书室设置" }).click();
     await page.getByRole("button", { name: "解说管理" }).click();
     const manager = page.getByRole("region", { name: "图书解说管理" });
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await manager.evaluate(el => { el.scrollTop = 0; });
+      await manager.hover();
+      await page.mouse.wheel(0, 450);
+      await expect.poll(() => manager.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await expect(page.getByRole("button", { name: "解说管理" })).toBeInViewport();
+    }
     await manager.getByRole("textbox", { name: "搜索解说图书" }).fill(title);
     const row = manager.getByRole("listitem").filter({ hasText: title });
     for (const width of [360, 390, 1280]) {
@@ -1182,18 +1213,15 @@ test("图书解说长按上传和播放、带封面分享及批量管理，未�
     }
 
     expect((await request.patch(adminUrl, { headers, data: { action: "publish" } })).ok()).toBe(true);
-    const memberPage = await page.context().browser()!.newPage();
+    const memberPage = await page.context().browser()!.newPage({ baseURL, serviceWorkers: "block" });
     try {
       await blockPublicNetwork(memberPage);
       memberPage.setDefaultTimeout(10_000);
-      await memberPage.goto(baseURL!);
-      await memberPage.getByPlaceholder("用户名").fill(username);
-      await memberPage.getByPlaceholder("密码").fill(password);
-      await memberPage.getByRole("button", { name: "登录", exact: true }).click();
-      await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-      readerHeaders.Authorization = `Bearer ${await memberPage.evaluate(() => localStorage.getItem("team-chat-token"))}`;
+      readerHeaders.Authorization = `Bearer ${await prepareChatLogin(memberPage, { username, password })}`;
+      await memberPage.goto("/", { waitUntil: "commit" });
+      // The fresh context loads the Vite module graph before the authenticated chat is ready.
+      await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default, { timeout: 30_000 });
       expect((await request.get(stream, { headers: { ...readerHeaders, Range: "bytes=-8" } })).status()).toBe(206);
-      await memberPage.getByRole("button", { name: "关闭圣经", exact: true }).click();
       const composer = memberPage.locator(".composer-input-shell textarea");
       await composer.fill(`@@${title}`);
       await memberPage.getByRole("button", { name: `${title} 图书解说` }).click();

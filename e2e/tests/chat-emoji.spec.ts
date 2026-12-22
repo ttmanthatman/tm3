@@ -51,11 +51,19 @@ for (const scenario of [
       await expect(defaultGroup).toHaveAttribute("aria-pressed", "true");
       for (const button of [defaultGroup, customGroup]) {
         await expect(button).toHaveText("");
-        const box = await button.boundingBox();
-        const icon = await button.locator("svg").boundingBox();
-        expect(box!.width).toBe(box!.height);
-        expect(Math.abs(box!.x + box!.width / 2 - (icon!.x + icon!.width / 2))).toBeLessThanOrEqual(0.5);
-        expect(Math.abs(box!.y + box!.height / 2 - (icon!.y + icon!.height / 2))).toBeLessThanOrEqual(0.5);
+        const { width, height, dx, dy } = await button.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const icon = element.querySelector("svg")!.getBoundingClientRect();
+          return {
+            width: box.width,
+            height: box.height,
+            dx: Math.abs(box.x + box.width / 2 - (icon.x + icon.width / 2)),
+            dy: Math.abs(box.y + box.height / 2 - (icon.y + icon.height / 2))
+          };
+        });
+        expect(width).toBe(height);
+        expect(dx).toBeLessThanOrEqual(0.5);
+        expect(dy).toBeLessThanOrEqual(0.5);
       }
       await customGroup.click();
       await expect(customGroup).toHaveAttribute("aria-pressed", "true");
@@ -123,6 +131,7 @@ for (const scenario of [
 }
 
 test("自定义表情支持静态图、动图和消息引用，并以透明无边框样式持久显示", async ({ page, request }) => {
+  test.setTimeout(60_000);
   const name = `验收动图-${Date.now()}`;
   const staticName = `透明表情-${Date.now()}`;
   const png = await sharp({

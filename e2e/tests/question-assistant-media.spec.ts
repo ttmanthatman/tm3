@@ -9,7 +9,7 @@ import { createMusicScoreShareService } from "../../src/server/services/musicSco
 import { generateQuestionAssistantReply } from "../../src/server/services/questionAssistantReply.js";
 import { MUSIC_SCORE_DIR, UPLOAD_DIR } from "../../src/server/storageDirs.js";
 import type { ChannelDTO, MessageDTO, MusicScoreDTO, MusicTrackDTO } from "../../src/shared/types.js";
-import { focusChat } from "../helpers/chat.js";
+import { prepareChatLogin } from "../helpers/chat.js";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 
 test.use({ serviceWorkers: "block" });
@@ -26,19 +26,16 @@ function assertDisposableDatabase() {
 
 async function login(page: Page) {
   await page.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  const token = await prepareChatLogin(page, E2E_ADMIN);
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-  await focusChat(page);
-  return { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
+  return { Authorization: `Bearer ${token}` };
 }
 
-async function audioFixture(frequency: number) {
+async function audioFixture(frequency: number, fixtureId: string) {
   const { stdout } = await promisify(execFile)("ffmpeg", [
     "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", `sine=frequency=${frequency}:duration=30`,
-    "-ac", "1", "-ar", "22050", "-codec:a", "libmp3lame", "-f", "mp3", "pipe:1"
+    "-ac", "1", "-ar", "22050", "-codec:a", "libmp3lame", "-metadata", `comment=${fixtureId}`, "-f", "mp3", "pipe:1"
   ], { encoding: "buffer", maxBuffer: 2 * 1024 * 1024, timeout: 30_000 });
   return stdout;
 }
@@ -68,7 +65,7 @@ function scoreFixture() {
 async function uploadTrack(request: APIRequestContext, prisma: PrismaClient, headers: Record<string, string>, channelId: number, title: string, frequency: number) {
   const fileName = `upload-${randomUUID()}.mp3`;
   const uploaded = await request.post("/api/files/upload", { headers, multipart: {
-    channelId: String(channelId), file: { name: fileName, mimeType: "audio/mpeg", buffer: await audioFixture(frequency) }
+    channelId: String(channelId), file: { name: fileName, mimeType: "audio/mpeg", buffer: await audioFixture(frequency, fileName) }
   } });
   expect(uploaded.ok()).toBe(true);
   const message = (await uploaded.json()).message as MessageDTO;
@@ -182,9 +179,13 @@ test("ai_slmm native scripture, song and score replies survive reload and see ne
     expect(song.output.scoreIds).toEqual([score.id]);
     expect(song.sharedIds).toHaveLength(1);
 
+    const tracksLoaded = page.waitForEvent("framenavigated", frame => frame === page.mainFrame())
+      .then(() => page.waitForResponse(response =>
+        response.request().method() === "GET" && new URL(response.url()).pathname === "/api/music/tracks" && response.ok()
+      ));
     await page.reload();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-    await focusChat(page);
+    await expect(page.locator(".scrim")).toBeHidden();
     const row = (id: number) => page.locator(`.message-row[data-message-id="${id}"]`);
     const mixedCard = row(mixed.created.find(message => (message.payload as Prisma.JsonObject)?.kind === "listen_playlist")!.id).locator(".listen-card");
     await expect(mixedCard).toBeVisible();
@@ -200,6 +201,7 @@ test("ai_slmm native scripture, song and score replies survive reload and see ne
 
     const songRow = row(song.created.find(message => (message.payload as Prisma.JsonObject)?.musicTrackId === late.id)!.id);
     await expect(songRow.locator(".music-mention-title")).toHaveText(late.title);
+    expect((await (await tracksLoaded).json()).tracks).toContainEqual(expect.objectContaining({ id: late.id }));
     await songRow.getByRole("button", { name: "播放歌曲", exact: true }).click();
     await expect(songRow.locator(".music-mention-capsule")).toHaveClass(/playing/);
     const player = page.getByRole("dialog", { name: "音乐播放器", exact: true });

@@ -168,6 +168,7 @@ export const useChatStore = defineStore("chat", {
     members: [] as MemberRow[],
     memberListRequest: 0,
     pinned: null as PinnedDTO | null,
+    dismissedPins: {} as Record<number, Pick<PinnedDTO, "id" | "version">>,
     online: [] as Array<{ accountId: number; actorId: number; displayName: string; avatarPath?: string | null }>,
     typing: {} as TypingState,
     lastIncomingMessage: null as MessageDTO | null,
@@ -335,6 +336,7 @@ export const useChatStore = defineStore("chat", {
         const me = await api<{ account: AccountDTO; token?: string }>("/api/auth/me");
         if (me.token) setToken(me.token);
         if (this.account?.id !== me.account.id) {
+          this.dismissedPins = {};
           this.wallpaper = null;
           this.wallpaperRequest++;
           this.acknowledgedMentionIds = [];
@@ -378,7 +380,11 @@ export const useChatStore = defineStore("chat", {
       this.notificationReadError = "";
       this.notificationReadsReady = false;
       this.reactionNotificationChanges = null;
-      if (this.account?.id !== account.id) { this.wallpaper = null; this.wallpaperRequest++; }
+      if (this.account?.id !== account.id) {
+        this.dismissedPins = {};
+        this.wallpaper = null;
+        this.wallpaperRequest++;
+      }
       this.account = account;
       rememberMsgwinAccount(account.id);
       this.initUnreadForAccount();
@@ -395,6 +401,7 @@ export const useChatStore = defineStore("chat", {
       this.socket = null;
       this.connectionState = "offline";
       this.account = null;
+      this.dismissedPins = {};
       this.memberListRequest++;
       this.wallpaper = null;
       this.wallpaperRequest++;
@@ -629,11 +636,29 @@ export const useChatStore = defineStore("chat", {
       }
       this.cacheCurrentMessages();
     },
+    async dismissCurrentPin() {
+      const channelId = this.currentChannelId;
+      const pinned = this.pinned;
+      if (!channelId || !pinned) return;
+      const { id, version } = pinned;
+      this.dismissedPins[channelId] = { id, version };
+      pinned.dismissed = true;
+      await api(`/api/channels/${channelId}/pinned/dismiss`, {
+        method: "POST",
+        body: JSON.stringify({ pinnedId: id, version })
+      });
+    },
     async loadChannels(preferredChannelId = 0) {
       if (channelLoadPromise) return channelLoadPromise;
       const currentLoad = api<{ channels: ChannelDTO[] }>("/api/channels").then(async result => {
         if (channelLoadPromise !== currentLoad) return;
         this.channels = orderChannels(result.channels.filter(Boolean));
+        for (const channel of this.channels) {
+          const pin = channel.pinned;
+          const dismissed = this.dismissedPins[channel.id];
+          // A request started before the tap can still return the unread version.
+          if (pin && dismissed?.id === pin.id && dismissed.version === pin.version) pin.dismissed = true;
+        }
         const restoredChannelId = this.currentChannelId;
         const candidates = [this.currentChannelId, preferredChannelId, this.previousChannelId];
         const nextChannelId = candidates.find((id) => id && this.channels.some((ch) => ch.id === id)) || this.channels[0]?.id || 0;
