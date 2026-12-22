@@ -1113,7 +1113,7 @@ for (const engine of ["chromium", "webkit"] as const) for (const flow of ["scrol
 const narrationTest = test.extend({ serviceWorkers: "block" });
 
 narrationTest("图书解说长按上传和播放、带封面分享及批量管理，未上架时仅管理员可用", async ({ page, request, baseURL, browserName }, info) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   page.setDefaultTimeout(10_000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
   const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
@@ -1143,6 +1143,7 @@ narrationTest("图书解说长按上传和播放、带封面分享及批量管�
       headers: readerHeaders, multipart: { file: { name: "test.mp3", mimeType: "audio/mpeg", buffer: file.stdout } }
     })).status()).toBe(403);
     await blockPublicNetwork(page);
+    await page.route("**/api/books/10000*/cover", route => route.fulfill({ status: 404 }));
     await page.route("**/api/books", async route => {
       const response = await route.fetch();
       const data = await response.json();
@@ -1217,8 +1218,9 @@ narrationTest("图书解说长按上传和播放、带封面分享及批量管�
       await blockPublicNetwork(memberPage);
       memberPage.setDefaultTimeout(10_000);
       readerHeaders.Authorization = `Bearer ${await prepareChatLogin(memberPage, { username, password })}`;
-      await memberPage.goto("/", { waitUntil: "domcontentloaded" });
-      await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+      await memberPage.goto("/", { waitUntil: "commit" });
+      // The fresh context loads the Vite module graph before the authenticated chat is ready.
+      await expect(memberPage.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default, { timeout: 30_000 });
       expect((await request.get(stream, { headers: { ...readerHeaders, Range: "bytes=-8" } })).status()).toBe(206);
       const composer = memberPage.locator(".composer-input-shell textarea");
       await composer.fill(`@@${title}`);
