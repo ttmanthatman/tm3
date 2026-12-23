@@ -24,6 +24,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   "appTitle",
   "appIconPath",
   "wallpaperPath",
+  "wallpaperSource",
   "wallpaperFit",
   "wallpaperPanFocusX",
   "wallpaperPanDirection",

@@ -1,6 +1,7 @@
 import { resolveResources } from "../themes/winterScenes";
 import { themeProperties } from "../themes/presentation";
 import { builtInThemes, defaultPalette, surfaceDefaults } from "@shared/themes";
+import { resolveChatBackground, type WallpaperConfig, type WallpaperSource } from "@shared/wallpaper";
 import { cleanRainbowOrbit } from "@shared/rainbowOrbit";
 import { computed, ref, type Ref } from "vue";
 import type {
@@ -40,7 +41,7 @@ import { themeSlug } from "./adminFormat";
 export type WallpaperFit = AppearanceDTO["wallpaperFit"];
 export type LoginBackgroundFit = AppearanceDTO["loginBackgroundFit"];
 export type LoginFormPosition = AppearanceDTO["loginFormPosition"];
-export type AppearanceSection = "brand" | "login" | "chat" | "parallax" | "themes" | "flash";
+export type AppearanceSection = "brand" | "login" | "chat" | "themes" | "flash";
 export type AppearanceImageField = "appIconPath" | "loginIconPath" | "loginBackgroundPath" | "wallpaperPath";
 export type AppearanceFitField = "loginBackgroundFit" | "wallpaperFit";
 
@@ -133,6 +134,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     loginFormPosition: "middle" as LoginFormPosition,
     loginBackgroundFit: "cover" as LoginBackgroundFit,
     wallpaperPath: null as string | null,
+    wallpaperSource: null as WallpaperSource | null,
     wallpaperFit: "cover" as WallpaperFit,
     wallpaperPanFocusX: 0.5,
     wallpaperPanDirection: "left" as WallpaperPanDirection,
@@ -165,13 +167,18 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const parallaxLayerInput = ref<HTMLInputElement | null>(null);
   const parallaxLayerUploadBusy = ref(false);
 
-  const backgroundAttachmentOptions = computed(() => options.adminAttachments.value.filter((item) => item.kind === "background" && item.exists && item.url));
+  const backgroundAttachmentOptions = computed(() => options.adminAttachments.value.filter(item =>
+    item.kind === "background" && item.exists && item.url &&
+    (appearanceImagePicker.value?.field !== "wallpaperPath" || !store.wallpaper?.images.some(image =>
+      image.fileName === item.fileName && (image.withdrawn || image.banned)))
+  ));
   const appearanceDraftIcon = computed(() => loginAppearanceEdit.value.appIconPath ? options.wallpaperUrl(loginAppearanceEdit.value.appIconPath) : "/images/icon-192.svg");
   const appearanceDraftLoginIcon = computed(() => loginAppearanceEdit.value.loginIconPath ? options.wallpaperUrl(loginAppearanceEdit.value.loginIconPath) : "/images/icon-192.svg");
   const appearanceDraftLoginBackground = computed(() => loginAppearanceEdit.value.loginBackgroundPath);
   const appearanceImagePickerSelection = computed(() => {
     const picker = appearanceImagePicker.value;
-    return picker ? loginAppearanceEdit.value[picker.field] : null;
+    return picker?.field === "wallpaperPath" ? wallpaperDisplayDraft.value.wallpaperPath ?? null
+      : picker ? loginAppearanceEdit.value[picker.field] : null;
   });
   const appearanceImagePickerFit = computed(() => {
     const picker = appearanceImagePicker.value;
@@ -184,16 +191,6 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
       backgroundImage: appearanceDraftLoginBackground.value ? `url(${options.wallpaperUrl(appearanceDraftLoginBackground.value)})` : "none",
       backgroundSize: fit.size,
       backgroundRepeat: fit.repeat
-    };
-  });
-  const appearancePreviewChatStyle = computed(() => {
-    const wallpaper = store.wallpaper?.shared || loginAppearanceEdit.value;
-    const fit = options.wallpaperFitStyle(wallpaper.wallpaperFit);
-    return {
-      backgroundImage: wallpaper.wallpaperPath ? `url("${options.wallpaperUrl(wallpaper.wallpaperPath)}")` : "none",
-      backgroundSize: fit.size,
-      backgroundRepeat: fit.repeat,
-      backgroundPosition: "center"
     };
   });
   const wallpaperPanFocusMarkerStyle = computed(() => ({ left: `${cleanWallpaperPanFocusX(loginAppearanceEdit.value.wallpaperPanFocusX) * 100}%` }));
@@ -222,6 +219,42 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const selectedDefaultTheme = computed(() => appearanceThemeOptions.value.find(theme => theme.id === defaultThemeDraft.value) || bundled.value[0]);
   const previewTheme = computed(() => appearanceSection.value === "themes" && themeEditorOpen.value ? customThemeEdit.value : selectedDefaultTheme.value);
   const previewArt = computed(() => resolveResources(previewTheme.value, bundled.value));
+  const previewBackground = computed(() => resolveChatBackground(
+    { ...loginAppearanceEdit.value, wallpaperSource: appearanceSection.value === "themes" && themeEditorOpen.value ? "theme" : loginAppearanceEdit.value.wallpaperSource ?? undefined },
+    store.wallpaper ? { ...store.wallpaper, preference: { mode: "follow" } } : null,
+    !!previewArt.value.landscape
+  ));
+  const previewWallpaperUrl = computed(() => previewBackground.value.source === "image"
+    ? options.wallpaperUrl(previewBackground.value.config.wallpaperPath) : "");
+  const wallpaperSourceDraft = computed({
+    get: () => previewBackground.value.source,
+    set: (source: WallpaperSource) => {
+      const draft = loginAppearanceEdit.value;
+      if (source === "image" && !draft.wallpaperSource && store.wallpaper && store.wallpaper.version !== "legacy") {
+        Object.assign(draft, store.wallpaper.shared);
+      }
+      draft.wallpaperSource = source;
+    }
+  });
+  const wallpaperDisplayDraft = computed({
+    get: (): WallpaperConfig => {
+      const background = previewBackground.value;
+      const config = background.config;
+      const autoPan = background.source === "theme" && !loginAppearanceEdit.value.wallpaperSource &&
+        config.wallpaperFit !== "pan" && previewArt.value.landscape?.narrowFocus !== undefined;
+      return autoPan ? {
+        ...config,
+        wallpaperFit: "pan",
+        wallpaperPanFocusX: previewArt.value.landscape?.narrowFocus ?? config.wallpaperPanFocusX
+      } : background.source === "theme" && config.wallpaperFit !== "pan" ? { ...config, wallpaperFit: "cover" } : config;
+    },
+    set: (config: WallpaperConfig) => {
+      Object.assign(loginAppearanceEdit.value, config, {
+        wallpaperPath: previewBackground.value.source === "image" ? config.wallpaperPath ?? null : loginAppearanceEdit.value.wallpaperPath,
+        wallpaperSource: previewBackground.value.source
+      });
+    }
+  });
   const appearanceThemePreviewStyle = computed(() => ({
     "--skin-font": "system-ui, sans-serif",
     ...themeProperties({ ...previewTheme.value, palette: editorPalette(previewTheme.value.palette) })
@@ -240,6 +273,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     loginFormPosition: loginAppearanceEdit.value.loginFormPosition,
     loginBackgroundFit: loginAppearanceEdit.value.loginBackgroundFit,
     wallpaperPath: loginAppearanceEdit.value.wallpaperPath,
+    wallpaperSource: loginAppearanceEdit.value.wallpaperSource,
     wallpaperFit: loginAppearanceEdit.value.wallpaperFit,
     wallpaperPanFocusX: cleanWallpaperPanFocusX(loginAppearanceEdit.value.wallpaperPanFocusX),
     wallpaperPanDirection: cleanWallpaperPanDirection(loginAppearanceEdit.value.wallpaperPanDirection),
@@ -276,6 +310,7 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     loginFormPosition: store.appearance.loginFormPosition || "middle",
     loginBackgroundFit: store.appearance.loginBackgroundFit || "cover",
     wallpaperPath: store.appearance.wallpaperPath || null,
+    wallpaperSource: store.appearance.wallpaperSource || null,
     wallpaperFit: store.appearance.wallpaperFit || "cover",
     wallpaperPanFocusX: cleanWallpaperPanFocusX(store.appearance.wallpaperPanFocusX),
     wallpaperPanDirection: cleanWallpaperPanDirection(store.appearance.wallpaperPanDirection),
@@ -312,7 +347,11 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
   const appearanceSaveBusy = ref(false);
 
   function setAppearanceDraftImage(field: AppearanceImageField, fileName: string | null, message: string) {
-    loginAppearanceEdit.value[field] = fileName;
+    if (field === "wallpaperPath") {
+      wallpaperDisplayDraft.value = { ...wallpaperDisplayDraft.value, wallpaperPath: fileName };
+    } else {
+      loginAppearanceEdit.value[field] = fileName;
+    }
     adminMsg.value = message;
   }
 
@@ -510,6 +549,16 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     if (themeEditorDirty.value && !saveCustomTheme()) return;
     const changes = changedFields(currentAppearancePayload.value);
     if (!Object.keys(changes).length) return;
+    if (loginAppearanceEdit.value.wallpaperSource === "image" && !previewWallpaperUrl.value &&
+        (changes.wallpaperSource !== undefined || changes.wallpaperPath !== undefined)) {
+      adminMsg.value = "请选择全站壁纸，或改用其他来源";
+      return;
+    }
+    if (loginAppearanceEdit.value.wallpaperSource === "parallax" && !draftParallaxKit.value?.layers.length &&
+        (changes.wallpaperSource !== undefined || changes.parallaxKit !== undefined || changes.parallaxKits !== undefined)) {
+      adminMsg.value = "请选择至少有一个图层的卷轴套件，或改用其他来源";
+      return;
+    }
     appearanceSaveBusy.value = true;
     adminMsg.value = "";
     try {
@@ -629,7 +678,10 @@ export function useAppearanceSettings(options: UseAppearanceSettingsOptions) {
     appearanceImagePickerFit,
     appearanceImagePickerFitOptions,
     appearancePreviewLoginStyle,
-    appearancePreviewChatStyle,
+    previewBackground,
+    previewWallpaperUrl,
+    wallpaperSourceDraft,
+    wallpaperDisplayDraft,
     wallpaperPanFocusMarkerStyle,
     wallpaperPanSpeedLabel,
     parallaxKitOptions,

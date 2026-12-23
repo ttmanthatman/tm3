@@ -1192,6 +1192,7 @@ export interface AppearanceDTO {
   appTitle: string;
   appIconPath?: string | null;
   wallpaperPath?: string | null;
+  wallpaperSource?: import("./wallpaper.js").WallpaperSource | null;
   wallpaperFit: "cover" | "contain" | "stretch" | "repeat" | "pan";
   wallpaperPanFocusX: number;
   wallpaperPanDirection: "left" | "right";

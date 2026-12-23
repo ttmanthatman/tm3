@@ -8,8 +8,9 @@ import { cleanCustomThemes, createAppearanceService, registerAppearanceRoutes } 
 test("winter tower symbol defaults to cross, validates choices, persists and broadcasts only for admins", async () => {
   const settings = new Map<string, string>();
   const broadcasts: unknown[] = [];
-  const prisma = { setting: {
+  const prisma = { $transaction: (writes: Promise<unknown>[]) => Promise.all(writes), setting: {
     findMany: async () => [...settings].map(([key, value]) => ({ key, value })),
+    findUnique: async ({ where }: { where: { key: string } }) => settings.has(where.key) ? { value: settings.get(where.key) } : null,
     upsert: async ({ where, update }: { where: { key: string }; update: { value: string } }) => { settings.set(where.key, update.value); }
   } } as unknown as PrismaClient;
   const app = Fastify();
@@ -31,6 +32,9 @@ test("winter tower symbol defaults to cross, validates choices, persists and bro
     for (const invalid of ["other", "", null, true, 1]) {
       assert.equal((await update({ winterTowerSymbol: invalid })).statusCode, 400);
     }
+    assert.equal((await update({ wallpaperSource: "off" }, false)).statusCode, 403);
+    assert.equal((await update({ wallpaperSource: "unknown" })).statusCode, 400);
+    assert.equal((await update({ wallpaperSource: "image", wallpaperPath: "../absent.webp" })).statusCode, 400);
     assert.equal(settings.size, 0);
     const saved = await update({ winterTowerSymbol: "star" });
     assert.equal(saved.statusCode, 200);
@@ -38,6 +42,14 @@ test("winter tower symbol defaults to cross, validates choices, persists and bro
     assert.deepEqual(broadcasts.at(-1), saved.json().appearance);
     await update({ appTitle: "New title" });
     assert.equal((await get()).winterTowerSymbol, "star");
+    const background = await update({ defaultTheme: "@christmas", wallpaperSource: "off" });
+    assert.equal(background.statusCode, 200);
+    assert.equal(background.json().appearance.defaultTheme, "@christmas");
+    assert.equal(background.json().appearance.wallpaperSource, "off");
+    assert.equal((await get()).wallpaperSource, "off");
+    assert.equal((await update({ defaultTheme: "night" })).statusCode, 400);
+    settings.set("defaultTheme", "jade");
+    assert.equal((await get()).defaultTheme, "wechat");
     await update({ winterTowerSymbol: "cross" });
     assert.equal((await get()).winterTowerSymbol, "cross");
     settings.set("winterTowerSymbol", "obsolete");

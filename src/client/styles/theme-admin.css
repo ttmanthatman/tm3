@@ -206,7 +206,6 @@
 .skin-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 12px; }
 .skin-options label:has([type="checkbox"]) { display: flex; align-items: center; gap: 6px; }
 .skin-options input[type="checkbox"] { width: auto; }
-.snow-caps .preview-message { position: relative; }
 .theme-tile.art-tile {
   grid-column: 1 / -1;
   position: relative;

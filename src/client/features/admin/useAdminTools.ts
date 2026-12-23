@@ -42,12 +42,8 @@ export type AdminPage =
   | "reception"
   | "channelDetail"
   | "appearance"
-  | "appearanceBrand"
-  | "appearanceLogin"
   | "appearanceChat"
-  | "appearanceParallax"
   | "appearanceThemes"
-  | "appearanceFlash"
   | "data"
   | "backups"
   | "messages"
@@ -60,8 +56,7 @@ export type AdminPage =
   | "release";
 
 export const appearancePageSections = {
-  appearanceBrand: "brand", appearanceLogin: "login", appearanceChat: "chat",
-  appearanceParallax: "parallax", appearanceThemes: "themes", appearanceFlash: "flash"
+  appearanceThemes: "themes", appearanceChat: "chat"
 } as const;
 export const adminAppearancePages = new Set<AdminPage>(Object.keys(appearancePageSections) as Array<keyof typeof appearancePageSections>);
 
@@ -75,12 +70,8 @@ export const adminPageMeta: Record<AdminPage, { title: string; description: stri
   reception: { title: "会客厅", description: "创建者、有效期和用量" },
   channelDetail: { title: "频道详情", description: "修改频道资料、成员和访问权限" },
   appearance: { title: "外观与体验", description: "品牌、登录页、聊天室与主题" },
-  appearanceBrand: { title: "品牌与标签页", description: "浏览器标题、收藏图标和应用入口" },
-  appearanceLogin: { title: "登录页", description: "登录内容、背景、位置与注册入口" },
-  appearanceChat: { title: "聊天室外观", description: "聊天区壁纸和显示方式" },
-  appearanceParallax: { title: "卷轴背景", description: "选择多层卷轴套件并调整相对移动速度" },
-  appearanceThemes: { title: "主题皮肤", description: "管理全站主题、配色与节日效果" },
-  appearanceFlash: { title: "消息闪动特效", description: "配置闪动消息的颜色和节奏" },
+  appearanceThemes: { title: "壁纸与皮肤", description: "管理全站默认壁纸、皮肤和卷轴背景" },
+  appearanceChat: { title: "其他", description: "品牌、登录页、聊天体验和消息特效" },
   data: { title: "数据与系统", description: "备份与迁移、聊天记录和附件" },
   backups: { title: "备份与迁移", description: "完整备份及聊天、用户数据导入导出" },
   messages: { title: "聊天记录", description: "按频道选择或清理聊天消息" },
@@ -220,7 +211,7 @@ export function useAdminTools(options: UseAdminToolsOptions) {
 
   let navigationId = 0;
   async function openAdminPage(page: AdminPage) {
-    if (page === "appearance") page = "appearanceBrand";
+    if (page === "appearance") page = "appearanceThemes";
     if (adminAppearancePages.has(adminPage.value) && !adminAppearancePages.has(page) && !leaveAppearance()) return;
     const requestId = ++navigationId;
     adminPage.value = page;

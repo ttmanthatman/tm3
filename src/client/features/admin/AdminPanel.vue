@@ -56,7 +56,6 @@ interface AdminPanelActions {
   themeSwatchStyle: (theme: ThemeDTO) => { background: string };
 }
 
-const emit = defineEmits<{ wallpaper: [] }>();
 
 const props = defineProps<{
   tools: AdminTools;
@@ -279,7 +278,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
             <p v-if="adminSelectedChannel.kind === 'music'" class="settings-note">音乐频道的名称和图标由系统维护；列表底色仍可自定义。</p>
           </section>
 
-          <AppearanceStudio v-else-if="inAppearance" :tools="tools" :theme-swatch-style="actions.themeSwatchStyle" @wallpaper="tools.leaveAppearance() && emit('wallpaper')" />
+          <AppearanceStudio v-else-if="inAppearance" :tools="tools" :theme-swatch-style="actions.themeSwatchStyle" />
 
           <section v-else-if="adminPage === 'backups'" class="form-grid admin-page-section">
             <div class="admin-inline-card backup-card">
@@ -456,7 +455,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
 @media (max-width: 760px) {
   .admin-page-head { padding-inline: 10px; }
   .admin-page-heading h2 { font-size: 20px; }
-  .studio-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 2px 10px 6px; gap: 2px; }
+  .studio-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 2px 10px 0; gap: 2px; }
   .studio-nav button { padding: 7px 0; font-size: 13px; }
   .studio-nav button[aria-current] { background: #eaf1e9; }
   .studio-footer { padding: 8px 12px; gap: 6px; }

@@ -47,8 +47,8 @@ test("global skin broadcasts, personal overrides persist and returning to follow
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
     await page.getByRole("button", { name: /外观与体验/ }).click();
-    await page.getByRole("button", { name: /主题皮肤/ }).click();
-    await page.getByLabel("全站默认主题").selectOption(CHRISTMAS_THEME);
+    await page.getByRole("button", { name: /壁纸与皮肤/ }).click();
+    await page.getByLabel("全站默认皮肤").selectOption(CHRISTMAS_THEME);
     await page.getByRole("button", { name: "保存外观" }).click();
     const originalChannelName = await member.getByTestId("active-channel-name").innerText();
     const chat = member.locator(".chat-pane");
@@ -336,7 +336,7 @@ test("a custom skin saves its surfaces and effects together with the global sele
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
     await page.getByRole("button", { name: /外观与体验/ }).click();
-    await page.getByRole("button", { name: /主题皮肤/ }).click();
+    await page.getByRole("button", { name: /壁纸与皮肤/ }).click();
     await page.locator(".theme-admin-row").filter({ hasText: "冬夜公园" }).getByRole("button", { name: "编辑" }).click();
     await page.getByPlaceholder("主题名称").fill("park-dusk");
     await page.getByRole("combobox", { name: "字体", exact: true }).selectOption("kai");
@@ -344,7 +344,7 @@ test("a custom skin saves its surfaces and effects together with the global sele
     await page.getByRole("button", { name: "更多颜色" }).click();
     await page.getByLabel(/书架底色/).fill("#e1d8cb");
     await page.getByRole("button", { name: "完成编辑" }).click();
-    await page.getByLabel("全站默认主题").selectOption("park-dusk");
+    await page.getByLabel("全站默认皮肤").selectOption("park-dusk");
     const saved = page.waitForResponse(response => response.url().endsWith("/api/admin/appearance") && response.request().method() === "POST");
     await page.getByRole("button", { name: "保存外观" }).click();
     expect((await saved).ok()).toBeTruthy();
@@ -382,6 +382,8 @@ test("appearance drafts preview across sections and survive a failed save and an
     await admin.locator(".admin-modal").screenshot({ path: "output/e2e/admin-directory.png" });
     await admin.getByRole("button", { name: /外观与体验/ }).click();
     await expect(save).toBeDisabled();
+    await admin.getByRole("button", { name: "其他", exact: true }).click();
+    await admin.getByRole("button", { name: "品牌与标签页" }).click();
     await admin.getByLabel("浏览器标签页标题").fill(title);
     await expect(preview.locator(".preview-browser-bar")).toHaveText(title);
     await admin.getByRole("button", { name: "登录页", exact: true }).click();
@@ -390,13 +392,13 @@ test("appearance drafts preview across sections and survive a failed save and an
 
     const posted = await page.request.post("/api/admin/appearance", { headers, data: { musicPanelFontSize: 27 } });
     expect(posted.ok()).toBeTruthy();
-    await admin.getByRole("button", { name: "聊天室外观" }).click();
+    await admin.getByRole("button", { name: "其他", exact: true }).click();
     await expect(preview.locator(".music-sample")).toHaveCSS("font-size", "27px");
     await admin.getByRole("button", { name: "品牌与标签页" }).click();
     await expect(admin.getByLabel("浏览器标签页标题")).toHaveValue(title);
 
-    await admin.getByRole("button", { name: "主题皮肤" }).click();
-    await admin.getByLabel("全站默认主题").selectOption(CHRISTMAS_THEME);
+    await admin.getByRole("button", { name: "壁纸与皮肤" }).click();
+    await admin.getByLabel("全站默认皮肤").selectOption(CHRISTMAS_THEME);
     await expect(preview.locator(".mock-history")).toHaveCSS("background-image", /winter-christmas-park\.webp/);
     await expect(preview.locator(".bubble-snow-cap")).toHaveCount(2);
     await admin.locator(".admin-modal").screenshot({ path: "output/e2e/admin-themes.png" });
@@ -409,7 +411,7 @@ test("appearance drafts preview across sections and survive a failed save and an
       expect(await admin.locator(".admin-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
       await admin.locator(".admin-modal").screenshot({ path: `output/e2e/admin-preview-${width}.png` });
       await admin.getByRole("button", { name: "返回编辑" }).click();
-      await expect(admin.getByLabel("全站默认主题")).toHaveValue(CHRISTMAS_THEME);
+      await expect(admin.getByLabel("全站默认皮肤")).toHaveValue(CHRISTMAS_THEME);
     }
     page.once("dialog", dialog => dialog.dismiss());
     await admin.getByRole("button", { name: "返回上一级" }).click();
@@ -440,9 +442,9 @@ test("saved winter panorama keeps clocks and lights attached while scrolling", a
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
     await page.getByRole("button", { name: /外观与体验/ }).click();
-    await page.getByRole("button", { name: /主题皮肤/ }).click();
-    await page.getByLabel("全站默认主题").selectOption(CHRISTMAS_THEME);
-    await page.getByRole("combobox", { name: "冬夜壁纸显示方式", exact: true }).selectOption("pan");
+    await page.getByRole("button", { name: /壁纸与皮肤/ }).click();
+    await page.getByLabel("全站默认皮肤").selectOption(CHRISTMAS_THEME);
+    await page.getByRole("combobox", { name: "壁纸显示方式", exact: true }).selectOption("pan");
     await page.getByRole("button", { name: "保存外观" }).click();
     await expect.poll(async () => (await (await page.request.get("/api/settings/appearance")).json()).wallpaperFit).toBe("pan");
     await page.getByRole("button", { name: "关闭管理" }).click();
@@ -474,7 +476,7 @@ test("saved winter panorama keeps clocks and lights attached while scrolling", a
     await expect.poll(registrationError).toBeLessThan(1);
   } finally {
     await page.request.post("/api/admin/appearance", { headers: adminHeaders,
-      data: { defaultTheme: "wechat", wallpaperFit: "cover" } });
+      data: { defaultTheme: "wechat", wallpaperSource: null, wallpaperFit: "cover" } });
   }
 });
 
@@ -552,7 +554,7 @@ test("a portable theme can be exported, changed, previewed and installed without
     await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
     await page.getByRole("menuitem", { name: "系统设置" }).click();
     await page.getByRole("button", { name: /外观与体验/ }).click();
-    await page.getByRole("button", { name: /主题皮肤/ }).click();
+    await page.getByRole("button", { name: /壁纸与皮肤/ }).click();
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(page.getByRole("button", { name: "上传主题包" })).toBeVisible();
@@ -576,10 +578,10 @@ test("a portable theme can be exported, changed, previewed and installed without
     await page.getByLabel("选择主题包").setInputFiles({ name: "garden.zip", mimeType: "application/zip", buffer });
     await expect(page.getByLabel("主题名称")).toHaveValue("花园试装");
     await expect(page.locator(".mock-history .art-layer")).toHaveAttribute("data-motion", "float");
-    await expect(page.locator(".mock-history .preview-message.mine")).toHaveCSS("border-radius", "17px");
+    await expect(page.locator(".mock-history .message-row.mine .bubble").first()).toHaveCSS("border-radius", "17px");
     expect((await (await page.request.get("/api/settings/appearance")).json()).customThemes).toEqual(previous.customThemes);
     await page.getByRole("button", { name: "完成编辑" }).click();
-    await page.getByLabel("全站默认主题").selectOption("garden");
+    await page.getByLabel("全站默认皮肤").selectOption("garden");
     const saved = page.waitForResponse(response => response.url().endsWith("/api/admin/appearance") && response.request().method() === "POST");
     await page.getByRole("button", { name: "保存外观" }).click();
     expect((await saved).status()).toBe(200);
@@ -602,5 +604,96 @@ test("a portable theme can be exported, changed, previewed and installed without
     await page.request.post("/api/admin/appearance", {
       headers, data: { defaultTheme: previous.defaultTheme, customThemes: previous.customThemes }
     });
+  }
+});
+
+test("global and personal wallpapers have independent sources and matching live previews", async ({ page, browser, baseURL }) => {
+  test.setTimeout(90_000);
+  const headers = await login(page, E2E_ADMIN);
+  const before = await (await page.request.get("/api/settings/appearance")).json();
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } });
+  const member = await context.newPage();
+  const { readFile } = await import("node:fs/promises");
+  const fixture = await readFile("public/themes/christmas/winter-christmas-park.webp");
+  const credentials = { ...E2E_MEMBER, username: `wallpaper-${Date.now()}` };
+  const created = await page.request.post("/api/admin/accounts", { headers, data: credentials });
+  await expect(created).toBeOK();
+  const { account } = await created.json();
+  const memberHeaders = await login(member, credentials);
+  let imageId: string | undefined;
+  try {
+    const upload = await member.request.post("/api/wallpapers", { headers: memberHeaders, multipart: {
+      file: { name: "shared-studio.webp", mimeType: "image/webp", buffer: fixture }
+    } });
+    await expect(upload).toBeOK();
+    const { image } = await upload.json();
+    imageId = image.id;
+    const imagePath = `/backgrounds/${image.fileName}`;
+    const chat = member.locator(".chat-pane");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "更多管理功能", exact: true }).click();
+    await page.getByRole("menuitem", { name: "系统设置" }).click();
+    await page.getByRole("button", { name: /外观与体验/ }).click();
+    const preview = page.getByRole("complementary", { name: "实时预览" });
+    const skins = page.getByLabel("全站默认皮肤");
+    const source = page.getByLabel("壁纸来源");
+    await expect(skins.locator("option").filter({ hasText: /竹影|纸墨|夜航/ })).toHaveCount(0);
+    await skins.selectOption(CHRISTMAS_THEME);
+    await expect(page.getByLabel("冬夜公园 · 塔顶灯饰")).toBeVisible();
+    await expect(preview.locator(".mock-history")).toHaveCSS("background-image", /winter-christmas-park/);
+    await expect(preview.locator(".message-row.mine .bubble").first()).toHaveCSS("border-radius", "6px");
+    await expect(preview.locator(".message-row.mine .bubble").first()).toHaveCSS("padding", "9px 11px");
+    await skins.selectOption("wechat");
+    await expect(page.getByLabel("冬夜公园 · 塔顶灯饰")).toHaveCount(0);
+    await expect(page.getByLabel("壁纸显示方式")).toHaveCount(0);
+    await expect(preview.locator(".mock-history")).toHaveCSS("--wallpaper-image", "none");
+    await expect(preview.locator(".message-row.mine .bubble").first()).toHaveCSS("background-image", "none");
+
+    await source.selectOption("image");
+    await page.getByRole("button", { name: "选择全站壁纸", exact: true }).click();
+    await page.locator(`.appearance-image-card:has(img[src="${imagePath}"])`).click();
+    await page.getByRole("button", { name: "关闭图片选择" }).click();
+    await page.getByLabel("壁纸显示方式").selectOption("pan");
+    await page.getByLabel("壁纸初始画面中心").fill("0.38");
+    await page.getByLabel("壁纸初始方向").selectOption("right");
+    const painting = preview.locator(".wallpaper-pan-background.ready");
+    const left = () => painting.evaluate(el => el.getBoundingClientRect().left);
+    await expect(painting).toBeVisible();
+    const initialLeft = await left();
+    await preview.getByLabel("示例消息").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(left).not.toBe(initialLeft);
+    await page.getByRole("button", { name: "保存外观" }).click();
+    await expect(chat.locator(".wallpaper-pan-background")).toHaveAttribute("src", imagePath);
+
+    await member.getByRole("button", { name: "设置", exact: true }).click();
+    await member.getByRole("button", { name: /个人壁纸.*跟随全站/ }).click();
+    await member.getByRole("button", { name: "不使用壁纸", exact: true }).click();
+    await expect(chat.locator(".wallpaper-pan-background")).toHaveCount(0);
+    const tile = member.locator(`.wallpaper-card:has(img[src="${imagePath}"])`);
+    await tile.click();
+    await expect(member.getByRole("button", { name: "设为大家壁纸" })).toHaveCount(0);
+    await member.getByRole("button", { name: "仅自己使用" }).click();
+    await expect(chat).toHaveCSS("background-image", new RegExp(image.fileName));
+
+    await skins.selectOption(CHRISTMAS_THEME);
+    await source.selectOption("theme");
+    await page.getByLabel("壁纸显示方式").selectOption("cover");
+    await page.getByRole("button", { name: "保存外观" }).click();
+    await expect(chat).toHaveCSS("background-image", new RegExp(image.fileName));
+    await member.getByRole("button", { name: "跟随全站壁纸", exact: true }).click();
+    await expect(chat).toHaveCSS("background-image", /winter-christmas-park/);
+
+    const denied = await member.request.put("/api/wallpapers/shared", { headers: memberHeaders, data: {} });
+    expect(denied.status()).toBe(403);
+  } finally {
+    await page.request.post("/api/admin/appearance", { headers, data: {
+      defaultTheme: before.defaultTheme, wallpaperSource: before.wallpaperSource ?? null, wallpaperPath: before.wallpaperPath,
+      wallpaperFit: before.wallpaperFit, wallpaperPanFocusX: before.wallpaperPanFocusX,
+      wallpaperPanDirection: before.wallpaperPanDirection, wallpaperPanSpeed: before.wallpaperPanSpeed
+    } });
+    await member.request.patch("/api/wallpapers/preference", { headers: memberHeaders, data: { mode: "follow" } });
+    if (imageId) await member.request.delete(`/api/wallpapers/${imageId}`, { headers: memberHeaders });
+    await page.request.delete(`/api/admin/accounts/${account.id}`, { headers });
+    await context.close();
   }
 });

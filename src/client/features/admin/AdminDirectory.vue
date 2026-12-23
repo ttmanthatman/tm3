@@ -20,7 +20,7 @@ const dataGroups: typeof groups = [{ title: "", pages: ["backups", "messages", "
 <template>
   <div class="directory" :class="{ compact: dataOnly }">
     <button v-if="!dataOnly" class="appearance-entry" @click="$emit('open', 'appearance')">
-      <span><strong>外观与体验</strong><small>品牌、登录页与聊天室皮肤</small></span>
+      <span><strong>外观与体验</strong><small>壁纸、皮肤、品牌与登录页</small></span>
       <span class="current-theme"><i aria-hidden="true"><i v-for="field in ['accent', 'bubbleMine', 'chatBg'] as const" :key="field" :style="{ background: theme.palette[field] }"></i></i>{{ theme.name }}</span>
       <ArrowUpRight :size="21" />
     </button>

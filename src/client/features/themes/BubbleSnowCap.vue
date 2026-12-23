@@ -26,7 +26,7 @@ const snow = computed(() => {
 </template>
 
 <style scoped>
-.bubble > .bubble-snow-cap, .preview-message > .bubble-snow-cap {
+.bubble > .bubble-snow-cap {
   position: absolute; z-index: 2; max-width: 460px;
   pointer-events: none; user-select: none;
   background-size: 100% 100%; background-repeat: no-repeat;

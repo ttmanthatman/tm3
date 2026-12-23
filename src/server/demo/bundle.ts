@@ -14,6 +14,7 @@ export const DEMO_SAFE_SETTING_KEYS = new Set([
   "appTitle",
   "appIconPath",
   "wallpaperPath",
+  "wallpaperSource",
   "wallpaperFit",
   "wallpaperPanFocusX",
   "wallpaperPanDirection",

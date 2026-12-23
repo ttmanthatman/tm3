@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import WallpaperStatus from "./features/wallpaper/WallpaperStatus.vue";
-import { effectiveWallpaper, wallpaperFitPresentation } from "@shared/wallpaper";
+import { resolveChatBackground, wallpaperFitPresentation } from "@shared/wallpaper";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   AudioLines,
@@ -2311,15 +2311,16 @@ const themeArt = computed(() => resolveResources(activeThemeConfig.value, store.
 const bubbleStyles = computed(() => ({
   mine: themeBubbleStyle(activeThemeConfig.value, true), other: themeBubbleStyle(activeThemeConfig.value, false)
 }));
-const themeWallpaper = computed(() => !store.wallpaper || store.wallpaper.preference.mode === "follow"
-  ? themeArt.value : undefined);
+const chatBackground = computed(() => resolveChatBackground(store.appearance, store.wallpaper, !!themeArt.value.landscape));
+const themeWallpaper = computed(() => chatBackground.value.source === "theme" ? themeArt.value : undefined);
 const { active: winterWallpaperActive, scene: winterScene, frameStyle: winterFrameStyle, settings: winterSettings } =
   useWinterScene(chatPane, themeWallpaper, computed(() => store.appearance.winterTowerSymbol || "cross"),
-    computed(() => store.appearance),
-    computed(() => ({ ready: wallpaperPanReady.value, width: wallpaperPanImageWidth.value, offset: wallpaperPanOffset.value })));
+    computed(() => chatBackground.value.config),
+    computed(() => ({ ready: wallpaperPanReady.value, width: wallpaperPanImageWidth.value, offset: wallpaperPanOffset.value })),
+    computed(() => !store.appearance.wallpaperSource));
 const currentWallpaper = computed(() => winterWallpaperActive.value
-  ? { ...store.appearance, ...winterSettings.value, wallpaperPath: winterScene.value.url }
-  : effectiveWallpaper(store.wallpaper, store.appearance));
+  ? { ...chatBackground.value.config, ...winterSettings.value, wallpaperPath: winterScene.value.url }
+  : chatBackground.value.source === "image" ? chatBackground.value.config : { ...chatBackground.value.config, wallpaperPath: null });
 const hasWallpaper = computed(() => !!currentWallpaper.value.wallpaperPath);
 const hasLoginBackground = computed(() => !!store.appearance.loginBackgroundPath);
 const wallpaperPanActive = computed(() => hasWallpaper.value && currentWallpaper.value.wallpaperFit === "pan");
@@ -2732,7 +2733,8 @@ async function ensureReleaseHistory() {
   }
 }
 const releaseDeveloper = computed(() => serverVersion.value?.developer || RELEASE_DEVELOPER);
-const activeParallaxKit = computed(() => winterWallpaperActive.value || store.wallpaper && (store.wallpaper.preference.mode !== "follow" || store.wallpaper.version !== "legacy") ? null : parallaxKit(store.appearance.parallaxKits || [], store.appearance.parallaxKit));
+const activeParallaxKit = computed(() => chatBackground.value.source === "parallax"
+  ? parallaxKit(store.appearance.parallaxKits || [], store.appearance.parallaxKit) : null);
 watch(
   () => [
     `${appearancePreviewFlash.value.colors.join(",")}:${appearancePreviewFlash.value.intervalSeconds}:${appearancePreviewFlash.value.transitionMode}`,
@@ -7056,7 +7058,7 @@ const messageRowBindings = {
     <WallpaperStatus />
     <SettingsPanel v-if="showSettings" :settings="settingsPanelBindings" @deleted="handleOwnAccountDeleted" />
 
-    <AdminPanel @wallpaper="showAdmin = false; openSettings('wallpaper')" v-if="showAdmin" :tools="adminTools" :release="adminReleaseBindings" :actions="adminPanelActions" />
+    <AdminPanel v-if="showAdmin" :tools="adminTools" :release="adminReleaseBindings" :actions="adminPanelActions" />
 
     <AppearanceImagePicker
       v-if="appearanceImagePicker"

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
-import type { WallpaperConfig, WallpaperImage, WallpaperPreference } from "../../shared/wallpaper.js";
+import { defaultWallpaper, type WallpaperConfig, type WallpaperImage, type WallpaperPreference } from "../../shared/wallpaper.js";
 import { saveImageUpload, type AppearanceService } from "./appearance.js";
 import { safeUnlink } from "../storageDirs.js";
 
@@ -30,7 +30,10 @@ export function registerWallpaperRoutes(app: FastifyInstance, deps: {
       prisma.setting.findUnique({ where: { key: globalKey } }), prisma.setting.findUnique({ where: { key: prefKey(accountId) } }), appearance.appearanceDto()
     ]);
     const { wallpaperPath, wallpaperFit, wallpaperPanFocusX, wallpaperPanDirection, wallpaperPanSpeed } = fallback;
-    const shared: Shared = sharedRow ? JSON.parse(sharedRow.value) : { config: { wallpaperPath, wallpaperFit: wallpaperFit as WallpaperConfig["wallpaperFit"], wallpaperPanFocusX, wallpaperPanDirection, wallpaperPanSpeed }, version: "legacy", updatedBy: "管理员" };
+    const legacy = { wallpaperPath, wallpaperFit: wallpaperFit as WallpaperConfig["wallpaperFit"], wallpaperPanFocusX, wallpaperPanDirection, wallpaperPanSpeed };
+    const shared: Shared = fallback.wallpaperSource
+      ? { config: fallback.wallpaperSource === "image" ? legacy : defaultWallpaper, version: "managed", updatedBy: "管理员" }
+      : sharedRow ? JSON.parse(sharedRow.value) : { config: legacy, version: "legacy", updatedBy: "管理员" };
     const images = rows.map(row => JSON.parse(row.value) as WallpaperImage);
     if (fallback.wallpaperPath && !images.some(image => image.fileName === fallback.wallpaperPath)) images.push({ id: "legacy", fileName: fallback.wallpaperPath, contributorId: 0, contributorName: "管理员", createdAt: "" });
     return { images, shared: shared.config, version: shared.version, updatedBy: shared.updatedBy,
@@ -60,9 +63,11 @@ export function registerWallpaperRoutes(app: FastifyInstance, deps: {
     return state(accountId);
   });
   app.put("/api/wallpapers/shared", { preHandler: requireMember, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const { accountId, isAdmin } = (request as Request).auth;
+    if (!isAdmin) return reply.code(403).send({ message: "只有管理员可以设置全站壁纸" });
     const body = z.object({ config: configSchema, version: z.string().max(80) }).strict().parse(request.body);
-    const { accountId } = (request as Request).auth;
     const current = await state(accountId);
+    if (current.version === "managed") return reply.code(409).send({ message: "请到外观与体验中的壁纸与皮肤设置全站壁纸" });
     if (body.version !== current.version) return reply.code(409).send({ message: "大家的壁纸刚刚更新，请查看后再次设置" });
     if (!current.images.some(image => image.fileName === body.config.wallpaperPath && !image.withdrawn && !image.banned)) return reply.code(400).send({ message: "壁纸已撤下，请重新选择" });
     const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { displayName: true } });
@@ -71,13 +76,8 @@ export function registerWallpaperRoutes(app: FastifyInstance, deps: {
     const row = await prisma.setting.findUniqueOrThrow({ where: { key: globalKey } });
     if ((JSON.parse(row.value) as Shared).version !== body.version) return reply.code(409).send({ message: "大家的壁纸刚刚更新，请查看后再次设置" });
     const value = JSON.stringify({ config: body.config, version: crypto.randomUUID(), updatedBy: account.displayName });
-    const saved = await prisma.$transaction(async tx => {
-      const result = await tx.setting.updateMany({ where: { key: globalKey, value: row.value }, data: { value } });
-      if (!result.count) return false;
-      await tx.setting.upsert({ where: { key: prefKey(accountId) }, create: { key: prefKey(accountId), value: '{"mode":"follow"}' }, update: { value: '{"mode":"follow"}' } });
-      return true;
-    });
-    if (!saved) return reply.code(409).send({ message: "大家的壁纸刚刚更新，请再次设置" });
+    const saved = await prisma.setting.updateMany({ where: { key: globalKey, value: row.value }, data: { value } });
+    if (!saved.count) return reply.code(409).send({ message: "大家的壁纸刚刚更新，请再次设置" });
     changed();
     return state(accountId);
   });

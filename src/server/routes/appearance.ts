@@ -39,6 +39,7 @@ import {
 } from "../../shared/wallpaperPan.js";
 import { compressImageFile, IMAGE_EXTENSIONS, shortStorageFileName, validateStoredImage } from "../imageProcessing.js";
 import { parseJsonField } from "../textUtils.js";
+import { WALLPAPER_SOURCES, type WallpaperSource } from "../../shared/wallpaper.js";
 import { BG_DIR, PARALLAX_DIR, safeUnlink } from "../storageDirs.js";
 
 export const THEMES = new Set(bundledThemes.map(theme => theme.id));
@@ -138,6 +139,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
             READING_FONT_SETTING,
             "appIconPath",
             "wallpaperPath",
+            "wallpaperSource",
             "wallpaperFit",
             "wallpaperPanFocusX",
             "wallpaperPanDirection",
@@ -178,6 +180,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
     const settings = new Map(rows.map((row) => [row.key, row.value]));
     const customThemes = cleanCustomThemes(parseJsonField(settings.get("customThemes"), []));
     const defaultTheme = settings.get("defaultTheme") || "wechat";
+    const source = settings.get("wallpaperSource") as WallpaperSource | undefined;
     const wallpaperFit = settings.get("wallpaperFit") || "cover";
     const loginBackgroundFit = settings.get("loginBackgroundFit") || "cover";
     const loginFormPosition = settings.get("loginFormPosition") || "middle";
@@ -189,6 +192,7 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
       readingFont: parseReadingFont(settings.get(READING_FONT_SETTING)),
       appIconPath: settings.get("appIconPath") || null,
       wallpaperPath: settings.get("wallpaperPath") || null,
+      wallpaperSource: source && WALLPAPER_SOURCES.includes(source) ? source : null,
       wallpaperFit: WALLPAPER_FITS.has(wallpaperFit) ? wallpaperFit : "cover",
       wallpaperPanFocusX: cleanWallpaperPanFocusX(settings.get("wallpaperPanFocusX")),
       wallpaperPanDirection: cleanWallpaperPanDirection(settings.get("wallpaperPanDirection")),
@@ -255,14 +259,13 @@ export function createAppearanceService(deps: { prisma: PrismaClient }) {
     return customThemes.some((item) => item.id === theme);
   }
 
-  async function saveThemes(custom: ThemeDTO[] | undefined, defaultId: string | undefined) {
-    const writes = [];
-    if (custom !== undefined) writes.push(settingWrite("customThemes", JSON.stringify(custom)));
-    if (defaultId !== undefined) writes.push(settingWrite("defaultTheme", defaultId));
-    if (writes.length) await prisma.$transaction(writes);
+  async function saveAppearance(settings: Array<[string, string]>) {
+    const writes = settings.map(([key, value]) => settingWrite(key, value));
+    if (writes.length === 1) await writes[0];
+    else if (writes.length > 1) await prisma.$transaction(writes);
   }
 
-  return { saveThemes, appearanceDto, setSetting, settingBool, customThemesSetting, themeExists };
+  return { saveAppearance, appearanceDto, setSetting, settingBool, customThemesSetting, themeExists };
 }
 
 export async function saveImageUpload(request: FastifyRequest, reply: FastifyReply, missingMessage: string, shortName = false, maxBytes?: number) {
@@ -355,7 +358,7 @@ export type AppearanceRouteDependencies = {
 
 export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceRouteDependencies) {
   const { requireAdmin, appearance, io, applyFileValidation } = deps;
-  const { appearanceDto, setSetting, themeExists, saveThemes } = appearance;
+  const { appearanceDto, themeExists, saveAppearance } = appearance;
 
   app.get("/api/settings/appearance", async () => {
     return appearanceDto();
@@ -401,6 +404,7 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
     const body = z
       .object({
         wallpaperPath: z.string().nullable().optional(),
+        wallpaperSource: z.enum(WALLPAPER_SOURCES).nullable().optional(),
         appTitle: z.string().max(80).nullable().optional(),
         appIconPath: z.string().nullable().optional(),
         wallpaperFit: z.enum(["cover", "contain", "stretch", "repeat", "pan"]).optional(),
@@ -461,40 +465,50 @@ export function registerAppearanceRoutes(app: FastifyInstance, deps: AppearanceR
       const exists = custom ? custom.some(theme => theme.id === body.defaultTheme) : await themeExists(body.defaultTheme);
       if (!exists) return reply.code(400).send({ success: false, message: "默认主题不存在" });
     }
-    if (Object.prototype.hasOwnProperty.call(body, "appTitle")) await setSetting("appTitle", (body.appTitle || "").trim() || DEFAULT_APP_TITLE);
-    if (Object.prototype.hasOwnProperty.call(body, "appIconPath")) await setSetting("appIconPath", body.appIconPath || "");
-    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPath")) await setSetting("wallpaperPath", body.wallpaperPath || "");
-    if (Object.prototype.hasOwnProperty.call(body, "wallpaperFit")) await setSetting("wallpaperFit", body.wallpaperFit || "cover");
-    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanFocusX")) await setSetting("wallpaperPanFocusX", String(cleanWallpaperPanFocusX(body.wallpaperPanFocusX)));
-    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanDirection")) await setSetting("wallpaperPanDirection", cleanWallpaperPanDirection(body.wallpaperPanDirection));
-    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanSpeed")) await setSetting("wallpaperPanSpeed", String(cleanWallpaperPanSpeed(body.wallpaperPanSpeed)));
-    if (Object.prototype.hasOwnProperty.call(body, "parallaxKit")) await setSetting("parallaxKit", body.parallaxKit || "none");
-    if (Object.prototype.hasOwnProperty.call(body, "parallaxSpeed")) await setSetting("parallaxSpeed", String(body.parallaxSpeed || 1));
-    if (Object.prototype.hasOwnProperty.call(body, "parallaxKits")) await setSetting("parallaxKits", JSON.stringify(cleanParallaxKits(body.parallaxKits)));
-    if (Object.prototype.hasOwnProperty.call(body, "loginIconPath")) await setSetting("loginIconPath", body.loginIconPath || "");
-    if (Object.prototype.hasOwnProperty.call(body, "loginShowIcon")) await setSetting("loginShowIcon", body.loginShowIcon ? "true" : "false");
-    if (Object.prototype.hasOwnProperty.call(body, "loginTitle")) await setSetting("loginTitle", (body.loginTitle || "").trim() || DEFAULT_LOGIN_TITLE);
-    if (Object.prototype.hasOwnProperty.call(body, "loginSubtitle")) await setSetting("loginSubtitle", (body.loginSubtitle || "").trim());
-    if (Object.prototype.hasOwnProperty.call(body, "loginShowSubtitle")) await setSetting("loginShowSubtitle", body.loginShowSubtitle ? "true" : "false");
-    if (Object.prototype.hasOwnProperty.call(body, "loginBackgroundPath")) await setSetting("loginBackgroundPath", body.loginBackgroundPath || "");
-    if (Object.prototype.hasOwnProperty.call(body, "loginBackgroundFit")) await setSetting("loginBackgroundFit", body.loginBackgroundFit || "cover");
-    if (Object.prototype.hasOwnProperty.call(body, "loginFormPosition")) await setSetting("loginFormPosition", body.loginFormPosition || "middle");
-    if (Object.prototype.hasOwnProperty.call(body, "registrationEnabled")) await setSetting("registrationEnabled", body.registrationEnabled ? "true" : "false");
-    if (Object.prototype.hasOwnProperty.call(body, "bibleSwipeEnabled")) await setSetting("bibleSwipeEnabled", body.bibleSwipeEnabled ? "true" : "false");
-    if (Object.prototype.hasOwnProperty.call(body, "bibleSwipeProtectInteractions")) await setSetting("bibleSwipeProtectInteractions", body.bibleSwipeProtectInteractions ? "true" : "false");
-    if (Object.prototype.hasOwnProperty.call(body, "musicPanelFontSize")) await setSetting("musicPanelFontSize", String(cleanMusicPanelFontSize(body.musicPanelFontSize)));
-    if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleMineColor")) await setSetting("prayerBubbleMineColor", cleanHexColor(body.prayerBubbleMineColor, "#f0fbf1"));
-    if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleOtherColor")) await setSetting("prayerBubbleOtherColor", cleanHexColor(body.prayerBubbleOtherColor, "#fffaf0"));
-    if (Object.prototype.hasOwnProperty.call(body, "flashEffect")) await setSetting("flashEffect", JSON.stringify(cleanFlashEffect(body.flashEffect)));
-    if (body.winterTowerSymbol !== undefined) await setSetting("winterTowerSymbol", body.winterTowerSymbol);
-    await saveThemes(custom, body.defaultTheme);
-    if (body.rainbowOrbit) await setSetting("rainbowOrbit", JSON.stringify(cleanRainbowOrbit(body.rainbowOrbit)));
-    if (Object.prototype.hasOwnProperty.call(body, "composerPrompts")) await setSetting("composerPrompts", JSON.stringify(cleanComposerPrompts(body.composerPrompts)));
-    if (Object.prototype.hasOwnProperty.call(body, "composerPromptIntervalSeconds")) await setSetting("composerPromptIntervalSeconds", String(cleanComposerPromptIntervalSeconds(body.composerPromptIntervalSeconds)));
-    if (Object.prototype.hasOwnProperty.call(body, "composerPromptAppearSeconds")) await setSetting("composerPromptAppearSeconds", String(cleanComposerPromptAppearSeconds(body.composerPromptAppearSeconds)));
-    if (Object.prototype.hasOwnProperty.call(body, "composerPromptDisappearSeconds")) await setSetting("composerPromptDisappearSeconds", String(cleanComposerPromptDisappearSeconds(body.composerPromptDisappearSeconds)));
-    if (Object.prototype.hasOwnProperty.call(body, "composerPromptGapSeconds")) await setSetting("composerPromptGapSeconds", String(cleanComposerPromptGapSeconds(body.composerPromptGapSeconds)));
-    if (body.handwritingSettings) await setSetting("handwritingSettings", JSON.stringify(normalizeHandwritingGlobalSettings(body.handwritingSettings)));
+    if (body.wallpaperSource === "image") {
+      const file = body.wallpaperPath === undefined ? (await appearanceDto()).wallpaperPath : body.wallpaperPath;
+      const exists = file && file === path.basename(file) && (await fs.promises.stat(path.join(BG_DIR, file)).catch(() => null))?.isFile();
+      if (!exists) return reply.code(400).send({ success: false, message: "请选择可用的全站壁纸" });
+    }
+    const writes: Array<[string, string]> = [];
+    const set = (key: string, value: string) => { writes.push([key, value]); };
+    if (Object.prototype.hasOwnProperty.call(body, "appTitle")) set("appTitle", (body.appTitle || "").trim() || DEFAULT_APP_TITLE);
+    if (Object.prototype.hasOwnProperty.call(body, "appIconPath")) set("appIconPath", body.appIconPath || "");
+    if (body.wallpaperSource !== undefined) set("wallpaperSource", body.wallpaperSource || "");
+    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPath")) set("wallpaperPath", body.wallpaperPath || "");
+    if (Object.prototype.hasOwnProperty.call(body, "wallpaperFit")) set("wallpaperFit", body.wallpaperFit || "cover");
+    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanFocusX")) set("wallpaperPanFocusX", String(cleanWallpaperPanFocusX(body.wallpaperPanFocusX)));
+    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanDirection")) set("wallpaperPanDirection", cleanWallpaperPanDirection(body.wallpaperPanDirection));
+    if (Object.prototype.hasOwnProperty.call(body, "wallpaperPanSpeed")) set("wallpaperPanSpeed", String(cleanWallpaperPanSpeed(body.wallpaperPanSpeed)));
+    if (Object.prototype.hasOwnProperty.call(body, "parallaxKit")) set("parallaxKit", body.parallaxKit || "none");
+    if (Object.prototype.hasOwnProperty.call(body, "parallaxSpeed")) set("parallaxSpeed", String(body.parallaxSpeed || 1));
+    if (Object.prototype.hasOwnProperty.call(body, "parallaxKits")) set("parallaxKits", JSON.stringify(cleanParallaxKits(body.parallaxKits)));
+    if (Object.prototype.hasOwnProperty.call(body, "loginIconPath")) set("loginIconPath", body.loginIconPath || "");
+    if (Object.prototype.hasOwnProperty.call(body, "loginShowIcon")) set("loginShowIcon", body.loginShowIcon ? "true" : "false");
+    if (Object.prototype.hasOwnProperty.call(body, "loginTitle")) set("loginTitle", (body.loginTitle || "").trim() || DEFAULT_LOGIN_TITLE);
+    if (Object.prototype.hasOwnProperty.call(body, "loginSubtitle")) set("loginSubtitle", (body.loginSubtitle || "").trim());
+    if (Object.prototype.hasOwnProperty.call(body, "loginShowSubtitle")) set("loginShowSubtitle", body.loginShowSubtitle ? "true" : "false");
+    if (Object.prototype.hasOwnProperty.call(body, "loginBackgroundPath")) set("loginBackgroundPath", body.loginBackgroundPath || "");
+    if (Object.prototype.hasOwnProperty.call(body, "loginBackgroundFit")) set("loginBackgroundFit", body.loginBackgroundFit || "cover");
+    if (Object.prototype.hasOwnProperty.call(body, "loginFormPosition")) set("loginFormPosition", body.loginFormPosition || "middle");
+    if (Object.prototype.hasOwnProperty.call(body, "registrationEnabled")) set("registrationEnabled", body.registrationEnabled ? "true" : "false");
+    if (Object.prototype.hasOwnProperty.call(body, "bibleSwipeEnabled")) set("bibleSwipeEnabled", body.bibleSwipeEnabled ? "true" : "false");
+    if (Object.prototype.hasOwnProperty.call(body, "bibleSwipeProtectInteractions")) set("bibleSwipeProtectInteractions", body.bibleSwipeProtectInteractions ? "true" : "false");
+    if (Object.prototype.hasOwnProperty.call(body, "musicPanelFontSize")) set("musicPanelFontSize", String(cleanMusicPanelFontSize(body.musicPanelFontSize)));
+    if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleMineColor")) set("prayerBubbleMineColor", cleanHexColor(body.prayerBubbleMineColor, "#f0fbf1"));
+    if (Object.prototype.hasOwnProperty.call(body, "prayerBubbleOtherColor")) set("prayerBubbleOtherColor", cleanHexColor(body.prayerBubbleOtherColor, "#fffaf0"));
+    if (Object.prototype.hasOwnProperty.call(body, "flashEffect")) set("flashEffect", JSON.stringify(cleanFlashEffect(body.flashEffect)));
+    if (body.winterTowerSymbol !== undefined) set("winterTowerSymbol", body.winterTowerSymbol);
+    if (custom !== undefined) set("customThemes", JSON.stringify(custom));
+    if (body.defaultTheme !== undefined) set("defaultTheme", body.defaultTheme);
+    if (body.rainbowOrbit) set("rainbowOrbit", JSON.stringify(cleanRainbowOrbit(body.rainbowOrbit)));
+    if (Object.prototype.hasOwnProperty.call(body, "composerPrompts")) set("composerPrompts", JSON.stringify(cleanComposerPrompts(body.composerPrompts)));
+    if (Object.prototype.hasOwnProperty.call(body, "composerPromptIntervalSeconds")) set("composerPromptIntervalSeconds", String(cleanComposerPromptIntervalSeconds(body.composerPromptIntervalSeconds)));
+    if (Object.prototype.hasOwnProperty.call(body, "composerPromptAppearSeconds")) set("composerPromptAppearSeconds", String(cleanComposerPromptAppearSeconds(body.composerPromptAppearSeconds)));
+    if (Object.prototype.hasOwnProperty.call(body, "composerPromptDisappearSeconds")) set("composerPromptDisappearSeconds", String(cleanComposerPromptDisappearSeconds(body.composerPromptDisappearSeconds)));
+    if (Object.prototype.hasOwnProperty.call(body, "composerPromptGapSeconds")) set("composerPromptGapSeconds", String(cleanComposerPromptGapSeconds(body.composerPromptGapSeconds)));
+    if (body.handwritingSettings) set("handwritingSettings", JSON.stringify(normalizeHandwritingGlobalSettings(body.handwritingSettings)));
+    await saveAppearance(writes);
     const appearance = await appearanceDto();
     io.emit("appearance:updated", appearance);
     return { success: true, appearance };

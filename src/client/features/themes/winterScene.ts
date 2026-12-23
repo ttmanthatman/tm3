@@ -3,14 +3,15 @@ import type { AppearanceDTO } from "@shared/types";
 export function winterWallpaperSettings(
   narrowFocus: number | undefined,
   settings: Pick<AppearanceDTO, "wallpaperFit" | "wallpaperPanFocusX">,
-  pane: { width: number; height: number }
+  pane: { width: number; height: number },
+  autoPan = true
 ) {
   const pan = settings.wallpaperFit === "pan";
   const panorama = narrowFocus !== undefined;
   // Wide crops show more of the scene. Narrow crops start near the clocks.
   const focus = panorama && pane.width >= pane.height * 1.15 ? .5 : narrowFocus;
   return {
-    wallpaperFit: panorama || pan ? "pan" as const : "cover" as const,
+    wallpaperFit: (autoPan && panorama) || pan ? "pan" as const : "cover" as const,
     wallpaperPanFocusX: pan ? settings.wallpaperPanFocusX : focus ?? settings.wallpaperPanFocusX
   };
 }

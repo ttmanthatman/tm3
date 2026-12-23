@@ -11,7 +11,8 @@ export function useWinterScene(
   wallpaper: Ref<ThemeResources | undefined>,
   symbol: Ref<WinterTowerSymbol>,
   appearance: Ref<Pick<AppearanceDTO, "wallpaperFit" | "wallpaperPanFocusX">>,
-  pan?: Ref<{ ready: boolean; width: number; offset: number }>
+  pan?: Ref<{ ready: boolean; width: number; offset: number }>,
+  autoPan?: Ref<boolean>
 ) {
   const active = computed(() => !!wallpaper.value?.landscape);
   const size = ref({ width: 1536, height: 1024 });
@@ -29,7 +30,7 @@ export function useWinterScene(
   }, { immediate: true, flush: "post" });
   onBeforeUnmount(() => { stop(); observer?.disconnect(); });
   const scene = computed(() => wallpaperScene(wallpaper.value ?? {}, size.value.width < size.value.height ? "portrait" : "landscape", symbol.value));
-  const settings = computed(() => winterWallpaperSettings(scene.value.narrowFocus, appearance.value, size.value));
+  const settings = computed(() => winterWallpaperSettings(scene.value.narrowFocus, appearance.value, size.value, autoPan?.value));
   const frameStyle = computed(() => {
     const image = scene.value;
     const frame = winterSceneFrame(size.value.width, size.value.height, .5, image.width, image.height);

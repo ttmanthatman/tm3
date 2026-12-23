@@ -123,7 +123,7 @@ test("admin swipe switches persist and protect copywork dragging and writing in 
       await current.getByRole("menuitem", { name: "系统设置", exact: true }).click();
       const admin = current.getByRole("dialog", { name: "管理面板", exact: true });
       await admin.getByRole("button", { name: /外观与体验/ }).click();
-      await admin.getByRole("button", { name: /聊天室外观/ }).click();
+      await admin.getByRole("button", { name: "其他", exact: true }).click();
       const master = admin.getByRole("switch", { name: "左右滑动切换聊天室与圣经", exact: true });
       const protection = admin.getByRole("switch", { name: "书写、拖动进度时屏蔽滑动切换", exact: true });
       if (inspect) {

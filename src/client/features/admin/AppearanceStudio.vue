@@ -1,30 +1,36 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { Download, ArrowDown, ArrowUp, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-vue-next";
 import { MUSIC_PANEL_FONT_SIZE_MAX, MUSIC_PANEL_FONT_SIZE_MIN, cleanMusicPanelFontSize } from "@shared/musicPlayback";
 import type { ThemeDTO } from "@shared/types";
 import { parallaxAssetUrl } from "../../parallax";
 import ParallaxBackground from "../../components/ParallaxBackground.vue";
 import RainbowOrbitControls from "../../components/decorations/RainbowOrbitControls.vue";
-import WinterWallpaperControls from "../themes/WinterWallpaperControls.vue";
+import WallpaperDisplayControls from "../wallpaper/WallpaperDisplayControls.vue";
 import AppearancePreview from "./AppearancePreview.vue";
 import HandwritingFontSettings from "./HandwritingFontSettings.vue";
 import { loginBackgroundFitOptions, loginPositionOptions, primaryColorFields } from "./useAppearanceSettings";
 import type { AdminTools } from "./useAdminTools";
 
 const props = defineProps<{ tools: AdminTools; themeSwatchStyle: (theme: ThemeDTO) => { background: string } }>();
-defineEmits<{ wallpaper: [] }>();
 const {
   appearanceSection, appearancePreviewOpen, appearanceThemeAdvancedOpen, loginAppearanceEdit,
   flashEffectEdit, rainbowOrbitEdit, composerPromptsText, composerPromptIntervalEdit,
   composerPromptAppearEdit, composerPromptDisappearEdit, composerPromptGapEdit, customThemeEdit,
-  defaultThemeDraft, winterTowerSymbolDraft, parallaxLayerInput, parallaxLayerUploadBusy, appearanceDraftIcon, appearanceDraftLoginIcon,
+  defaultThemeDraft, previewTheme, previewArt, previewWallpaperUrl, wallpaperSourceDraft, wallpaperDisplayDraft, winterTowerSymbolDraft, parallaxLayerInput, parallaxLayerUploadBusy, appearanceDraftIcon, appearanceDraftLoginIcon,
   appearancePreviewLoginStyle, parallaxKitOptions, draftParallaxKit, parallaxSpeedLabel, appearanceThemeOptions,
   customThemeDraftIds, appearanceAdvancedColorFields, openAppearanceImagePicker, createParallaxKit,
   deleteParallaxKit, restoreBuiltInParallaxKit, moveParallaxLayer, removeParallaxLayer, pickParallaxLayer,
   uploadParallaxLayer, addFlashColor, removeFlashColor, editTheme, resetThemeEditor, saveCustomTheme,
   deleteCustomTheme, themeEditorOpen, appearanceSaveBusy, themePackBusy, transferTheme, bundled
 } = props.tools;
+const otherSections = [
+  { id: "chat", label: "聊天体验" },
+  { id: "brand", label: "品牌与标签页" },
+  { id: "login", label: "登录页" },
+  { id: "flash", label: "消息闪动特效" }
+] as const;
+const hasTowerTip = computed(() => !!(previewArt.value.landscape?.towerTip || previewArt.value.portrait?.towerTip));
 const packInput = ref<HTMLInputElement>();
 function importTheme() {
   const file = packInput.value?.files?.[0];
@@ -36,6 +42,10 @@ function importTheme() {
 <template>
   <div class="studio" :class="{ 'show-preview': appearancePreviewOpen }">
     <fieldset class="studio-editor form-grid" :disabled="appearanceSaveBusy || themePackBusy" aria-label="编辑外观">
+      <div v-if="appearanceSection !== 'themes'" class="other-sections" role="group" aria-label="其他体验设置">
+        <button v-for="item in otherSections" :key="item.id" type="button" class="mini-btn secondary"
+          :aria-pressed="appearanceSection === item.id" @click="appearanceSection = item.id">{{ item.label }}</button>
+      </div>
       <template v-if="appearanceSection === 'brand'">
         <label class="inline-field-row">
           <span>浏览器标签页</span>
@@ -104,14 +114,6 @@ function importTheme() {
 
       <template v-else-if="appearanceSection === 'chat'">
 
-        <button class="mini-btn secondary" @click="$emit('wallpaper')">设置聊天室壁纸</button>
-        <p class="settings-note">壁纸在独立页面保存，可为自己或全站设置。</p>
-
-        <WinterWallpaperControls
-          v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX"
-          v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed"
-        />
-
         <label>圣经滑动切换</label>
         <label class="check-row"><input v-model="loginAppearanceEdit.bibleSwipeEnabled" type="checkbox" role="switch" /> 左右滑动切换聊天室与圣经</label>
         <small>聊天室右滑进入圣经，左滑返回。</small>
@@ -163,100 +165,108 @@ function importTheme() {
         <details class="extra-controls"><summary>手写字体 · 上传后立即生效</summary><HandwritingFontSettings /></details>
       </template>
 
-      <template v-else-if="appearanceSection === 'parallax'">
-        <div class="parallax-section-heading">
-          <div><b>卷轴套件</b><small>选择现有套件，或创建套件后逐层上传透明 PNG。</small></div>
-          <button type="button" class="mini-btn secondary" @click="createParallaxKit"><Plus :size="14" />新建套件</button>
-        </div>
-        <div class="parallax-kit-grid">
-          <button
-            type="button"
-            class="parallax-kit-card"
-            :class="{ selected: loginAppearanceEdit.parallaxKit === 'none' }"
-            @click="loginAppearanceEdit.parallaxKit = 'none'"
-          >
-            <span class="parallax-off-preview">关闭</span>
-            <strong>不使用卷轴</strong>
-            <small>继续显示聊天室壁纸或主题背景。</small>
-          </button>
-          <button
-            v-for="kit in parallaxKitOptions"
-            :key="kit.id"
-            type="button"
-            class="parallax-kit-card"
-            :class="{ selected: loginAppearanceEdit.parallaxKit === kit.id }"
-            @click="loginAppearanceEdit.parallaxKit = kit.id"
-          >
-            <span class="parallax-kit-thumbnail"><ParallaxBackground :kit="kit" :offset="34" preview /></span>
-            <strong>{{ kit.name }}</strong>
-            <small>{{ kit.description }}</small>
-          </button>
-        </div>
-        <section v-if="draftParallaxKit" class="parallax-kit-editor">
-          <header>
-            <div>
-              <b>套件设置</b>
-              <small>{{ draftParallaxKit.layers.length }} 层 · 下方顺序为从后到前</small>
-            </div>
-            <button v-if="draftParallaxKit.builtIn" type="button" class="mini-btn secondary" @click="restoreBuiltInParallaxKit"><RotateCcw :size="14" />恢复官方设置</button>
-            <button v-else type="button" class="mini-btn danger-action" @click="deleteParallaxKit(draftParallaxKit)"><Trash2 :size="14" />删除套件</button>
-          </header>
-          <div class="parallax-kit-fields">
-            <label><span>套件名称</span><input v-model="draftParallaxKit.name" maxlength="40" /></label>
-            <label><span>说明</span><input v-model="draftParallaxKit.description" maxlength="120" /></label>
-            <label><span>素材署名</span><input v-model="draftParallaxKit.credit" maxlength="120" placeholder="可选" /></label>
-          </div>
-          <div class="parallax-layer-toolbar">
-            <div><b>图层</b><small>速度 0 为固定；上下位置单位为像素；画布高度 1.00× 通常适合等尺寸图层。</small></div>
-            <button type="button" class="mini-btn secondary" :disabled="parallaxLayerUploadBusy" @click="pickParallaxLayer"><Upload :size="14" />{{ parallaxLayerUploadBusy ? "上传中…" : "上传图层" }}</button>
-            <input ref="parallaxLayerInput" class="hidden" type="file" accept="image/*" @change="uploadParallaxLayer" />
-          </div>
-          <div v-if="draftParallaxKit.layers.length" class="parallax-layer-list">
-            <article v-for="(layer, index) in draftParallaxKit.layers" :key="layer.id" class="parallax-layer-row" :data-layer-id="layer.id">
-              <div class="parallax-layer-thumb" :style="{ backgroundImage: `url(${parallaxAssetUrl(draftParallaxKit.id, layer.file)})` }"></div>
-              <div class="parallax-layer-main">
-                <label><span>{{ index + 1 }} · {{ index === 0 ? "最远" : index === draftParallaxKit.layers.length - 1 ? "最前" : "中间" }}</span><input v-model="layer.name" maxlength="40" /></label>
-                <div class="parallax-layer-values">
-                  <label><span>速度比</span><input v-model.number="layer.speed" type="number" min="0" max="3" step="0.01" /></label>
-                  <label><span>上下位置</span><input v-model.number="layer.yOffset" type="number" min="-600" max="600" step="1" /><em>px</em></label>
-                  <label><span>画布高度</span><input v-model.number="layer.heightScale" type="number" min="0.25" max="4" step="0.05" /><em>×</em></label>
-                </div>
-              </div>
-              <div class="parallax-layer-actions">
-                <button type="button" class="icon-btn" :disabled="index === 0" title="向后移动" @click="moveParallaxLayer(index, -1)"><ArrowUp :size="15" /></button>
-                <button type="button" class="icon-btn" :disabled="index === draftParallaxKit.layers.length - 1" title="向前移动" @click="moveParallaxLayer(index, 1)"><ArrowDown :size="15" /></button>
-                <button type="button" class="icon-btn danger-action" title="移除图层" @click="removeParallaxLayer(index)"><Trash2 :size="15" /></button>
-              </div>
-            </article>
-          </div>
-          <p v-else class="parallax-empty-layers">还没有图层。上传的第一张图会作为最远背景，后续图层依次放在它前面。</p>
-        </section>
-        <label class="parallax-speed-field">
-          <span><b>相对移动速度</b><output>{{ parallaxSpeedLabel }}</output></span>
-          <input v-model.number="loginAppearanceEdit.parallaxSpeed" type="range" min="0.25" max="3" step="0.05" :disabled="loginAppearanceEdit.parallaxKit === 'none'" />
-          <small>1.00× 为推荐速度；向上查看历史时景色向左，向下阅读及新消息跟随时向右。</small>
-        </label>
-        <p v-if="draftParallaxKit?.credit" class="parallax-credit">素材：{{ draftParallaxKit.credit }}</p>
-      </template>
-
       <template v-else-if="appearanceSection === 'themes'">
-        <label>全站默认主题
-          <select v-model="defaultThemeDraft" :disabled="themeEditorOpen">
-            <option v-for="theme in appearanceThemeOptions" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
-          </select>
-        </label>
-        <small>保存后，跟随全站主题的成员会同步切换。</small>
-        <label>冬夜公园 · 塔顶灯饰
-          <select v-model="winterTowerSymbolDraft">
-            <option value="cross">红灯十字架</option>
-            <option value="star">红灯五角星</option>
-          </select>
-        </label>
-        <small>二七塔双钟显示北京时间。晴朗冬日使用横幅全景，默认随聊天滚动平移。</small>
-        <WinterWallpaperControls
-          v-model:fit="loginAppearanceEdit.wallpaperFit" v-model:focus="loginAppearanceEdit.wallpaperPanFocusX"
-          v-model:direction="loginAppearanceEdit.wallpaperPanDirection" v-model:speed="loginAppearanceEdit.wallpaperPanSpeed"
-        />
+        <section v-if="!themeEditorOpen" class="studio-section">
+          <h3>全站默认</h3>
+          <p>个人可分别选择皮肤和壁纸，跟随全站的成员会在保存后更新。</p>
+          <label>皮肤
+            <select v-model="defaultThemeDraft" aria-label="全站默认皮肤">
+              <option v-for="theme in appearanceThemeOptions" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
+            </select>
+          </label>
+          <label>壁纸来源
+            <select v-model="wallpaperSourceDraft">
+              <option value="theme">皮肤配套壁纸</option>
+              <option value="image">图库壁纸</option>
+              <option value="parallax">卷轴背景</option>
+              <option value="off">只用皮肤底色</option>
+            </select>
+          </label>
+          <template v-if="wallpaperSourceDraft === 'theme'">
+            <small v-if="!previewArt.landscape">当前皮肤使用纯色背景。</small>
+            <WallpaperDisplayControls v-else v-model="wallpaperDisplayDraft" artwork />
+            <label v-if="hasTowerTip">{{ previewTheme.wallpaper === "winter" ? "冬夜公园 · 塔顶灯饰" : "塔顶灯饰" }}
+              <select v-model="winterTowerSymbolDraft">
+                <option value="cross">红灯十字架</option>
+                <option value="star">红灯五角星</option>
+              </select>
+            </label>
+          </template>
+          <template v-else-if="wallpaperSourceDraft === 'image'">
+            <div class="default-wallpaper-picker">
+              <img v-if="previewWallpaperUrl" :src="previewWallpaperUrl" alt="全站壁纸草稿" />
+              <button type="button" class="mini-btn secondary" @click="openAppearanceImagePicker('wallpaperPath', '选择全站壁纸', '可从已有图片选择，也可上传新图。保存外观后对跟随全站壁纸的成员生效。')">
+                {{ previewWallpaperUrl ? "更换全站壁纸" : "选择全站壁纸" }}
+              </button>
+            </div>
+            <WallpaperDisplayControls v-if="previewWallpaperUrl" v-model="wallpaperDisplayDraft" />
+          </template>
+        </section>
+        <template v-if="!themeEditorOpen && wallpaperSourceDraft === 'parallax'">
+          <div class="parallax-section-heading">
+            <div><b>卷轴套件</b><small>选择现有套件，或创建套件后逐层上传透明 PNG。</small></div>
+            <button type="button" class="mini-btn secondary" @click="createParallaxKit"><Plus :size="14" />新建套件</button>
+          </div>
+          <div class="parallax-kit-grid">
+            <button
+              v-for="kit in parallaxKitOptions"
+              :key="kit.id"
+              type="button"
+              class="parallax-kit-card"
+              :class="{ selected: loginAppearanceEdit.parallaxKit === kit.id }"
+              @click="loginAppearanceEdit.parallaxKit = kit.id"
+            >
+              <span class="parallax-kit-thumbnail"><ParallaxBackground :kit="kit" :offset="34" preview /></span>
+              <strong>{{ kit.name }}</strong>
+              <small>{{ kit.description }}</small>
+            </button>
+          </div>
+          <section v-if="draftParallaxKit" class="parallax-kit-editor">
+            <header>
+              <div>
+                <b>套件设置</b>
+                <small>{{ draftParallaxKit.layers.length }} 层 · 下方顺序为从后到前</small>
+              </div>
+              <button v-if="draftParallaxKit.builtIn" type="button" class="mini-btn secondary" @click="restoreBuiltInParallaxKit"><RotateCcw :size="14" />恢复官方设置</button>
+              <button v-else type="button" class="mini-btn danger-action" @click="deleteParallaxKit(draftParallaxKit)"><Trash2 :size="14" />删除套件</button>
+            </header>
+            <div class="parallax-kit-fields">
+              <label><span>套件名称</span><input v-model="draftParallaxKit.name" maxlength="40" /></label>
+              <label><span>说明</span><input v-model="draftParallaxKit.description" maxlength="120" /></label>
+              <label><span>素材署名</span><input v-model="draftParallaxKit.credit" maxlength="120" placeholder="可选" /></label>
+            </div>
+            <div class="parallax-layer-toolbar">
+              <div><b>图层</b><small>速度 0 为固定；上下位置单位为像素；画布高度 1.00× 通常适合等尺寸图层。</small></div>
+              <button type="button" class="mini-btn secondary" :disabled="parallaxLayerUploadBusy" @click="pickParallaxLayer"><Upload :size="14" />{{ parallaxLayerUploadBusy ? "上传中…" : "上传图层" }}</button>
+              <input ref="parallaxLayerInput" class="hidden" type="file" accept="image/*" @change="uploadParallaxLayer" />
+            </div>
+            <div v-if="draftParallaxKit.layers.length" class="parallax-layer-list">
+              <article v-for="(layer, index) in draftParallaxKit.layers" :key="layer.id" class="parallax-layer-row" :data-layer-id="layer.id">
+                <div class="parallax-layer-thumb" :style="{ backgroundImage: `url(${parallaxAssetUrl(draftParallaxKit.id, layer.file)})` }"></div>
+                <div class="parallax-layer-main">
+                  <label><span>{{ index + 1 }} · {{ index === 0 ? "最远" : index === draftParallaxKit.layers.length - 1 ? "最前" : "中间" }}</span><input v-model="layer.name" maxlength="40" /></label>
+                  <div class="parallax-layer-values">
+                    <label><span>速度比</span><input v-model.number="layer.speed" type="number" min="0" max="3" step="0.01" /></label>
+                    <label><span>上下位置</span><input v-model.number="layer.yOffset" type="number" min="-600" max="600" step="1" /><em>px</em></label>
+                    <label><span>画布高度</span><input v-model.number="layer.heightScale" type="number" min="0.25" max="4" step="0.05" /><em>×</em></label>
+                  </div>
+                </div>
+                <div class="parallax-layer-actions">
+                  <button type="button" class="icon-btn" :disabled="index === 0" title="向后移动" @click="moveParallaxLayer(index, -1)"><ArrowUp :size="15" /></button>
+                  <button type="button" class="icon-btn" :disabled="index === draftParallaxKit.layers.length - 1" title="向前移动" @click="moveParallaxLayer(index, 1)"><ArrowDown :size="15" /></button>
+                  <button type="button" class="icon-btn danger-action" title="移除图层" @click="removeParallaxLayer(index)"><Trash2 :size="15" /></button>
+                </div>
+              </article>
+            </div>
+            <p v-else class="parallax-empty-layers">还没有图层。上传的第一张图会作为最远背景，后续图层依次放在它前面。</p>
+          </section>
+          <label class="parallax-speed-field">
+            <span><b>相对移动速度</b><output>{{ parallaxSpeedLabel }}</output></span>
+            <input v-model.number="loginAppearanceEdit.parallaxSpeed" type="range" min="0.25" max="3" step="0.05" :disabled="loginAppearanceEdit.parallaxKit === 'none'" />
+            <small>1.00× 为推荐速度；向上查看历史时景色向左，向下阅读及新消息跟随时向右。</small>
+          </label>
+          <p v-if="draftParallaxKit?.credit" class="parallax-credit">素材：{{ draftParallaxKit.credit }}</p>
+        </template>
         <template v-if="themeEditorOpen">
           <div class="theme-editor-head">
             <input v-model="customThemeEdit.name" maxlength="24" placeholder="主题名称" aria-label="主题名称" />
@@ -267,7 +277,7 @@ function importTheme() {
             <label>配套墙纸
               <select v-model="customThemeEdit.wallpaper">
                 <option v-if="customThemeEdit.resources?.landscape && !bundled.some(theme => theme.pack === customThemeEdit.pack)" value="package">主题包墙纸</option>
-                <option value="shared">聊天室共享墙纸</option>
+                <option value="shared">无配套壁纸</option>
                 <option v-for="art in bundled.filter(theme => theme.resources?.landscape)" :key="art.id" :value="art.wallpaper">{{ art.name.split(" · ").at(-1) }}</option>
               </select>
             </label>
@@ -293,7 +303,7 @@ function importTheme() {
 
         </template>
         <div v-if="!themeEditorOpen" class="library-heading">
-          <b>主题库</b>
+          <b>皮肤库</b>
           <input ref="packInput" type="file" accept=".zip,application/zip" hidden aria-label="选择主题包" @change="importTheme" />
           <button class="mini-btn secondary" @click="packInput?.click()"><Upload :size="14" />{{ themePackBusy ? "处理中…" : "上传主题包" }}</button>
           <button class="mini-btn secondary" @click="resetThemeEditor"><Plus :size="14" />新建皮肤</button>
@@ -352,6 +362,14 @@ function importTheme() {
 .theme-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .library-heading [hidden] { display: none; }
 .library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.studio-section { display: grid; gap: 11px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.studio-section h3, .studio-section p { margin: 0; }
+.studio-section h3 { font-size: 17px; }
+.studio-section p, .studio-section small { font-size: 13px; color: var(--muted); }
+.studio-section label { display: grid; gap: 5px; }
+.default-wallpaper-picker, .other-sections { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.default-wallpaper-picker img { width: 88px; height: 58px; object-fit: cover; border-radius: 6px; }
+.other-sections button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--accent); }
 .extra-controls { border-top: 1px solid var(--line); padding-top: 12px; }
 .extra-controls summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 @media (max-width: 760px) {

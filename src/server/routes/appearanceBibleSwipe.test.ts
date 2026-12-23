@@ -8,7 +8,7 @@ import { createAppearanceService, registerAppearanceRoutes } from "./appearance.
 test("Bible swipe settings default on, validate booleans, require admin and broadcast persisted changes", async () => {
   const settings = new Map<string, string>();
   const broadcasts: unknown[] = [];
-  const prisma = { setting: {
+  const prisma = { $transaction: (writes: Promise<unknown>[]) => Promise.all(writes), setting: {
     findMany: async () => [...settings].map(([key, value]) => ({ key, value })),
     upsert: async ({ where, update }: { where: { key: string }; update: { value: string } }) => { settings.set(where.key, update.value); }
   } } as unknown as PrismaClient;

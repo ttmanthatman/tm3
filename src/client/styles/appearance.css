@@ -362,31 +362,6 @@
   }
 }
 
-.preview-message {
-  max-width: 78%;
-  margin: 0;
-  border-radius: 8px;
-  padding: 7px 9px;
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.preview-message.other {
-  justify-self: start;
-  background: var(--bubble-other);
-  color: var(--bubble-other-text);
-}
-
-.preview-message.mine {
-  justify-self: end;
-  background: var(--bubble-mine);
-  color: var(--bubble-mine-text);
-}
-
-.preview-message.flash {
-  font-weight: 700;
-}
-
 .appearance-image-control {
   border: 1px solid var(--line);
   border-radius: 8px;
