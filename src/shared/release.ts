@@ -1,12 +1,11 @@
-export const APP_VERSION = "2.20.1";
+export const APP_VERSION = "2.20.2";
 
-export const RELEASE_DATE = "2026-12-22";
+export const RELEASE_DATE = "2026-12-25";
 
 export const RELEASE_DEVELOPER = "Team Chat";
 
 export const RELEASE_NOTES = [
-  "图书室的解说管理支持滚动，可查看整张图书列表。",
-  "手机端点按「朕知道了」即关闭置顶消息，同一版本的置顶不会因频道刷新再次弹出。",
-  "所有主题下的「跳到最新消息」按钮使用半透明背景，手机端会随输入框高度保持在输入区上方。",
-  "修复 WebKit 分页阅读时点按 EPUB 同章链接偶发停留在原页的问题。"
+  "管理员可分别设置全站皮肤和壁纸，壁纸可使用皮肤配图、图库图片、卷轴背景或纯色。",
+  "个人壁纸可跟随全站、单独选图或关闭，并可预览壁纸的平移和显示效果。",
+  "修复聊天室内打开 PDF 附件时预览加载失败的问题。"
 ] as const;
