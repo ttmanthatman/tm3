@@ -19,10 +19,10 @@ const props = defineProps<{
   fileUrl: (message: MessageDTO) => string;
   imagePreviewTransform: () => { transform: string };
   previewImageSrc: () => string;
+  pdfBlob: Blob | null;
   transfer: (TransferProgress & { kind: "preview" | "download"; label: string }) | null;
   transferError?: string;
   isVideoMessage: (message: MessageDTO) => boolean;
-  isPdfMessage: (message: MessageDTO) => boolean;
   imageTouchStart: (event: TouchEvent) => void;
   imageTouchMove: (event: TouchEvent) => void;
   imageTouchEnd: () => void;
@@ -148,8 +148,8 @@ const emit = defineEmits<{
           @error="videoFailed = true"
         ></video>
         <PdfViewer
-          v-else-if="isPdfMessage(message)"
-          :src="previewImageSrc()"
+          v-else-if="pdfBlob"
+          :src="pdfBlob"
           :file-name="message.fileName || undefined"
           @close="emit('close')"
         />

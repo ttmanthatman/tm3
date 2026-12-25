@@ -6,7 +6,7 @@ import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 pdfjs.GlobalWorkerOptions.workerSrc = PdfWorker;
 
 const props = defineProps<{
-  src: string;
+  src: string | Blob;
   fileName?: string;
 }>();
 
@@ -26,12 +26,15 @@ let loadToken = 0;
 
 async function loadPdf() {
   const token = ++loadToken;
-  if (!props.src) return;
+  const src = props.src;
+  if (!src) return;
   loading.value = true;
   error.value = "";
   pageCount.value = 0;
   try {
-    loadingTask = pdfjs.getDocument({ url: props.src });
+    const source = typeof src === "string" ? { url: src } : { data: new Uint8Array(await src.arrayBuffer()) };
+    if (token !== loadToken) return;
+    loadingTask = pdfjs.getDocument(source);
     const task = loadingTask;
     const doc = await task.promise;
     if (token !== loadToken) {

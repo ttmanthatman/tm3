@@ -27,6 +27,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
   const pendingDownload = ref<MessageDTO | null>(null);
   const mediaTransfer = ref<(TransferProgress & { kind: "preview" | "download"; label: string }) | null>(null);
   const previewMediaUrl = ref("");
+  const previewPdfBlob = ref<Blob | null>(null);
   const previewError = ref("");
   let previewAbort: AbortController | null = null;
   let downloadAbort: AbortController | null = null;
@@ -58,7 +59,8 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     previewPinnedImage.value = null;
     pendingDownload.value = null;
     resetImagePreviewTransform();
-    void loadPreviewMedia(options.fileUrl(message), isVideoMessage(message));
+    const kind = isVideoMessage(message) ? "video" : isPdfMessage(message) ? "pdf" : "image";
+    void loadPreviewMedia(options.fileUrl(message), kind);
   }
 
   function openPinnedImage(block: PinnedMediaBlock) {
@@ -87,6 +89,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
   function releasePreviewMedia() {
     if (previewOwnedUrl && previewMediaUrl.value) URL.revokeObjectURL(previewMediaUrl.value);
     previewMediaUrl.value = "";
+    previewPdfBlob.value = null;
     previewOwnedUrl = false;
   }
 
@@ -101,7 +104,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     resetImagePreviewTransform();
   }
 
-  async function loadPreviewMedia(sourceUrl: string, streamVideo = false) {
+  async function loadPreviewMedia(sourceUrl: string, kind: "image" | "video" | "pdf" = "image") {
     previewAbort?.abort();
     previewAbort = null;
     releasePreviewMedia();
@@ -109,7 +112,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     if (!sourceUrl) return;
     if (mediaTransfer.value?.kind === "preview") mediaTransfer.value = null;
     // Let the native player request byte ranges and seek before the entire file arrives.
-    if (streamVideo || sourceUrl.startsWith("blob:") || sourceUrl.startsWith("data:")) {
+    if (kind === "video" || (kind === "image" && /^(blob|data):/.test(sourceUrl))) {
       previewMediaUrl.value = sourceUrl;
       return;
     }
@@ -127,8 +130,13 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
         }
       });
       if (previewAbort !== controller) return;
-      previewMediaUrl.value = URL.createObjectURL(blob);
-      previewOwnedUrl = true;
+      if (kind === "pdf") {
+        // PDF.js would have to fetch a Blob URL, which the site's connect-src blocks.
+        previewPdfBlob.value = blob;
+      } else {
+        previewMediaUrl.value = URL.createObjectURL(blob);
+        previewOwnedUrl = true;
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       previewError.value = error instanceof Error ? error.message : "预览下载失败";
@@ -331,6 +339,7 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
 
   return {
     previewMessage,
+    previewPdfBlob,
     mediaTransfer,
     previewError,
     previewPinnedImage,
@@ -362,7 +371,6 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
     downloadFile,
     cancelMediaTransfer,
     fileExtension,
-    isPdfMessage,
     isVideoMessage,
     canPreviewMessage,
     isDocumentMessage,

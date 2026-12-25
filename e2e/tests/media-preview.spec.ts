@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { launchWebKitServer } from "../helpers/webkit.js";
+import { CONTENT_SECURITY_POLICY } from "../../src/server/securityHeaders.js";
 
 // Use Vite's static HTTP responses so the media engine can request byte ranges.
 const portraitVideo = "/e2e/fixtures/portrait.mp4";
@@ -37,9 +38,9 @@ async function mountPreview(page: Page, landscape = false) {
     createApp({ render: () => h(MediaPreviewModal, {
       message, pinnedImage: null, scoreTrack: null, scoreEntry: null, scorePages: [], scorePageIndex: 0,
       fileUrl: () => videoUrl, imagePreviewTransform: () => ({ transform: "none" }),
-      previewImageSrc: () => videoUrl,
+      previewImageSrc: () => videoUrl, pdfBlob: null,
       transfer: transferring.value ? { kind: "preview", label: "正在下载预览", loaded: 128, total: 256, percent: 50 } : null,
-      isVideoMessage: () => true, isPdfMessage: () => false,
+      isVideoMessage: () => true,
       imageTouchStart: () => {}, imageTouchMove: () => {}, imageTouchEnd: () => {},
       imagePointerDown: () => {}, imagePointerMove: () => {}, imageWheel: () => {},
       onClose: () => { events.closes++; }, onDownloadFile: () => { events.downloads++; },
@@ -51,6 +52,72 @@ async function mountPreview(page: Page, landscape = false) {
     width: video.videoWidth, height: video.videoHeight
   }))).toEqual(landscape ? { width: 780, height: 360 } : { width: 360, height: 780 });
 }
+
+test("chat attachments render PDFs with the production content security policy", async ({ page }) => {
+  const marks = "0 0 20 20 re f\n";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] /Resources << >> /Contents 4 0 R >>",
+    `<< /Length ${marks.length} >>\nstream\n${marks}endstream`
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.route("**/pdf-attachment-fixture", route => route.fulfill({ contentType: "application/pdf", body: pdf }));
+  await page.route("**/pdf-preview-harness", route => route.fulfill({
+    contentType: "text/html",
+    headers: { "content-security-policy": CONTENT_SECURITY_POLICY },
+    body: '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><main id="host"></main></html>'
+  }));
+  await page.goto("/pdf-preview-harness");
+  await page.evaluate(async () => {
+    const modalPath = "/src/client/features/messages/MediaPreviewModal.vue";
+    const storePath = "/src/client/store.ts";
+    const previewPath = "/src/client/features/messages/useMediaPreview.ts";
+    const [modalSource, storeSource] = await Promise.all([modalPath, storePath].map(async path => (await fetch(path)).text()));
+    const vuePath = /from ["']([^"']*\/vue\.js[^"']*)["']/.exec(modalSource)![1];
+    const piniaPath = /from ["']([^"']*\/pinia\.js[^"']*)["']/.exec(storeSource)![1];
+    const { createApp, h, ref } = await import(vuePath) as typeof import("vue");
+    const { createPinia } = await import(piniaPath) as typeof import("pinia");
+    const { useMediaPreview } = await import(previewPath) as typeof import("../../src/client/features/messages/useMediaPreview");
+    const { default: MediaPreviewModal } = await import(modalPath);
+    const fileUrl = () => "/pdf-attachment-fixture";
+    const message = {
+      id: 1, channelId: 1, type: "file" as const, content: "", fileName: "活动流程.pdf", createdAt: "2026-01-01T00:00:00.000Z",
+      sender: { id: 1, kind: "human" as const, username: "harness", displayName: "harness" }
+    };
+    createApp({ setup() {
+      const preview = useMediaPreview({
+        isTapSuppressed: () => false, messageSelectionMode: ref(false), toggleMessageSelected: () => {},
+        fileUrl, pinnedFileUrl: fileUrl, positionPromptNearEvent: () => ({ x: 0, y: 0 }), closeCompetingPrompts: () => {}
+      });
+      return () => preview.previewMessage.value ? h(MediaPreviewModal, {
+        message: preview.previewMessage.value, pinnedImage: null, scoreTrack: null, scoreEntry: null, scorePages: [], scorePageIndex: 0,
+        fileUrl, imagePreviewTransform: preview.imagePreviewTransform, previewImageSrc: preview.previewMediaSrc,
+        pdfBlob: preview.previewPdfBlob.value, transfer: preview.mediaTransfer.value, transferError: preview.previewError.value,
+        isVideoMessage: preview.isVideoMessage,
+        imageTouchStart: () => {}, imageTouchMove: () => {}, imageTouchEnd: () => {},
+        imagePointerDown: () => {}, imagePointerMove: () => {}, imageWheel: () => {}, onClose: preview.closePreviewMessage
+      }) : h("button", { onClick: () => preview.openAttachmentFromTap(message) }, message.fileName);
+    } }).use(createPinia()).mount(document.getElementById("host")!);
+  });
+  const attachment = page.getByRole("button", { name: "活动流程.pdf" });
+  for (let open = 0; open < 2; open += 1) {
+    await attachment.click();
+    const canvas = page.locator('canvas[aria-label="第 1 页"]');
+    await expect(canvas).toBeVisible();
+    await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => Array.from(node.getContext("2d")!.getImageData(1, 1, 1, 1).data)))
+      .toEqual([0, 0, 0, 255]);
+    await page.getByRole("button", { name: "关闭预览" }).click();
+    await expect(canvas).toHaveCount(0);
+  }
+});
 
 async function assertVideoFit(page: Page, landscape = false) {
   await mountPreview(page, landscape);

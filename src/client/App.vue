@@ -2598,6 +2598,7 @@ const {
 });
 const {
   previewMessage,
+  previewPdfBlob,
   mediaTransfer,
   previewError,
   previewPinnedImage,
@@ -2629,7 +2630,6 @@ const {
   downloadFile,
   cancelMediaTransfer,
   fileExtension,
-  isPdfMessage,
   isVideoMessage,
   canPreviewMessage,
   isDocumentMessage,
@@ -4034,7 +4034,7 @@ async function openMusicScorePreview(page: MusicScorePageDTO, trackId = currentM
   };
   pendingDownload.value = null;
   resetImagePreviewTransform();
-  void loadPreviewMedia(url);
+  void loadPreviewMedia(url, isPdf ? "pdf" : "image");
 }
 
 function shiftMusicScorePreview(delta: number) {
@@ -6985,10 +6985,10 @@ const messageRowBindings = {
       :file-url="fileUrl"
       :image-preview-transform="imagePreviewTransform"
       :preview-image-src="previewMediaSrc"
+      :pdf-blob="previewPdfBlob"
       :transfer="mediaTransfer"
       :transfer-error="previewError"
       :is-video-message="isVideoMessage"
-      :is-pdf-message="isPdfMessage"
       :image-touch-start="onImagePreviewTouchStart"
       :image-touch-move="onImagePreviewTouchMove"
       :image-touch-end="endImagePreviewTouch"
