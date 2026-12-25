@@ -38,6 +38,10 @@ export default defineConfig(({ command }) => ({
     }
   },
   build: {
+    // Failed native modulepreload requests can remain poisoned across reloads
+    // in older WebKit (bug 270357). Native imports keep normal chunk caching
+    // and, unlike those preload hints, recover after a network interruption.
+    modulePreload: false,
     outDir: "dist/client",
     emptyOutDir: true,
     rollupOptions: {

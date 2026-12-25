@@ -36,16 +36,8 @@ document.addEventListener(
   { passive: false }
 );
 
-let lastTouchEnd = 0;
-document.addEventListener(
-  "touchend",
-  (event) => {
-    const now = Date.now();
-    if (now - lastTouchEnd <= 300) event.preventDefault();
-    lastTouchEnd = now;
-  },
-  { passive: false }
-);
+// tokens.css already disables double-tap zoom with touch-action: manipulation.
+// Cancelling a second touchend also cancels legitimate clicks on other controls.
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -58,3 +50,4 @@ app.onUnmount(stopViewport);
 app.onUnmount(installThemeStyleUpdates(themeCss));
 app.onUnmount(installAutoScrollbars());
 app.mount("#app");
+window.dispatchEvent(new Event("team-chat:mounted"));
