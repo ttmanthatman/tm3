@@ -18,8 +18,61 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/images/icon-192.png" />
     <title>Team Chat</title>
+    <style>
+      #app-resource-status { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; box-sizing: border-box; color: #17392e; background: #fbf7eb; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; text-align: center; }
+      #app-resource-status[hidden], #app-resource-status button[hidden] { display: none; }
+      #app-resource-status[data-mounted] { inset: auto 12px max(12px, env(safe-area-inset-bottom)); border: 1px solid #cabf9f; border-radius: 12px; box-shadow: 0 4px 20px #0002; }
+      #app-resource-status button { padding: 10px 20px; border: 0; border-radius: 8px; color: white; background: #245848; font: inherit; cursor: pointer; }
+    </style>
+    <!-- Install before the build inserts critical scripts and styles. -->
+    <script>
+      (function () {
+        var failed = false;
+        var mounted = false;
+        var slow = false;
+        function render() {
+          var status = document.getElementById("app-resource-status");
+          var message = document.getElementById("app-resource-message");
+          var retry = document.getElementById("app-resource-retry");
+          if (!status || !message || !retry) return;
+          retry.onclick = function () { window.location.reload(); };
+          if (mounted && !failed) { status.hidden = true; return; }
+          if (failed) {
+            message.textContent = "聊天室资源没有加载完成，请检查网络后重新加载。";
+            status.setAttribute("role", "alert");
+          } else if (slow) message.textContent = "网络较慢，仍在下载聊天室…";
+          retry.hidden = !failed && !slow;
+          if (mounted) status.setAttribute("data-mounted", "");
+        }
+        var timer = window.setTimeout(function () { slow = true; render(); }, 15000);
+        function resourceError(event) {
+          var target = event.target;
+          if (!(event instanceof ErrorEvent) && !(target instanceof HTMLScriptElement) && !(target instanceof HTMLLinkElement && target.rel === "stylesheet")) return;
+          failed = true;
+          window.clearTimeout(timer);
+          render();
+        }
+        window.addEventListener("error", resourceError, true);
+        document.addEventListener("readystatechange", render);
+        window.addEventListener("team-chat:mounted", function () {
+          mounted = true;
+          window.clearTimeout(timer);
+          window.removeEventListener("error", resourceError, true);
+          document.removeEventListener("readystatechange", render);
+          render();
+        }, { once: true });
+        window.addEventListener("online", function () {
+          if (!mounted) { slow = true; render(); }
+        });
+      })();
+    </script>
   </head>
   <body>
+    <section id="app-resource-status" role="status" aria-live="polite">
+      <strong id="app-resource-message">正在下载聊天室，请稍候…</strong>
+      <button id="app-resource-retry" type="button" hidden>重新加载</button>
+      <noscript>请启用浏览器的 JavaScript 后重新加载。</noscript>
+    </section>
     <div id="app"></div>
     <script type="module" src="/src/client/main.ts"></script>
   </body>

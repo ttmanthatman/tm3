@@ -2,6 +2,7 @@ import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from "vue"
 import type { AccountDTO, ActorDTO, ChannelDTO, MessageDTO } from "@shared/types";
 import { api, authHeaders } from "../../api";
 import { useChatStore } from "../../store";
+import { useLongPressAction } from "../bible/useLongPressAction";
 import {
   canEditChannel,
   canLeaveChannel,
@@ -92,6 +93,26 @@ export function useChannelManagement(options: UseChannelManagementOptions) {
   const channelLeaveBusy = ref(false);
   const channelLeaveMsg = ref("");
   const memberPromptPosition = ref({ x: 0, y: 0 });
+  let pressedMember: MemberActionTarget | null = null;
+  let memberPressEvent: PointerEvent | undefined;
+  const memberLongPress = useLongPressAction(() => {
+    if (pressedMember && !memberRemoveMode.value) openMemberActions(pressedMember, memberPressEvent);
+  });
+
+  function beginMemberLongPress(member: MemberActionTarget, event: PointerEvent) {
+    if (memberRemoveMode.value) return;
+    pressedMember = member;
+    memberPressEvent = event;
+    memberLongPress.down(event);
+  }
+
+  function selectMember(member: MemberActionTarget, event: MouseEvent) {
+    if (memberLongPress.consumeClick()) return;
+    if (memberRemoveMode.value) void removeMemberFromActive(member);
+    else openMemberActions(member, event);
+  }
+
+  watch([options.showMembers, options.membersCollapsed, memberRemoveMode], () => memberLongPress.clear());
 
   const memberPromptStyle = computed(() => ({
     left: `${memberPromptPosition.value.x}px`,
@@ -142,7 +163,7 @@ export function useChannelManagement(options: UseChannelManagementOptions) {
   }
 
   function openMemberActions(member: MemberActionTarget, event?: MouseEvent) {
-    memberPromptPosition.value = options.positionPromptNearEvent(event, { width: 178, height: member.kind === "human" && !store.account?.isGuest ? 94 : 52 });
+    memberPromptPosition.value = options.positionPromptNearEvent(event, { width: 200, height: member.kind === "human" && !store.account?.isGuest ? 110 : 52 });
     selectedMember.value = member;
     options.pendingChain.value = null;
   }
@@ -615,6 +636,10 @@ export function useChannelManagement(options: UseChannelManagementOptions) {
     isGroupDirectEditor,
     mentionMember,
     openMemberActions,
+    selectMember,
+    beginMemberLongPress,
+    moveMemberLongPress: memberLongPress.move,
+    cancelMemberLongPress: memberLongPress.clear,
     openSenderActions,
     mentionSelectedMember,
     startPrivateChat,

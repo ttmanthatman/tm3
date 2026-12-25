@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import WallpaperStatus from "./features/wallpaper/WallpaperStatus.vue";
 import { resolveChatBackground, wallpaperFitPresentation } from "@shared/wallpaper";
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { defineRecoverableAsyncComponent as defineAsyncComponent } from "./features/loading/asyncComponent";
+import AsyncFeatureStatus from "./features/loading/AsyncFeatureStatus.vue";
 import {
   AudioLines,
   AtSign,
@@ -2443,6 +2445,10 @@ const {
   isGroupDirectEditor,
   mentionMember,
   openMemberActions,
+  selectMember,
+  beginMemberLongPress,
+  moveMemberLongPress,
+  cancelMemberLongPress,
   openSenderActions,
   mentionSelectedMember,
   startPrivateChat,
@@ -2463,7 +2469,6 @@ const {
   memberPickerCandidateKey,
   toggleMemberPickerAccount,
   addSelectedMembers,
-  removeMemberFromActive,
   openOwnerTransfer,
   closeOwnerTransfer,
   transferOwnedChannelAndLeave,
@@ -5398,6 +5403,7 @@ const messageRowBindings = {
 </script>
 
 <template>
+  <AsyncFeatureStatus />
   <main v-if="appStarting" class="app-start-shell" :style="appearanceStyle" aria-live="polite">
     <div class="app-start-code" aria-hidden="true">
       <div class="app-start-code-track">
@@ -6649,7 +6655,13 @@ const messageRowBindings = {
           :key="`${member.kind}-${member.accountId || member.id || member.username}`"
           class="member-tile member-row"
           :class="{ removable: memberRemoveMode && canRemoveMemberFromActive(member), locked: memberRemoveMode && !canRemoveMemberFromActive(member) }"
-          @click="memberRemoveMode ? removeMemberFromActive(member) : openMemberActions(member, $event)"
+          @click="selectMember(member, $event)"
+          @pointerdown="beginMemberLongPress(member, $event)"
+          @pointermove="moveMemberLongPress"
+          @pointerup="cancelMemberLongPress"
+          @pointercancel="cancelMemberLongPress"
+          @pointerleave="cancelMemberLongPress"
+          @contextmenu.prevent="!memberRemoveMode && openMemberActions(member, $event)"
         >
           <div class="avatar presence-avatar" :class="{ bot: member.kind === 'virtual' }">
             <AvatarImage :path="member.avatarPath">
