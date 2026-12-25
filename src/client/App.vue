@@ -4504,6 +4504,8 @@ async function uploadFile(file: File, options: UploadFileOptions = {}) {
   const form = new FormData();
   const uploadReply = options.replyToId && replyTo.value?.id === options.replyToId ? replyTo.value : null;
   form.append("channelId", String(uploadChannelId));
+  const clientRequestId = options.clientRequestId || (options.pendingMessageId ? pendingUploads.value[options.pendingMessageId]?.options.clientRequestId : undefined);
+  if (clientRequestId) form.append("clientRequestId", clientRequestId);
   if (options.replyToId) form.append("replyToId", String(options.replyToId));
   if (options.sticker) form.append("sticker", "1");
   else if (options.originalImage && isImageFile(file)) form.append("originalImage", "1");

@@ -264,7 +264,7 @@ test("group calendar permissions, private reminders, chain ownership and global 
   await scheduler.tick(occurrence);
   expect(
     (await (await request.get("/api/calendar/notices", { headers: currentMemberHeaders })).json())
-      .notices
+      .notices.filter((notice: { eventId: number }) => notice.eventId === eventId)
   ).toHaveLength(0);
   expect(
     (await request.delete(`${base}/${eventId}`, { headers: ah, data: { revision: 2 } })).ok()

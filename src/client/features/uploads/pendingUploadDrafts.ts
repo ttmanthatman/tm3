@@ -1,4 +1,5 @@
 export type PendingUploadDraftOptions = {
+  clientRequestId?: string;
   voice?: boolean;
   durationMs?: number;
   waveform?: number[];

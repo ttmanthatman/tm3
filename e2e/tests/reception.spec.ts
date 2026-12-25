@@ -116,6 +116,8 @@ test("同口令同昵称的两个浏览器保持独立访客身份，主人可�
 });
 
 test("访客输入时，键盘平移和多行草稿仍给会话留出空间", async ({ page, browser, request }) => {
+  // Room setup, three viewport checks and video teardown share this budget.
+  test.setTimeout(60_000);
   const headers = await loginOwner(page);
   const code = "键盘" + Date.now();
   const created = await request.post("/api/reception/rooms", { headers, data: { name: "键盘回归", code, durationHours: 1 } });

@@ -3697,6 +3697,7 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
       return reply.code(400).send({ success: false, message: "引用的消息已移除或不在当前频道" });
     }
   }
+  const clientRequestId = z.guid().optional().parse(fields.clientRequestId?.value);
   const safeName = `${crypto.randomUUID()}${ext}`;
   const outPath = path.join(UPLOAD_DIR, safeName);
   await new Promise<void>((resolve, reject) => {
@@ -3707,104 +3708,130 @@ app.post("/api/files/upload", { preHandler: requireAuth }, async (request, reply
     stream.on("error", reject);
   });
   const uploadContentHash = await sha256File(outPath);
-  let storedFileName = safeName;
-  let displayFileName = file.filename;
-  let stat = fs.statSync(outPath);
-  if (channel?.kind === "music" && !isStoredMusicFile(outPath, ext)) {
-    safeUnlink("upload", safeName);
-    return reply.code(400).send({ success: false, message: "音频文件内容无效，仅支持 MP3 和 M4A" });
-  }
-  // HEIC/HEIF count as images by extension alone: some desktop browsers report
-  // an empty or octet-stream MIME for them.
-  const isHeicUpload = /\.(heic|heif)$/i.test(file.filename);
-  const isImageUpload = isHeicUpload || (file.mimetype.startsWith("image/") && isImageFileName(file.filename));
-  let heicConverted = false;
-  if (isImageUpload && !isHeicUpload && !(await validateStoredImage(outPath))) {
-    safeUnlink("upload", safeName);
-    return reply.code(400).send({ success: false, message: "图片内容无效或尺寸过大" });
-  }
-  if (isHeicUpload) {
-    try {
-      const converted = await convertHeicImageFile(outPath, UPLOAD_DIR);
-      fs.unlinkSync(outPath);
-      storedFileName = converted.fileName;
-      displayFileName = displayWebpFileName(file.filename);
-      stat = fs.statSync(converted.filePath);
-      heicConverted = true;
-    } catch (error) {
+  const requestHash = messageSendRequestHash({
+    channelId, content: "", type: "upload",
+    payload: { hash: uploadContentHash, fileName: file.filename, mimeType: file.mimetype, voicePayload, sticker: fields.sticker?.value, originalImage: fields.originalImage?.value },
+    replyToId: replyToId || null
+  });
+  const publishUpload = async () => {
+    let storedFileName = safeName;
+    let displayFileName = file.filename;
+    let stat = fs.statSync(outPath);
+    if (channel?.kind === "music" && !isStoredMusicFile(outPath, ext)) {
       safeUnlink("upload", safeName);
-      const busy = error instanceof StoryImageBusyError;
-      return reply.code(busy ? 503 : 400).send({ success: false, message: busy ? "照片处理繁忙，请稍后重试" : "图片内容无效或尺寸过大" });
+      throw Object.assign(new Error("音频文件内容无效，仅支持 MP3 和 M4A"), { statusCode: 400 });
     }
-  }
-  const isSticker = isImageUpload && fields.sticker?.value === "1";
-  if (isImageUpload && !heicConverted && !isSticker && !wantsOriginalImage(fields)) {
-    const compressed = await compressImageFile(outPath, UPLOAD_DIR);
-    if (compressed) {
-      fs.unlinkSync(outPath);
-      storedFileName = compressed.fileName;
-      displayFileName = displayWebpFileName(file.filename);
-      stat = fs.statSync(compressed.filePath);
+    // HEIC/HEIF count as images by extension alone: some desktop browsers report
+    // an empty or octet-stream MIME for them.
+    const isHeicUpload = /\.(heic|heif)$/i.test(file.filename);
+    const isImageUpload = isHeicUpload || (file.mimetype.startsWith("image/") && isImageFileName(file.filename));
+    let heicConverted = false;
+    if (isImageUpload && !isHeicUpload && !(await validateStoredImage(outPath))) {
+      safeUnlink("upload", safeName);
+      throw Object.assign(new Error("图片内容无效或尺寸过大"), { statusCode: 400 });
     }
-  }
-  if (voicePayload && isAudioFileName(file.filename)) {
-    const transcodedName = `${crypto.randomUUID()}.m4a`;
-    const transcodedPath = path.join(UPLOAD_DIR, transcodedName);
-    try {
-      await transcodeVoiceToM4a(outPath, transcodedPath);
-      fs.unlinkSync(outPath);
-      storedFileName = transcodedName;
-      displayFileName = `${path.basename(file.filename, ext)}.m4a`;
-      stat = fs.statSync(transcodedPath);
-      voicePayload.mimeType = "audio/mp4";
-    } catch (error) {
-      if (fs.existsSync(transcodedPath)) fs.unlinkSync(transcodedPath);
-      request.log.warn({ error }, "voice transcode failed; storing original audio");
+    if (isHeicUpload) {
+      try {
+        const converted = await convertHeicImageFile(outPath, UPLOAD_DIR);
+        fs.unlinkSync(outPath);
+        storedFileName = converted.fileName;
+        displayFileName = displayWebpFileName(file.filename);
+        stat = fs.statSync(converted.filePath);
+        heicConverted = true;
+      } catch (error) {
+        safeUnlink("upload", safeName);
+        const busy = error instanceof StoryImageBusyError;
+        throw Object.assign(new Error(busy ? "照片处理繁忙，请稍后重试" : "图片内容无效或尺寸过大"), { statusCode: busy ? 503 : 400 });
+      }
     }
-  }
-  const preferredMusicFiles = channel?.kind === "music"
-    ? (await prisma.message.findMany({
-        where: { channel: { kind: "music" }, type: "file", filePath: { not: null } },
-        select: { filePath: true }
-      })).flatMap((message) => (message.filePath ? [message.filePath] : []))
-    : [];
-  const deduplicated = await deduplicateStoredUpload({
-    directory: UPLOAD_DIR,
-    candidatePath: path.join(UPLOAD_DIR, storedFileName),
-    contentHash: uploadContentHash,
-    preferredFileNames: preferredMusicFiles
-  });
-  storedFileName = deduplicated.storedFileName;
-  stat = fs.statSync(path.join(UPLOAD_DIR, storedFileName));
-  const imageDimensions = isImageUpload ? await storedImageDimensions(path.join(UPLOAD_DIR, storedFileName)) : undefined;
-  if (isImageUpload) await writeImageThumbnail(path.join(UPLOAD_DIR, storedFileName));
-  if (channel?.kind === "music" && deduplicated.duplicate) {
-    const existingTrack = await prisma.message.findFirst({
-      where: { channel: { kind: "music" }, type: "file", filePath: storedFileName },
-      orderBy: { id: "asc" },
-      select: { id: true }
+    const isSticker = isImageUpload && fields.sticker?.value === "1";
+    if (isImageUpload && !heicConverted && !isSticker && !wantsOriginalImage(fields)) {
+      const compressed = await compressImageFile(outPath, UPLOAD_DIR);
+      if (compressed) {
+        fs.unlinkSync(outPath);
+        storedFileName = compressed.fileName;
+        displayFileName = displayWebpFileName(file.filename);
+        stat = fs.statSync(compressed.filePath);
+      }
+    }
+    if (voicePayload && isAudioFileName(file.filename)) {
+      const transcodedName = `${crypto.randomUUID()}.m4a`;
+      const transcodedPath = path.join(UPLOAD_DIR, transcodedName);
+      try {
+        await transcodeVoiceToM4a(outPath, transcodedPath);
+        fs.unlinkSync(outPath);
+        storedFileName = transcodedName;
+        displayFileName = `${path.basename(file.filename, ext)}.m4a`;
+        stat = fs.statSync(transcodedPath);
+        voicePayload.mimeType = "audio/mp4";
+      } catch (error) {
+        if (fs.existsSync(transcodedPath)) fs.unlinkSync(transcodedPath);
+        request.log.warn({ error }, "voice transcode failed; storing original audio");
+      }
+    }
+    const preferredMusicFiles = channel?.kind === "music"
+      ? (await prisma.message.findMany({
+          where: { channel: { kind: "music" }, type: "file", filePath: { not: null } },
+          select: { filePath: true }
+        })).flatMap((message) => (message.filePath ? [message.filePath] : []))
+      : [];
+    const deduplicated = await deduplicateStoredUpload({
+      directory: UPLOAD_DIR,
+      candidatePath: path.join(UPLOAD_DIR, storedFileName),
+      contentHash: uploadContentHash,
+      preferredFileNames: preferredMusicFiles
     });
-    if (existingTrack) {
-      return { success: true, duplicate: true, skipped: true, message: await hydrateMessage(existingTrack.id) };
+    storedFileName = deduplicated.storedFileName;
+    stat = fs.statSync(path.join(UPLOAD_DIR, storedFileName));
+    const imageDimensions = isImageUpload ? await storedImageDimensions(path.join(UPLOAD_DIR, storedFileName)) : undefined;
+    if (isImageUpload) await writeImageThumbnail(path.join(UPLOAD_DIR, storedFileName));
+    if (channel?.kind === "music" && deduplicated.duplicate) {
+      const existingTrack = await prisma.message.findFirst({
+        where: { channel: { kind: "music" }, type: "file", filePath: storedFileName },
+        orderBy: { id: "asc" },
+        select: { id: true }
+      });
+      if (existingTrack) {
+        return { success: true, duplicate: true, skipped: true, message: await hydrateMessage(existingTrack.id) };
+      }
     }
+    const type: MessageType = isImageUpload ? "image" : "file";
+    const attachmentPayload = isSticker ? { kind: CHAT_STICKER_MESSAGE_KIND } : voicePayload;
+    const message = await createMessageFromActor({
+      channelId,
+      actorId: auth.actorId,
+      clientRequestId,
+      clientRequestHash: clientRequestId ? requestHash : undefined,
+      content: "",
+      type,
+      replyToId,
+      payload: imageDimensions ? { ...mergeImageDimensionsPayload(attachmentPayload, imageDimensions), imageDimensionsVersion: 2 } : attachmentPayload,
+      fileName: displayFileName,
+      filePath: storedFileName,
+      fileSize: stat.size,
+      pushOrigin
+    });
+    if (!voicePayload && isAudioFileName(displayFileName)) void enrichAudioMessageWaveform(message.id, storedFileName);
+    if (channel?.kind === "music") io.emit("music:updated", { action: "created", trackId: message.id });
+    return { success: true, duplicate: deduplicated.duplicate, skipped: false, message: await hydrateMessage(message.id) };
+  };
+  try {
+    if (!clientRequestId || channel?.kind === "music") return await publishUpload();
+    let published: Awaited<ReturnType<typeof publishUpload>> | undefined;
+    const result = await messageSendIdempotency.send({
+      actorId: auth.actorId, clientRequestId, hash: requestHash,
+      create: async () => {
+        published = await publishUpload();
+        if (!published.message) throw new Error("上传消息未能创建");
+        return { id: published.message.id, clientRequestHash: requestHash };
+      }
+    });
+    if (result.state === "conflict") return reply.code(409).send({ success: false, message: "重试内容与原附件不同" });
+    return { success: true, duplicate: published?.duplicate || false, skipped: false, message: await hydrateMessage(result.messageId, auth.accountId) };
+  } finally {
+    // Replays bypass conversion and storage, so discard their temporary upload.
+    if (fs.existsSync(outPath)) safeUnlink("upload", safeName);
   }
-  const type: MessageType = isImageUpload ? "image" : "file";
-  const attachmentPayload = isSticker ? { kind: CHAT_STICKER_MESSAGE_KIND } : voicePayload;
-  const message = await createMessageFromActor({
-    channelId,
-    actorId: auth.actorId,
-    content: "",
-    type,
-    replyToId,
-    payload: imageDimensions ? { ...mergeImageDimensionsPayload(attachmentPayload, imageDimensions), imageDimensionsVersion: 2 } : attachmentPayload,
-    fileName: displayFileName,
-    filePath: storedFileName,
-    fileSize: stat.size,
-    pushOrigin
-  });
-  if (!voicePayload && isAudioFileName(displayFileName)) void enrichAudioMessageWaveform(message.id, storedFileName);
-  if (channel?.kind === "music") io.emit("music:updated", { action: "created", trackId: message.id });
-  return { success: true, duplicate: deduplicated.duplicate, skipped: false, message: await hydrateMessage(message.id) };
 });
 
 app.post("/api/messages/:messageId/voice-listened", { preHandler: requireAuth }, async (request, reply) => {

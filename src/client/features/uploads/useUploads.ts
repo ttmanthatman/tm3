@@ -144,6 +144,8 @@ export function useUploads(options: UseUploadsOptions) {
     const drafts = await listPendingUploadDrafts(accountId, channelId).catch(() => []);
     if (generation !== restoreGeneration || store.account?.actorId !== accountId || store.currentChannelId !== channelId || store.prayerOnly || store.graceOnly || store.loadingInitialMessages) return;
     for (const draft of drafts) {
+      const needsRequestId = !draft.options.clientRequestId;
+      if (needsRequestId) draft.options.clientRequestId = crypto.randomUUID();
       nextPendingMessageId = Math.min(nextPendingMessageId, draft.id - 1);
       if (!pendingUploads.value[draft.id]) {
         pendingUploads.value = {
@@ -161,9 +163,25 @@ export function useUploads(options: UseUploadsOptions) {
           }
         };
       }
+      if (needsRequestId) void persistPendingUpload(draft.id, pendingUploads.value[draft.id]);
       if (!store.messages.some((message) => message.id === draft.id)) store.appendLocalMessage(pendingMessageFromDraft(draft));
     }
   }
+
+  // The socket confirmation can arrive even when the HTTP response is lost.
+  watch(
+    () => store.messages.filter(message => message.id > 0 && message.clientRequestId),
+    messages => {
+      for (const [id, upload] of Object.entries(pendingUploads.value)) {
+        const confirmed = messages.find(message => message.clientRequestId === upload.options.clientRequestId
+          && message.sender.id === upload.accountId && message.channelId === upload.channelId);
+        if (!confirmed) continue;
+        store.replaceMessage(confirmed, Number(id));
+        removePendingUpload(Number(id));
+      }
+    },
+    { flush: "post" }
+  );
 
   async function pushPendingVoiceMessage(file: File, voiceOptions: { durationMs?: number; waveform?: number[] }) {
     if (!store.currentChannelId || !store.account) return 0;
@@ -173,7 +191,7 @@ export function useUploads(options: UseUploadsOptions) {
     const createdAt = new Date().toISOString();
     const upload: PendingUpload = {
       file,
-      options: { voice: true, durationMs: voiceOptions.durationMs, waveform: voiceOptions.waveform },
+      options: { clientRequestId: crypto.randomUUID(), voice: true, durationMs: voiceOptions.durationMs, waveform: voiceOptions.waveform },
       accountId: account.actorId,
       channelId,
       createdAt,
@@ -216,7 +234,7 @@ export function useUploads(options: UseUploadsOptions) {
     const createdAt = new Date().toISOString();
     const upload: PendingUpload = {
       file,
-      options: fileOptions,
+      options: { ...fileOptions, clientRequestId: crypto.randomUUID() },
       accountId: account.actorId,
       channelId,
       createdAt,
