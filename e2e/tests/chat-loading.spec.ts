@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMIN } from "../seed-data.js";
 import { focusChat, prepareChatLogin } from "../helpers/chat.js";
+import { CONTENT_SECURITY_POLICY } from "../../src/server/securityHeaders.js";
 
 test.use({ hasTouch: true, serviceWorkers: "block" });
 
@@ -22,6 +23,14 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page)).toEqual([]); });
 
+test("加载提示脚本不可用时仍能操作已启动的聊天室", async ({ page }) => {
+  await page.route("**/chat-startup.js", route => route.abort("failed"));
+  await page.goto("/");
+  await expect(page.locator("#app-resource-status")).toBeHidden();
+  await page.getByPlaceholder("用户名").click();
+  await expect(page.getByPlaceholder("用户名")).toBeFocused();
+});
+
 test("首屏代码请求中断时保留独立错误提示，恢复网络后可重新加载", async ({ page }) => {
   await page.route(coreModule, route => route.abort("failed"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -34,7 +43,14 @@ test("首屏代码请求中断时保留独立错误提示，恢复网络后可�
   await expect(status).toBeHidden();
 });
 
-test("慢速首屏始终显示下载进度，加载完成后才隐藏", async ({ page }) => {
+test("生产安全策略下慢速首屏显示下载进度，加载完成后隐藏并允许登录", async ({ page }) => {
+  await page.route("/", async route => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": CONTENT_SECURITY_POLICY }
+    });
+  });
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route(coreModule, async route => { await gate; await route.continue(); });
@@ -45,6 +61,8 @@ test("慢速首屏始终显示下载进度，加载完成后才隐藏", async ({
   release();
   await expect(page.getByPlaceholder("用户名")).toBeVisible();
   await expect(status).toBeHidden();
+  await page.getByPlaceholder("用户名").click();
+  await expect(page.getByPlaceholder("用户名")).toBeFocused();
 });
 
 test("首屏样式失败也必须保留恢复提示", async ({ page }) => {
