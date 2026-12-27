@@ -19,6 +19,7 @@ function syncViewportHeight() {
     window.scrollTo(0, 0);
     viewport = readAppViewport();
   }
+  document.documentElement.toggleAttribute("data-standalone", viewport.standalone);
   document.documentElement.toggleAttribute("data-keyboard-open", keyboardOpen);
   const height = getAppViewportHeight(viewport);
   document.documentElement.style.setProperty("--app-height", `${height}px`);

@@ -9,6 +9,12 @@
   z-index: 3;
 }
 
+/* Keep the Home Screen input close to the edge. Drawers with bottom-row
+   controls still need the full inset, and an open keyboard sets the gap to 8px. */
+:root[data-standalone] .chat-pane > .composer:not(:has(> .composer-drawer)) {
+  padding-bottom: min(12px, var(--composer-bottom-gap));
+}
+
 .reply-bar {
   min-width: 0;
   max-width: 100%;

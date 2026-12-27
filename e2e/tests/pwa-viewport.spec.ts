@@ -3,10 +3,11 @@ import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { launchWebKitServer } from "../helpers/webkit.js";
 
 for (const scenario of [
-  { width: 360, height: 780, webkit: false },
-  { width: 390, height: 844, webkit: false },
-  { width: 1280, height: 900, webkit: false },
-  { width: 390, height: 844, webkit: true }
+  { width: 360, height: 780, webkit: false, inset: 0 },
+  { width: 390, height: 844, webkit: false, inset: 34 },
+  { width: 1280, height: 900, webkit: false, inset: 0 },
+  { width: 390, height: 844, webkit: true, inset: 34 },
+  { width: 820, height: 1180, webkit: true, inset: 20 }
 ]) {
   test(`PWA viewport ${scenario.webkit ? "WebKit" : "Chromium"} ${scenario.width}: full height and keyboard recovery`, async ({ browser, baseURL }) => {
     const owned = scenario.webkit ? await launchWebKitServer() : null;
@@ -19,7 +20,7 @@ for (const scenario of [
       // Desktop engines cannot reproduce iOS's system chrome. Replay its
       // reported geometry at the real app entry point instead.
       await context.addInitScript(() => {
-        Object.defineProperty(navigator, "standalone", { value: true });
+        Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
         if (!window.visualViewport) throw new Error("visualViewport unavailable");
         Object.defineProperty(window.visualViewport, "height", {
           configurable: true, get: () => window.innerHeight - 47
@@ -43,10 +44,13 @@ for (const scenario of [
       })), account.id);
       await page.reload();
       await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
-      await page.addStyleTag({ content: ":root { --safe-bottom: 34px; }" });
+      await page.addStyleTag({ content: `:root { --safe-bottom: ${scenario.inset}px; }` });
       const appHeight = () => page.locator(".app-shell").evaluate(element => element.getBoundingClientRect().height);
       await expect.poll(appHeight).toBe(scenario.height);
       const input = page.locator(".composer textarea");
+      const inputGap = () => input.evaluate(element => window.innerHeight - element.getBoundingClientRect().bottom);
+      const restingGap = scenario.inset ? 12 : 8;
+      await expect.poll(inputGap).toBeCloseTo(restingGap, 0);
       await input.focus();
       await expect.poll(appHeight).toBe(scenario.height);
       await page.evaluate(() => {
@@ -78,11 +82,23 @@ for (const scenario of [
       await expect(page.locator("html")).not.toHaveAttribute("data-keyboard-open", "");
       const composer = (await page.locator(".composer").boundingBox())!;
       expect(composer.y + composer.height).toBeCloseTo(scenario.height, 0);
-      // Preserve the complete Home-indicator inset, even on engines where the
-      // native env() value is zero. The editor must finish above that region.
-      const safeInputBox = (await input.boundingBox())!;
-      expect(scenario.height - safeInputBox.y - safeInputBox.height).toBeGreaterThanOrEqual(34);
+      await expect.poll(inputGap).toBeCloseTo(restingGap, 0);
       await page.screenshot({ path: test.info().outputPath("pwa-viewport.png") });
+      if (scenario.inset) {
+        const more = page.getByRole("button", { name: "更多功能", exact: true });
+        await more.click();
+        await expect(page.locator(".more-drawer")).toBeVisible();
+        await expect(page.locator(".composer")).toHaveCSS("padding-bottom", `${scenario.inset}px`);
+        await more.click();
+        await expect.poll(inputGap).toBeCloseTo(restingGap, 0);
+        // A browser tab still reserves the complete system inset.
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, "standalone", { value: false });
+          Object.defineProperty(window.visualViewport!, "height", { value: window.innerHeight });
+          window.dispatchEvent(new Event("resize"));
+        });
+        await expect.poll(inputGap).toBeCloseTo(scenario.inset, 0);
+      }
     } finally {
       try {
         await context?.close();
