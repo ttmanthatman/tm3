@@ -30,6 +30,7 @@ import ListenControl from "../listen/ListenControl.vue";
 import type { HeaderPlayback } from "../listen/useHeaderPlayback";
 import GatherControl from "./GatherControl.vue";
 import BookHeaderMenu from "./BookHeaderMenu.vue";
+import { androidShell, nativeAction } from "../android/host";
 
 // Presentation-only home of the chat header and the pinned/activity notice
 // stack, moved verbatim from App.vue. Interactive state stays in App.vue and
@@ -126,6 +127,11 @@ function openUsageHelp() {
   chatToolsTrigger.value?.focus({ preventScroll: true });
   props.toggleChatToolsMenu();
   usageHelpOpen.value = true;
+}
+
+function openAndroidSettings() {
+  props.toggleChatToolsMenu();
+  nativeAction("settings");
 }
 
 function jumpToSearchResult(result: MessageSearchResultDTO) {
@@ -252,6 +258,7 @@ onBeforeUnmount(clearStoryHold);
         <AppMenuItem @click="openMessageSearch"><Search :size="17" /><span>查找聊天记录</span></AppMenuItem>
         <AppMenuItem @click="toggleCurrentMemberPane"><Users :size="17" /><span>成员列表</span></AppMenuItem>
         <AppMenuItem :active="messageSelectionMode" @click="toggleMessageSelectionMode"><CheckCircle2 :size="17" /><span>{{ messageSelectionMode ? "退出消息多选" : "消息多选" }}</span></AppMenuItem>
+        <AppMenuItem v-if="androidShell" @click="openAndroidSettings"><Settings :size="17" /><span>畅聊吧设置</span></AppMenuItem>
         <AppMenuItem v-if="isAdmin" @click="loadAdmin"><Settings :size="17" /><span>系统设置</span></AppMenuItem>
         <AppMenuItem @click="openUsageHelp"><HelpCircle :size="17" /><span>使用说明</span></AppMenuItem>
       </AppMenu>

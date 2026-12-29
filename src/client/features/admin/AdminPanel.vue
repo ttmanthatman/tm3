@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AndroidMigration from "./AndroidMigration.vue";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import {
@@ -413,6 +414,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
               </ol>
             </div>
             <ThemeStyleUpdate :branch="selectedUpdateBranch" :commit="selectedUpdateCommit" :disabled="updateBusy || updateStatus?.state === 'running'" />
+            <AndroidMigration />
             <div class="release-current">
               <b>本次更新</b>
               <ol>

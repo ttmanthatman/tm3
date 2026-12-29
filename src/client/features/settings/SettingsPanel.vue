@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { androidShell } from "../android/host";
+import StoragePanel from "../android/storageManagement/StoragePanel.vue";
+import AndroidAccess from "../android/AndroidAccess.vue";
 import { themeCoverStyle } from "../themes/presentation";
 import { FOLLOW_THEME } from "@shared/themes";
 import WallpaperPanel from "../wallpaper/WallpaperPanel.vue";
@@ -81,6 +84,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useChatStore();
+const storageOpen = ref(false);
 
 const {
   accountDisplayName,
@@ -236,6 +240,10 @@ function deviceIcon(kind: string) {
           <div class="admin-body settings-body">
           <div v-if="settingsLoadError" class="settings-load-error" role="alert"><CircleOff :size="17" /><span>{{ settingsLoadError }}</span><button @click="selectTab(settingsTab)">重试</button></div>
           <section v-if="settingsTab === 'account'" class="form-grid settings-section account-settings">
+            <AndroidAccess />
+            <button v-if="androidShell" type="button" class="text-btn android-access" @click="storageOpen = true">存储管理</button>
+            <StoragePanel v-if="androidShell && store.account" :key="store.account.id" :open="storageOpen"
+              :account-id="store.account.id" :channels="store.channels" @close="storageOpen = false" />
             <div class="settings-section-head"><strong>个人账号</strong><small>头像和昵称会显示在聊天消息旁。</small></div>
             <label class="account-avatar-card" :class="{ busy: accountAvatarBusy }">
               <span class="avatar account-settings-avatar">

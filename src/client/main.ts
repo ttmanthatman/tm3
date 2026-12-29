@@ -1,3 +1,4 @@
+import "./features/android/compat";
 import { installAutoScrollbars } from "./features/workspaces/autoScrollbars";
 import { installThemeStyleUpdates } from "./features/themes/themeStyleUpdates";
 import themeCss from "./styles/christmas.css?raw";
@@ -5,8 +6,12 @@ import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
 import "./styles.css";
+import "./features/android/layout.css";
+import { isChangLiaoShell } from "./nativeShell";
 import { APP_VERSION } from "@shared/release";
 import { getAppViewportHeight, isAppKeyboardOpen, readAppViewport, subscribeAppViewport } from "./viewport";
+
+document.documentElement.toggleAttribute("data-changliao", isChangLiaoShell());
 
 function syncViewportHeight() {
   let viewport = readAppViewport();
@@ -40,7 +45,7 @@ document.addEventListener(
 // tokens.css already disables double-tap zoom with touch-action: manipulation.
 // Cancelling a second touchend also cancels legitimate clicks on other controls.
 
-if ("serviceWorker" in navigator) {
+if (!navigator.userAgent.includes("ChangLiao/") && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(APP_VERSION)}`, { updateViaCache: "none" }).catch(() => {});
   });

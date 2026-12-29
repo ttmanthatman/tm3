@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">聊天室</string>
-    <string name="title_activity_main">聊天室</string>
+    <string name="app_name">畅聊吧</string>
+    <string name="widget_name">畅聊吧透明图标</string>
+    <string name="title_activity_main">畅聊吧</string>
     <string name="package_name">us.xiaogushi.liao</string>
     <string name="custom_url_scheme">us.xiaogushi.liao</string>
 </resources>

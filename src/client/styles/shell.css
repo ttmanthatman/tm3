@@ -221,6 +221,8 @@
   overflow: hidden;
 }
 
+.login-mark.android-login-mark { background: transparent; width: 108px; height: 108px; }
+
 .login-mark img {
   width: 100%;
   height: 100%;

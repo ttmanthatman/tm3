@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { registerBackLayer } from "../android/navigation/backLayers";
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { Heart, Smile, X } from "lucide-vue-next";
 import ChatStickerPanel from "./ChatStickerPanel.vue";
@@ -50,6 +51,7 @@ watch(() => [props.composerPanel, props.disabled], () => {
 });
 watch(pickerOpen, (open, _previous, onCleanup) => {
   if (!open) return;
+  onCleanup(registerBackLayer({ id: "emoji-picker", isOpen: () => pickerOpen.value, close: () => close(true) }));
   const outside = (event: PointerEvent) => {
     if (event.target instanceof Node && !root.value?.contains(event.target)) close();
   };

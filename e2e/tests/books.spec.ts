@@ -83,6 +83,10 @@ for (const engine of ["chromium", "webkit"] as const) {
     try {
       const page = await context.newPage();
       await blockPublicNetwork(page);
+      if (engine === "chromium") {
+        // Android WebView 91 has AbortSignal but lacks throwIfAborted.
+        await page.addInitScript(() => { Reflect.deleteProperty(AbortSignal.prototype, "throwIfAborted"); });
+      }
       await login(page);
       await page.getByRole("button", { name: "打开图书室", exact: true }).click();
       await page.getByRole("menuitem", { name: "书架", exact: true }).click();

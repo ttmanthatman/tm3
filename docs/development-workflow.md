@@ -58,6 +58,8 @@ npm run dev:sync
 
 Git 只同步源码和公开说明。`.env*`、`AGENTS.local.md`、`.codex/`、数据库、上传文件及 `output/` 按忽略规则留在各自环境；数据复制、部署、发布仍单独授权。共享数据库或端口的同机双 checkout，切换运行端时按私有本机说明先停止原端，再启动接收端。
 
+聊天室上线与同版本重建都通过 `npm run build:client` 或 `npm run build` 生成安卓资源清单。保留完整的 `dist/client`，前后端在同一发布目录构建并一起切换后重启服务。涉及构建、静态文件、缓存、版本刷新或移动端入口的改动，按[畅聊吧前端更新验收](android.md#聊天室前端自动更新)检查清单、增量复用和回退。单独运行 Vite、只上传哈希分块或单独清浏览器缓存都不能完成安卓前端更新。
+
 ## 验证选择
 
 版本准备先运行 `npm run release:prepare -- <version> --review-template output/release-review.json`，由执行者核对当前版本引入提交之后的全部提交。为每条提交填写与 `Unreleased` 完全一致的说明，或写明具体的不记入说明的原因；核对文件保存在忽略目录或仓库外。

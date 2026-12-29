@@ -1,0 +1,15 @@
+/* 安卓壳频道抽屉手势的伴随样式。
+   目标元素是 App.vue 模板里的 .channel-pane 与 .scrim。
+   网页端这两个类永远不会被加上，行为不受影响。 */
+
+/* 跟手拖动中：掐掉面板自身的 transform 过渡（内联 style 之外的双保险），并让面板不响应点击。 */
+.channel-pane.edge-dragging {
+  transition: none !important;
+  pointer-events: none;
+}
+
+/* 跟手拖动中：遮罩同样不响应点击（防止第二根手指误触关闭）。 */
+.scrim.edge-dragging {
+  transition: none;
+  pointer-events: none;
+}

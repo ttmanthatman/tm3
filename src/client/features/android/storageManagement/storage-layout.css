@@ -1,0 +1,36 @@
+.app-modal-medium.android-storage {
+  display:flex;
+  flex-direction:column;
+  width:min(520px,100%);
+  max-height:calc(var(--app-height) - 24px);
+  overflow:auto;
+  color:#262522;
+}
+.android-storage .modal-head { flex:none; }
+.storage-summary, .storage-filters, .storage-main, .storage-footer { padding:10px 16px; }
+.storage-total, .storage-footer-actions, .storage-item-row, .storage-select-all {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.storage-total { justify-content:space-between; }
+.storage-total strong { font-size:24px; }
+.storage-tiles, .storage-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.storage-tiles { margin-top:8px; }
+.storage-tile { background:#f6f5f1; padding:8px; border-radius:10px; font-size:13px; }
+.storage-tile span, .storage-filter-field span, .storage-item-main, .storage-item-name { display:block; }
+.storage-filter-field span, .storage-item-meta, .storage-notice { font-size:12px; color:#5f625e; }
+.storage-filter-field select { margin-top:4px; background:white; border:1px solid #d6d4cc; height:40px; width:100%; min-width:0; border-radius:8px; font-size:13px; }
+.storage-chips, .storage-notice { grid-column:1/-1; margin:0; }
+.storage-chips { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:4px; grid-row:2; }
+.storage-chip { padding:0; border:1px solid #d3d5d0; border-radius:10px; background:white; color:#56534e; font-size:13px; min-height:38px; }
+.storage-chip.active { color:#145638; background:#e2f5e9; border-color:#a6d4b8; }
+.storage-main { min-height:125px; overflow:auto; flex:auto; }
+.storage-item-row, .storage-select-all { min-height:46px; font-size:14px; }
+.storage-item-main { overflow-wrap:anywhere; }
+.storage-main input[type="checkbox"] { width:20px; height:20px; flex:none; accent-color:#28794a; }
+.storage-item-row { padding:8px 0; border-top:1px solid #eaeaea; }
+.storage-list { padding:0; margin:0; list-style:none; }
+.storage-footer { border-top:1px solid #dedede; font-size:14px; }
+.storage-footer-actions { justify-content:flex-end; margin-top:6px; }
+.storage-error { color:#a0211e; }

@@ -278,13 +278,18 @@ type ZipLoader = {
   getSize(name: string): number;
 };
 
+// Android 10 WebViews can support AbortController without throwIfAborted().
+function checkBookRequest(signal?: AbortSignal) {
+  if (signal?.aborted) throw signal.reason ?? new DOMException("图书加载已取消", "AbortError");
+}
+
 // Small EPUBs cost more round trips to open entry by entry than to fetch once.
 // Keep Range reads for large books and callers without size metadata.
 export async function createStreamingLoader(url: string, signal?: AbortSignal, fileSize = 0): Promise<ZipLoader> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  signal?.throwIfAborted();
+  checkBookRequest(signal);
   const readWhole = fileSize > 0 && fileSize <= 2 * 1024 * 1024;
   const [zip, response] = await Promise.all([
     import("@zip.js/zip.js"),
@@ -293,7 +298,7 @@ export async function createStreamingLoader(url: string, signal?: AbortSignal, f
   if (response && response.status !== 200) throw new Error(`图书下载失败（${response.status}）`);
   const { configure, ZipReader, HttpReader, BlobReader, TextWriter, BlobWriter } = zip;
   configure({ useWebWorkers: false });
-  signal?.throwIfAborted();
+  checkBookRequest(signal);
   const source = response
     ? new BlobReader(await response.blob())
     : new HttpReader(url, {
