@@ -137,21 +137,11 @@ test("an interrupted in-flight delivery becomes uncertain instead of being resen
     assert.deepEqual(recoveredQueue.attention(), [{
       sourceId: 9,
       state: "uncertain",
-      lastError: "Relay stopped while delivery was in progress; manual resolution required"
+      lastError: "Relay stopped while delivery was in progress; the outcome is unknown"
     }]);
-    assert.equal(recoveredQueue.claimNext(), null);
-    const relay = new WeChatRelay(loadRelayConfig(validEnvironment()), recoveredQueue, {
-      close() {},
-      async ensureSubscription() {},
-      async catchUp(after) { return { cursor: after, total: 0 }; }
-    }, {
-      async doctor() { return []; },
-      async send() { throw new Error("Must not resend an uncertain notification"); }
-    });
-    assert.match(relay.lastError()!, /转发已暂停：消息 #9/);
-    assert.equal(recoveredQueue.resolve(9, "sent"), true);
-    assert.equal(recoveredQueue.item(9)?.state, "sent");
-    assert.equal(relay.lastError(), null);
+    const notice = recoveredQueue.claimNext();
+    assert.equal(notice?.formattedText, "微信转发出现故障，现在已恢复。");
+    assert.equal(recoveredQueue.item(9)?.state, "expired");
   } finally {
     recoveredQueue.close();
     fs.rmSync(temporary.directory, { recursive: true, force: true });
@@ -306,12 +296,11 @@ test("discarding backlog preserves sent records and advances the cursor past all
     queue.markSent(1);
     queue.claimNext();
     queue.markUncertain(2, "send outcome unknown");
-    queue.claimNext();
     assert.equal(queue.discardBacklogThrough(100), 3);
     assert.equal(queue.cursor(), 100);
     assert.deepEqual(queue.counts(), { expired: 3, sent: 1 });
     assert.equal(queue.claimNext(), null);
-    assert.equal(queue.hasUncertain(), false);
+    assert.deepEqual(queue.attention(), []);
     assert.equal(queue.discardBacklogThrough(50), 0);
     assert.equal(queue.cursor(), 100);
     assert.throws(() => queue.discardBacklogThrough(-1), /cursor/);

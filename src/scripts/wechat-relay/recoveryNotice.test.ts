@@ -4,13 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { loadRelayConfig } from "./config.js";
-import { SafeRelayError } from "./errors.js";
+import { AmbiguousDeliveryError, SafeRelayError } from "./errors.js";
 import { RelayQueue } from "./queue.js";
 import { WeChatRelay } from "./relay.js";
 import type { MessageDTO } from "../../shared/types.js";
 
+const recoveryText = "微信转发出现故障，现在已恢复。";
+
 function message(id: number): MessageDTO {
-  return { id, channelId: 7, type: "text", content: `private ${id}`, createdAt: new Date().toISOString(),
+  return { id, channelId: 7, type: "text", content: `private ${id}`, relayText: `private ${id}`, createdAt: new Date().toISOString(),
     sender: { id: 1, kind: "human", username: "sender", displayName: "Sender" } };
 }
 
@@ -29,17 +31,20 @@ test("outage backlog becomes one exact notice and survives a restart", () => {
     queue.close();
     queue = new RelayQueue(f.database);
     const notice = queue.claimNext()!;
-    assert.equal(notice.formattedText, "因转发故障，积压了2条消息，请回聊天室查看");
+    assert.equal(notice.formattedText, recoveryText);
     assert.equal(queue.item(1)?.state, "expired");
     assert.equal(queue.item(2)?.state, "expired");
     assert.equal(queue.cursor(), 2);
-    queue.markSent(notice.sourceId);
     queue.ingest([message(3)], (item) => item.content);
-    assert.equal(queue.claimNext()?.formattedText, "private 3");
+    assert.equal(queue.claimNext(), null);
+    queue.markSent(notice.sourceId);
+    assert.equal(queue.item(3)?.state, "expired");
+    queue.ingest([message(4)], (item) => item.content);
+    assert.equal(queue.claimNext()?.formattedText, "private 4");
   } finally { queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 
-test("a deferred notice merges later backlog without counting itself or resetting its retry time", () => {
+test("a deferred notice absorbs later backlog without resetting its retry time", () => {
   const f = fixture();
   try {
     f.queue.ingest([message(1), message(2)], (item) => item.content);
@@ -51,22 +56,27 @@ test("a deferred notice merges later backlog without counting itself or resettin
     assert.equal(f.queue.claimNext(), null);
     const notice = f.queue.claimNext(retryAt)!;
     assert.equal(notice.sourceId, first.sourceId);
-    assert.equal(notice.formattedText, "因转发故障，积压了3条消息，请回聊天室查看");
+    assert.equal(notice.formattedText, recoveryText);
+    assert.equal(f.queue.item(3)?.state, "expired");
     f.queue.markSent(notice.sourceId);
     assert.equal(f.queue.claimNext(retryAt), null);
   } finally { f.queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 
-test("uncertain messages stay blocked until explicitly resolved and sent messages are not counted", () => {
+test("an uncertain original notification is retired by one recovery notice without retransmission", () => {
   const f = fixture();
   try {
     f.queue.ingest([message(1), message(2), message(3)], (item) => item.content);
-    f.queue.claimNext();
-    f.queue.markUncertain(1, "unknown");
-    f.queue.recoverInterruptedDelivery();
-    assert.equal(f.queue.claimNext(), null);
-    f.queue.resolve(1, "sent");
-    assert.equal(f.queue.claimNext()?.formattedText, "因转发故障，积压了2条消息，请回聊天室查看");
+    assert.equal(f.queue.claimNext()?.sourceId, 1);
+    f.queue.markSent(1);
+    assert.equal(f.queue.claimNext()?.sourceId, 2);
+    f.queue.markUncertain(2, "unknown");
+    const notice = f.queue.claimNext();
+    assert.equal(notice?.formattedText, recoveryText);
+    assert.equal(f.queue.item(1)?.state, "sent");
+    assert.equal(f.queue.item(2)?.state, "expired");
+    assert.equal(f.queue.item(2)?.lastError, "unknown");
+    assert.equal(f.queue.item(3)?.state, "expired");
   } finally { f.queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 
@@ -93,13 +103,13 @@ test("the relay only sends one summary after initial catch-up, including a safe 
   const timeout = setTimeout(() => relay.stop(), 2000);
   try {
     await relay.run();
-    assert.deepEqual(attempts, ["因转发故障，积压了3条消息，请回聊天室查看", "因转发故障，积压了3条消息，请回聊天室查看"]);
+    assert.deepEqual(attempts, [recoveryText, recoveryText]);
     assert.equal(f.queue.counts().sent, 1);
     assert.equal(f.queue.counts().expired, 3);
   } finally { clearTimeout(timeout); relay.stop(); f.queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 
-test("a failure during normal live delivery summarizes the failed item and the following backlog", async () => {
+test("an ambiguous live delivery recovers with only the fixed notice", async () => {
   const f = fixture();
   const attempts: string[] = [];
   let polls = 0;
@@ -114,16 +124,16 @@ test("a failure during normal live delivery summarizes the failed item and the f
     async doctor() { return []; },
     async send(item) {
       attempts.push(item.formattedText);
-      if (attempts.length === 1) throw new SafeRelayError("desktop offline");
+      if (attempts.length === 1) throw new AmbiguousDeliveryError("send outcome unknown");
       relay.stop(); return { summary: "confirmed" };
     }
   }, { info() {}, warn() {}, error() {} });
   const timeout = setTimeout(() => relay.stop(), 2000);
   try {
     await relay.run();
-    assert.equal(attempts.length, 2);
-    assert.equal(attempts[1], "因转发故障，积压了3条消息，请回聊天室查看");
+    assert.deepEqual(attempts, ["private 1", recoveryText]);
     assert.equal(f.queue.counts().sent, 1);
+    assert.equal(f.queue.counts().expired, 3);
   } finally { clearTimeout(timeout); relay.stop(); f.queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 
@@ -138,8 +148,12 @@ test("an interrupted recovery notice is never resent without an explicit resolut
     queue.recoverInterruptedDelivery();
     queue.ingest([message(2)], (item) => item.content);
     assert.equal(queue.claimNext(), null);
-    queue.resolve(notice.sourceId, "sent");
-    assert.equal(queue.claimNext()?.formattedText, "因转发故障，积压了1条消息，请回聊天室查看");
+    assert.equal(queue.uncertainRecoveryNotice()?.sourceId, notice.sourceId);
+    assert.equal(queue.resolve(notice.sourceId, "sent"), true);
+    assert.equal(queue.item(2)?.state, "expired");
+    assert.equal(queue.claimNext(), null);
+    queue.ingest([message(3)], (item) => item.content);
+    assert.equal(queue.claimNext()?.formattedText, "private 3");
   } finally { queue.close(); fs.rmSync(f.directory, { recursive: true, force: true }); }
 });
 

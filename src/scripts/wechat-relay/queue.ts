@@ -96,7 +96,7 @@ export class RelayQueue {
     this.database.prepare(`
       UPDATE relay_outbox
       SET state = 'uncertain',
-          last_error = 'Relay stopped while delivery was in progress; manual resolution required',
+          last_error = 'Relay stopped while delivery was in progress; the outcome is unknown',
           updated_at = ?
       WHERE state = 'processing'
     `).run(now);
@@ -126,23 +126,41 @@ export class RelayQueue {
     this.setMetaValue("delivery_outage", "1");
   }
 
-  private clearRecoveryNotice(keepOutage = false) {
-    this.database.prepare("DELETE FROM relay_meta WHERE key IN ('recovery_notice_id', 'recovery_notice_count')").run();
-    if (!keepOutage) this.database.prepare("DELETE FROM relay_meta WHERE key = 'delivery_outage'").run();
+  private clearRecoveryNotice() {
+    this.database.prepare("DELETE FROM relay_meta WHERE key IN ('recovery_notice_id', 'recovery_notice_count', 'delivery_outage')").run();
   }
 
-  private prepareRecoveryNotice(now: number) {
+  private recoveryNotice() {
+    const sourceId = Number(this.metaValue("recovery_notice_id") || 0);
+    return sourceId ? this.item(sourceId) : null;
+  }
+
+  private expireRecoveryBacklog(noticeId: number, now: number) {
+    this.database.prepare(`
+      UPDATE relay_outbox SET state = 'expired', updated_at = ?,
+        last_error = CASE WHEN state = 'uncertain' THEN last_error ELSE 'Replaced by a forwarding recovery notice' END
+      WHERE state IN ('pending', 'failed', 'uncertain') AND source_id != ?
+    `).run(now, noticeId);
+  }
+
+  private finishRecoveryNotice(sourceId: number, now: number) {
+    if (this.metaValue("recovery_notice_id") !== String(sourceId)) return;
+    // Items received while the notice was being sent belong to the same outage.
+    this.expireRecoveryBacklog(sourceId, now);
+    this.clearRecoveryNotice();
+  }
+
+  private prepareRecoveryNotice(now: number, previous: QueueItem | null) {
     if (this.metaValue("delivery_outage") !== "1") return;
-    const previousId = Number(this.metaValue("recovery_notice_id") || 0);
-    const previous = previousId ? this.item(previousId) : null;
+    const previousId = previous?.sourceId || 0;
     const backlog = this.database.prepare(`
       SELECT source_id, channel_id FROM relay_outbox
-      WHERE state IN ('pending', 'failed') AND source_id != ? ORDER BY source_id
+      WHERE state IN ('pending', 'failed', 'uncertain') AND source_id != ? ORDER BY source_id
     `).all(previousId) as Array<{ source_id: number; channel_id: number }>;
     const count = Number(this.metaValue("recovery_notice_count") || 0) + backlog.length;
     if (!count) { this.clearRecoveryNotice(); return; }
     const sourceId = previousId || 6_000_000_000_000_000 + Number.parseInt(crypto.randomBytes(6).toString("hex"), 16);
-    const text = `因转发故障，积压了${count}条消息，请回聊天室查看`;
+    const text = "微信转发出现故障，现在已恢复。";
     const message: MessageDTO = {
       id: sourceId, channelId: previous?.channelId ?? backlog[0].channel_id,
       type: "system", content: text, relayText: text, createdAt: new Date(now).toISOString(),
@@ -158,10 +176,7 @@ export class RelayQueue {
     } else {
       this.ingest([message], () => text, { advanceCursor: false });
     }
-    this.database.prepare(`
-      UPDATE relay_outbox SET state = 'expired', last_error = 'Replaced by a forwarding recovery notice', updated_at = ?
-      WHERE state IN ('pending', 'failed') AND source_id != ?
-    `).run(now, sourceId);
+    this.expireRecoveryBacklog(sourceId, now);
     this.setMetaValue("recovery_notice_id", String(sourceId));
     this.setMetaValue("recovery_notice_count", String(count));
   }
@@ -248,8 +263,9 @@ export class RelayQueue {
 
   claimNext(now = Date.now()): QueueItem | null {
     const transaction = this.database.transaction(() => {
-      if (this.hasUncertain()) return null;
-      this.prepareRecoveryNotice(now);
+      const notice = this.recoveryNotice();
+      if (notice?.state === "uncertain" || notice?.state === "processing") return null;
+      this.prepareRecoveryNotice(now, notice);
       const row = this.database.prepare(`
         SELECT source_id, channel_id, payload_json, formatted_text, state,
                attempt_count, next_attempt_at, last_error, source_created_at
@@ -276,16 +292,18 @@ export class RelayQueue {
       SET state = 'sent', last_error = NULL, sent_at = ?, updated_at = ?
       WHERE source_id = ? AND state = 'processing'
       `).run(now, now, sourceId);
-      if (result.changes && this.metaValue("recovery_notice_id") === String(sourceId)) this.clearRecoveryNotice();
+      if (result.changes) this.finishRecoveryNotice(sourceId, now);
     })();
   }
 
   markUncertain(sourceId: number, error: string, now = Date.now()) {
-    this.database.prepare(`
-      UPDATE relay_outbox
-      SET state = 'uncertain', last_error = ?, updated_at = ?
-      WHERE source_id = ? AND state = 'processing'
-    `).run(error, now, sourceId);
+    this.database.transaction(() => {
+      const result = this.database.prepare(`
+        UPDATE relay_outbox SET state = 'uncertain', last_error = ?, updated_at = ?
+        WHERE source_id = ? AND state = 'processing'
+      `).run(error, now, sourceId);
+      if (result.changes) this.noteOutage();
+    })();
   }
 
   markExpired(sourceId: number, now = Date.now()) {
@@ -332,17 +350,14 @@ export class RelayQueue {
           SET state = 'pending', next_attempt_at = 0, last_error = NULL, updated_at = ?
           WHERE source_id = ? AND state IN ('uncertain', 'failed')
         `).run(now, sourceId);
-      if (result.changes && resolution === "sent" && this.metaValue("recovery_notice_id") === String(sourceId)) {
-        // Later arrivals may have accumulated while this notice was uncertain.
-        this.clearRecoveryNotice(true);
-      }
+      if (result.changes && resolution === "sent") this.finishRecoveryNotice(sourceId, now);
       return result.changes === 1;
     })();
   }
 
-  hasUncertain() {
-    const row = this.database.prepare("SELECT 1 AS found FROM relay_outbox WHERE state = 'uncertain' LIMIT 1").get() as { found: number } | undefined;
-    return Boolean(row);
+  uncertainRecoveryNotice() {
+    const notice = this.recoveryNotice();
+    return notice?.state === "uncertain" ? notice : null;
   }
 
   counts() {
