@@ -47,9 +47,9 @@ export class WeChatRelay {
   }
 
   lastError() {
-    const uncertain = this.queue.attention().find((item) => item.state === "uncertain");
+    const uncertain = this.queue.uncertainRecoveryNotice();
     if (uncertain) {
-      return `转发已暂停：消息 #${uncertain.sourceId} 的发送结果需要确认。${uncertain.lastError ?? "请检查目标微信群后处理该消息"}`.slice(0, 1000);
+      return `转发已暂停：恢复提示 #${uncertain.sourceId} 的发送结果需要确认。${uncertain.lastError ?? "请检查目标微信群后处理该提示"}`.slice(0, 1000);
     }
     return this.sourceError ?? this.deliveryError;
   }
@@ -99,8 +99,7 @@ export class WeChatRelay {
         await this.wait(this.config.idleIntervalMs);
         continue;
       }
-      if (this.queue.hasUncertain()) {
-        this.logger.warn("delivery paused because an uncertain message requires manual resolution");
+      if (this.queue.uncertainRecoveryNotice()) {
         await this.wait(Math.max(this.config.idleIntervalMs, 5000));
         continue;
       }
@@ -130,12 +129,12 @@ export class WeChatRelay {
       } catch (error) {
         const message = errorMessage(error);
         this.deliveryError = message;
-        this.queue.noteOutage();
         if (error instanceof AmbiguousDeliveryError) {
           this.queue.markUncertain(item.sourceId, message);
           this.logger.error(`source message ${item.sourceId} is uncertain: ${message}`);
           continue;
         }
+        this.queue.noteOutage();
         if (error instanceof SafeRelayError) {
           this.queue.markDeferred(item.sourceId, message, Date.now() + this.config.retryBaseMs);
           this.logger.warn(`source message ${item.sourceId} safely deferred: ${message}`);
@@ -154,6 +153,8 @@ export class WeChatRelay {
   }
 
   async run() {
+    const uncertain = this.queue.uncertainRecoveryNotice();
+    if (uncertain) this.logger.warn(`delivery paused because recovery notice ${uncertain.sourceId} requires manual resolution`);
     try {
       const findings = await this.driver.doctor();
       findings.forEach((finding) => this.logger.info(finding));

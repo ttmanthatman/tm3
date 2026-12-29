@@ -48,7 +48,7 @@ The `calibrate` and `doctor` CLI commands remain available for local diagnosis.
 
 Dry-run uses the normal delivery bookkeeping and marks previewed messages as sent. Use a disposable `RELAY_DATABASE_PATH` for rehearsal so that the live relay can perform its own initial catch-up.
 
-The image anchor is a fail-closed target check. If WeChat changes its layout, the relay stops sending until the target group is manually reopened and calibrated again.
+The image anchor checks the visible target group before sending. Set the anchor region tightly around the fixed portion of the chat title. Keep changing member counts, chat content, and blank margins outside the region. Run `doctor` with the target group open and verify that it rejects the empty chat pane. If WeChat changes its layout, reopen the target group and recalibrate as needed.
 
 Delivery verification checks that pasted text is visible before pressing Enter, then requires both a local chat-area change and a cleared composer. Small notification bubbles are measured in fixed-size tiles instead of being averaged across the entire chat area. Rendering is sampled up to three times without pressing Enter again. `RELAY_X11_COMPOSER_REGION` must cover the text-entry area, excluding toolbar icons and the Send button; when omitted it is derived from the message region and window height. If that derived region does not fit the desktop layout, set it explicitly before enabling forwarding.
 
@@ -56,7 +56,7 @@ Delivery verification checks that pasted text is visible before pressing Enter, 
 
 ### Automatic updates for a user service
 
-The optional updater uses a separate user service and checks the operator-selected public HTTPS repository and fixed branch every 15 minutes, with a randomized startup delay. It does not read the relay token or modify the message queue. Keep the relay configuration, SQLite database, and calibration files outside release directories. An interrupted or uncertain delivery still requires explicit resolution; an update never retries it automatically.
+The optional updater uses a separate user service and checks the operator-selected public HTTPS repository and fixed branch every 15 minutes, with a randomized startup delay. It does not read the relay token or modify the message queue. Keep the relay configuration, SQLite database, and calibration files outside release directories. An interrupted or uncertain recovery notice requires explicit resolution after an update.
 
 Bootstrap a tested release under `~/.local/share/wechat-relay/releases/<commit-sha>` and point `~/.local/share/wechat-relay/current` to it. Set the relay user unit's `WorkingDirectory` to `%h/.local/share/wechat-relay/current` and its `ExecStart` to the installed Node executable followed by `%h/.local/share/wechat-relay/current/dist/server/scripts/wechat-relay/main.js run`. The release may contain a `.relay-revision` file with the full 40-character upstream commit SHA; this preserves a locally repaired bootstrap release until that upstream revision changes. Only bootstrap and unit installation need to be done once.
 
@@ -75,15 +75,15 @@ The updater holds an exclusive local lock, downloads and builds a separate relea
 
 Before fetching or building, the updater retains the active release and the two most recent marked rollback builds, removing older generated releases to bound disk usage even when the upstream revision is unchanged or the network is unavailable. Unmarked directories, custom repair releases and quarantined failed activations remain for operator review. Cleanup holds the update lock and never runs while an update transaction exists. Inspect `~/.local/share/wechat-relay/update-transaction.json` and the user service logs if rollback fails. Do not remove a release that is current or referenced by an update transaction.
 
-Use `status` to inspect the source cursor, queue counts, and the source IDs of items needing attention. If a crash or visual verification failure happens after the send key was pressed, the affected message enters `uncertain` state and all further delivery pauses. Inspect the target group, then resolve it explicitly:
+Use `status` to inspect the source cursor, queue counts, and the source IDs of items needing attention. If a crash or visual verification failure leaves a recovery notice in `uncertain` state, delivery pauses to avoid duplicating that notice. Inspect the target group, then resolve it explicitly.
 
 ```bash
 node dist/server/scripts/wechat-relay/main.js resolve 12345 sent
 node dist/server/scripts/wechat-relay/main.js resolve 12345 retry
 ```
 
-The first command records that the message is already visible in WeChat. The second returns it to the queue. This manual boundary prevents an automatic restart from silently duplicating a possibly delivered notification.
+The first command records that the notice is already visible in WeChat. Use the second only after verifying that the notice was never sent.
 
-An uncertain desktop delivery saves the before/after chat images, empty/staged/after composer images and an ID/timestamp manifest under `<RELAY_X11_ANCHOR_PATH>.evidence/<source-id>-<timestamp>/`. These files may contain private chat content: directories use mode `0700`, files use `0600`, and they remain on the relay device for operator inspection and cleanup. A restart preserves the queue pause and reports the affected message ID in the administrator error. “NAS online” describes connectivity; always inspect the attention count and error before assuming delivery is healthy.
+An uncertain desktop delivery saves the before/after chat images, empty/staged/after composer images and an ID/timestamp manifest under `<RELAY_X11_ANCHOR_PATH>.evidence/<source-id>-<timestamp>/`. These files may contain private chat content. Directories use mode `0700` and files use `0600` on the relay device. A restart preserves the pause for an uncertain recovery notice and reports its ID in the administrator error. Check the attention count and last error alongside the NAS heartbeat.
 
-After a forwarding or source outage, queued original notifications are never replayed individually. On recovery the outbox atomically replaces them with one notice: `因转发故障，积压了XX条消息，请回聊天室查看`. The count excludes confirmed sent notifications and includes older queued notifications regardless of the normal message-age limit. Pending originals are retained locally in expired state. Outage/count metadata survives restarts; later arrivals join the same notice while a safe retry is deferred. Startup catch-up also uses this rule. A notice whose delivery is uncertain still needs explicit resolution before further delivery, preserving the no-duplicate-send boundary. Messages received after successful recovery resume normal forwarding.
+After a forwarding or source outage, the relay sends one fixed notice, `微信转发出现故障，现在已恢复。` The outbox retains queued originals in expired state, including any ordinary notification whose delivery could not be verified. Arrivals before the recovery notice is confirmed belong to the same outage. Startup catch-up uses the same rule, and the recovery notice survives safe retries and restarts. Ordinary notifications resume for arrivals after the recovery notice is confirmed.
