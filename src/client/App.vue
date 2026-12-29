@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AndroidShare from "./features/android/AndroidShare.vue";
+import AndroidAccess from "./features/android/AndroidAccess.vue";
+import { androidShell, useAndroidHost } from "./features/android/host";
 import WallpaperStatus from "./features/wallpaper/WallpaperStatus.vue";
 import { resolveChatBackground, wallpaperFitPresentation } from "@shared/wallpaper";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -73,7 +76,8 @@ import type {
   ActorDTO
 } from "@shared/types";
 import { api, authHeaders, getToken, joinReception, login, register } from "./api";
-import { notifyNativeAppReady, setupNativeShell } from "./nativeShell";
+import { notifyNativeAppReady } from "./nativeShell";
+import { useAndroidNavigation } from "./features/android/navigation/useAndroidNavigation";
 import StoryEntry from "./features/stories/StoryEntry.vue";
 import { parseBibleSessionPayload } from "./bibleSessionShare";
 import { extractBibleReferenceMatches, extractBibleReferencesFromText } from "./bibleReferences";
@@ -484,6 +488,7 @@ const receptionInviteRouteMatch = window.location.pathname.match(/^\/visit\/([A-
 const isReceptionInviteRoute = window.location.pathname === "/visit" || window.location.pathname.startsWith("/visit/");
 const receptionInviteToken = receptionInviteRouteMatch?.[1] || "";
 const input = ref("");
+useAndroidHost(store, input, jumpToMessageInChannel);
 const composerFocused = ref(false);
 const selectedMusicMention = ref<ComposerAudioMention | null>(null);
 const bookNarrations = useBookNarrations(() => store.account?.id);
@@ -1065,6 +1070,15 @@ const { start: handleBibleSwipeStart, end: handleBibleSwipeEnd, cancel: cancelBi
   direction: "right",
   navigate: openBibleWorkspace
 });
+const { dragging: channelDragging, drawerStyle, scrimStyle } = useAndroidNavigation({
+  isOpen: () => showChannels.value,
+  setOpen: open => { showChannels.value = open; },
+  paneEl: () => document.querySelector<HTMLElement>(".channel-pane"),
+  enabled: () => !!store.account && !chatWorkspaceHidden.value && !showSettings.value && !showAdmin.value &&
+    !previewMessage.value && !showMembers.value && !storyActorId.value,
+  closeOverlay: closeTopmostOverlay,
+  cancelBibleSwipe
+});
 const chainPromptAnchor = ref<HTMLElement | null>(null);
 type TopNotice = {
   id: string;
@@ -1497,7 +1511,6 @@ type VoicePayload = {
 };
 
 onMounted(async () => {
-  setupNativeShell({ onBackButton: closeTopmostOverlay });
   hydratePlayedRainEffectIds();
   mountMusicPlayer();
   document.addEventListener("pointerdown", closeTapPromptsFromOutside);
@@ -1566,9 +1579,14 @@ function reloadApplication() {
 }
 
 // 安卓返回键与网页 Escape 共用的浮层关闭级联；
-// 返回 False 表示当前没有可关闭的浮层（原生侧将退出应用）。
+// 返回 false 时由 Android 将任务移到后台。
 function closeTopmostOverlay(origin: EventTarget | null = null): boolean {
   if (sharedModalStack().requestCloseTop()) return true;
+  if (androidShell && pendingMessageActions.value) { pendingMessageActions.value = null; return true; }
+  if (androidShell && pendingDownload.value) { pendingDownload.value = null; return true; }
+  if (androidShell && pendingRecall.value) { pendingRecall.value = null; return true; }
+  if (androidShell && pendingPrayer.value) { pendingPrayer.value = null; return true; }
+  if (androidShell && musicPlayerExpanded.value) { closeMusicSurface(); return true; }
   if (showChatToolsMenu.value) {
     showChatToolsMenu.value = false;
     return true;
@@ -1614,6 +1632,10 @@ function closeTopmostOverlay(origin: EventTarget | null = null): boolean {
     sermonWorkspaceOpen.value = false;
     return true;
   }
+  if (androidShell && showChannels.value) { showChannels.value = false; return true; }
+  if (androidShell && composerPanel.value) { composerPanel.value = null; return true; }
+  if (androidShell && storyActorId.value) { storyActorId.value = null; return true; }
+  if (androidShell && bookWorkspaceOpen.value) { closeBookWorkspace(); return true; }
   if (bibleWorkspaceVisible.value && !(origin instanceof Element && origin.closest(".book-workspace"))) {
     closeBibleWorkspace();
     return true;
@@ -1629,7 +1651,7 @@ function handleGlobalEscape(event: KeyboardEvent) {
       return;
     }
   }
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || event.defaultPrevented) return;
   closeTopmostOverlay(event.target);
 }
 
@@ -2752,7 +2774,7 @@ watch(
   flashPreviewVisible,
   () => syncFlashEffectTimer(true)
 );
-const notificationSupported = computed(() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+const notificationSupported = computed(() => !androidShell && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
 const notificationPermissionLabel = computed(() => {
   if (!notificationSupported.value) return "当前浏览器不支持";
   if (notificationPermission.value === "granted") return "已允许";
@@ -5405,7 +5427,7 @@ const messageRowBindings = {
 <template>
   <AsyncFeatureStatus />
   <main v-if="appStarting" class="app-start-shell" :style="appearanceStyle" aria-live="polite">
-    <div class="app-start-code" aria-hidden="true">
+    <div v-if="!androidShell" class="app-start-code" aria-hidden="true">
       <div class="app-start-code-track">
         <pre v-for="copy in 4" :key="copy"><code><span v-for="(line, index) in appStartCodeLines" :key="`${copy}-${index}`">{{ line || " " }}</span></code></pre>
       </div>
@@ -5718,10 +5740,10 @@ const messageRowBindings = {
 
   <main v-else-if="!store.account" class="login-shell" :class="loginShellClass" :style="appearanceStyle">
     <section class="login-panel">
-      <div v-if="loginBrand.showIcon" class="login-mark">
-        <img :src="wallpaperUrl(loginBrand.iconPath)" alt="" />
+      <div v-if="androidShell || loginBrand.showIcon" class="login-mark" :class="{ 'android-login-mark': androidShell }">
+        <img :src="androidShell ? '/android-drum.png' : wallpaperUrl(loginBrand.iconPath)" alt="" />
       </div>
-      <h1>{{ isReceptionInviteRoute ? "临时会客厅" : loginBrand.title }}</h1>
+      <h1>{{ isReceptionInviteRoute ? "临时会客厅" : androidShell ? "畅聊吧" : loginBrand.title }}</h1>
       <p v-if="isReceptionInviteRoute">这是一条临时邀请。请输入你的称呼进入。</p>
       <p v-else-if="loginBrand.showSubtitle && loginBrand.subtitle">{{ loginBrand.subtitle }}</p>
       <form @submit.prevent="doLogin">
@@ -5737,6 +5759,7 @@ const messageRowBindings = {
       <button v-if="!isReceptionInviteRoute && store.appearance.registrationEnabled && authMode !== 'reception'" class="text-btn login-mode-btn" @click="authMode = authMode === 'register' ? 'login' : 'register'; loginError = ''">
         {{ authMode === "register" ? "已有账号，返回登录" : "没有账号？注册" }}
       </button>
+      <AndroidAccess v-if="!isReceptionInviteRoute" />
       <div v-if="loginError" class="form-error">{{ loginError }}</div>
     </section>
   </main>
@@ -5760,7 +5783,7 @@ const messageRowBindings = {
   </main>
 
   <main v-else class="app-shell" :data-skin="activeThemeConfig.id" :data-chrome="themeArt.chrome ? 'framed' : undefined" :class="{ 'channels-collapsed': channelsCollapsed, 'members-collapsed': membersCollapsed, 'bible-open': bibleFullscreen && !readingLayoutActive, 'bible-split': bibleSplit && !readingLayoutActive, 'bible-right': bibleOnRight, 'book-split': bookChatSplit, 'reading-layout': readingLayoutActive, 'sermon-open': sermonWorkspaceOpen, 'music-low-power': musicPlaying && wallpaperPanActive }" :style="[appearanceStyle, splitReader ? bibleLayoutStyle : undefined, readingLayoutActive ? readingShellStyle : undefined]">
-    <section v-if="staleVersionMessage" class="version-refresh-banner">
+    <section v-if="staleVersionMessage && !androidShell" class="version-refresh-banner">
       <span>{{ staleVersionMessage }}</span>
       <button class="mini-btn secondary" @click="reloadToLatestVersion">立即刷新</button>
     </section>
@@ -5845,7 +5868,7 @@ const messageRowBindings = {
       @own="openOwnSermonWorkspace"
     />
 
-    <aside v-if="!chatWorkspaceHidden" class="channel-pane" :class="{ open: showChannels, collapsed: channelsCollapsed }">
+    <aside v-if="!chatWorkspaceHidden" class="channel-pane" :style="drawerStyle" :class="{ open: showChannels, collapsed: channelsCollapsed, 'edge-dragging': channelDragging }">
       <header class="pane-head">
         <strong>聊天室</strong>
         <button v-if="!store.account?.isGuest" class="icon-btn" @click="showReceptionManager = true" aria-label="会客厅" title="会客厅"><DoorOpen :size="20" /></button>
@@ -6677,7 +6700,7 @@ const messageRowBindings = {
       </div>
     </aside>
 
-    <div v-if="!chatWorkspaceHidden && (showChannels || showMembers || ((bibleSplit || bookSplit) && !channelsCollapsed))" class="scrim" @click="showChannels = false; showMembers = false; channelsCollapsed = true; membersCollapsed = true"></div>
+    <div v-if="!chatWorkspaceHidden && (channelDragging || showChannels || showMembers || ((bibleSplit || bookSplit) && !channelsCollapsed))" class="scrim" :class="{ 'edge-dragging': channelDragging }" :style="scrimStyle" @click="showChannels = false; showMembers = false; channelsCollapsed = true; membersCollapsed = true"></div>
 
     <FriendPrograms v-if="friendProgramsOpen" :player="friendPlayer" @close="friendProgramsOpen = false" />
 
@@ -7088,6 +7111,7 @@ const messageRowBindings = {
       @clear="clearAppearancePickerImage"
       @select="selectAppearanceImage"
     />
+    <AndroidShare v-if="androidShell" :select-channel="switchVisibleChannel" :send="sendMessage" :upload="uploadFile" />
     <AssistantFeatureLauncher ref="assistantFeatureLauncher" :handlers="assistantFeatureHandlers" :channel-id="store.currentChannelId" @jump="jumpToMessageInChannel($event.channelId, $event.id)" />
   </main>
 </template>

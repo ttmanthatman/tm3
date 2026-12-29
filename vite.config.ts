@@ -38,6 +38,7 @@ export default defineConfig(({ command }) => ({
     }
   },
   build: {
+    target: ["chrome74", "safari14", "firefox78", "edge88"],
     // Failed native modulepreload requests can remain poisoned across reloads
     // in older WebKit (bug 270357). Native imports keep normal chunk caching
     // and, unlike those preload hints, recover after a network interruption.

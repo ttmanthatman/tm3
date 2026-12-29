@@ -2,7 +2,8 @@ import { watch, type Ref } from "vue";
 import { composerHeightForContent } from "../../composerLayout";
 
 const measurementProperties = [
-  "box-sizing", "font", "letter-spacing", "word-spacing", "text-indent",
+  "box-sizing", "font", "font-family", "font-size", "font-weight", "line-height",
+  "letter-spacing", "word-spacing", "text-indent",
   "text-transform", "text-align", "direction", "tab-size", "white-space",
   "word-break", "overflow-wrap", "padding-top", "padding-bottom",
   "padding-left", "padding-right", "border-top-width", "border-bottom-width",
@@ -36,7 +37,8 @@ export function useComposerAutosize(textarea: Readonly<Ref<HTMLTextAreaElement |
       mirror.wrap = element.wrap;
       mirror.value = element.value;
       const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-      const contentHeight = mirror.scrollHeight + borders;
+      const contentHeight = element.value ? mirror.scrollHeight + borders
+        : parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + borders;
       const height = composerHeightForContent(contentHeight);
       const heightStyle = `${height}px`;
       // CSS can cap a multiline draft further when the keyboard opens.

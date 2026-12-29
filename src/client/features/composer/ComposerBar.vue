@@ -204,6 +204,7 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
           <textarea
             ref="composerInput"
             v-model="input"
+            :class="{ 'composer-empty': !input }"
             rows="1"
             :placeholder="studyRoom ? '输入经文范围…' : composerPromptText ? '' : (prayerOnly ? '输入代祷事项' : graceOnly ? '记录一件恩典' : '')"
             @focus="composerFocused = true; focusComposer(); syncComposerCaret()"

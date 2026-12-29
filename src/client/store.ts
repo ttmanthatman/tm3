@@ -1,3 +1,4 @@
+import { isChangLiaoShell } from "./nativeShell";
 import { syncHandwritingFont } from "./features/reading-shares/handwritingFont";
 import { refreshThemeStyles } from "./features/themes/themeStyleUpdates";
 import { THEME_STYLES_EVENT } from "@shared/themeStyles";
@@ -26,7 +27,7 @@ import {
 import { DEFAULT_PARALLAX_KITS } from "@shared/parallax";
 import { DEFAULT_COMPOSER_PROMPTS, DEFAULT_COMPOSER_PROMPT_APPEAR, DEFAULT_COMPOSER_PROMPT_DISAPPEAR, DEFAULT_COMPOSER_PROMPT_GAP, DEFAULT_COMPOSER_PROMPT_INTERVAL } from "@shared/composerPrompts";
 import { UNREAD_COUNT_CAP, isOwnMessage, loadUnreadState, noteUnreadIncoming, recordChannelRead, saveUnreadState } from "./unread";
-import { clearPersistedWindows, lastMsgwinAccount, loadPersistedWindow, persistWindowThrottled, rememberMsgwinAccount } from "./messageWindowCache";
+import { clearPersistedWindows, lastMsgwinAccount, loadPersistedWindow, readAppPreview, persistWindowThrottled, rememberMsgwinAccount } from "./messageWindowCache";
 import {
   beginMessageWindowRequest,
   invalidateMessageWindowKind,
@@ -367,7 +368,12 @@ export const useChatStore = defineStore("chat", {
             this.messageLoadError = error instanceof Error ? error.message : "频道加载失败";
           });
         return true;
-      } catch {
+      } catch (error) {
+        const status = error instanceof Error && "status" in error ? error.status : null;
+        if (isChangLiaoShell() && status !== 401 && status !== 403) {
+          this.messageLoadError = "连接暂时中断，请在畅聊吧设置中重新连接";
+          return false;
+        }
         await this.logout(false);
         return false;
       }
@@ -766,6 +772,17 @@ export const useChatStore = defineStore("chat", {
       this.loading = true;
       this.loadingInitialMessages = true;
       this.messageLoadError = "";
+      const owner = this.account?.id;
+      if (isChangLiaoShell() && owner && !this.messages.length && this.channels.some(row => row.id === channelId)) {
+        void readAppPreview(owner, this.messageCacheKey()).then(preview => {
+          if (!preview || activeInitialLoadMutations !== inFlightMutations || this.messages.length ||
+              this.account?.id !== owner || !this.isMessageWindowTicketCurrent(ticket, channelId, prayerOnly, graceOnly)) return;
+          const rows = preview.messages.filter(message => !inFlightMutations.removed.has(message.id));
+          for (const row of rows) messageIdsBeforeLoad.add(row.id);
+          this.messages = rows.map(row => inFlightMutations.updated.get(row.id) ?? row);
+          this.hasOlderMessages = preview.hasOlder;
+        });
+      }
       try {
         const result = await api<{ messages: MessageDTO[] }>(this.messageQuery(channelId, prayerOnly, graceOnly));
         if (!this.isMessageWindowTicketCurrent(ticket, channelId, prayerOnly, graceOnly)) return;

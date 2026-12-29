@@ -1,3 +1,4 @@
+import { nativeAction } from "../android/host";
 import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 import type {
   MusicPlaybackStateDTO,
@@ -686,6 +687,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions) {
       error.value = "歌单还是空的";
       return;
     }
+    nativeAction("stopPlayer");
     setAudioTrack(track);
     if (!audio) return;
     const targetAudio = audio;

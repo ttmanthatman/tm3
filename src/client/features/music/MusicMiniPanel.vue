@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { androidShell, nativeAction } from "../android/host";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   BookOpen,
@@ -166,6 +167,16 @@ function cancelTimer() {
   props.sleepTimer.controls.cancel();
 }
 
+function backgroundPlay() {
+  const part = currentNarration.value ? "books/" + currentNarration.value.bookId + "/narration"
+    : currentTrack.value ? "music/tracks/" + currentTrack.value.id : "";
+  if (!part || !window.ChatHost) return;
+  const position = Math.round(controls.currentPlaybackTimeMs());
+  controls.pause(true);
+  nativeAction("play", { path: "/api/" + part + "/stream", title: playbackTitle.value, position });
+  emit("close");
+}
+
 function playTrack(track: MusicTrackDTO) {
   controls.selectTrack(track);
 }
@@ -221,6 +232,7 @@ function playTrack(track: MusicTrackDTO) {
         <button class="icon-btn" type="button" :disabled="bookMode ? !canShiftNarration : !playableTracks.length" aria-label="下一曲" @click="controls.shiftTrack(1)"><ChevronRight :size="20" /></button>
       </div>
 
+      <button v-if="androidShell && selected" type="button" class="text-btn" @click="backgroundPlay">在锁屏播放器中继续</button>
       <label v-if="currentNarration" class="narration-progress">
         <span>{{ clockTime(narrationPosition) }}</span>
         <input type="range" aria-label="解说进度" :aria-valuetext="clockTime(narrationPosition)"

@@ -53,7 +53,7 @@ export function useAuth(options: UseAuthOptions) {
 
   async function logoutApp(revoke = true) {
     options.persistPlaybackState();
-    if ("serviceWorker" in navigator) {
+    if (!navigator.userAgent.includes("ChangLiao/") && "serviceWorker" in navigator) {
       const registration = await navigator.serviceWorker.ready.catch(() => null);
       registration?.active?.postMessage({ type: "CLEAR_PRIVATE_CACHE", token: getToken() });
     }

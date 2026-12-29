@@ -113,7 +113,7 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
     const { response, payload } = result;
     if (!response.ok) {
       const message = typeof payload === "object" && payload ? (payload as { message?: string }).message : "";
-      throw new Error(message || `HTTP ${response.status}`);
+      throw Object.assign(new Error(message || `HTTP ${response.status}`), { status: response.status });
     }
     return payload as T;
   }

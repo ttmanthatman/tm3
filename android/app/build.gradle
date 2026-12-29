@@ -7,8 +7,11 @@ android {
         applicationId "us.xiaogushi.liao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode providers.gradleProperty("apkCode").getOrElse("1").toInteger()
+        versionName providers.gradleProperty("apkName").getOrElse("1.0.0")
+        ["UPDATE_URL", "UPDATE_KEY"].each { field ->
+            buildConfigField "String", field, groovy.json.JsonOutput.toJson(providers.environmentVariable(field).getOrElse(""))
+        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,6 +19,7 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             minifyEnabled false
@@ -31,6 +35,10 @@ repositories {
 }
 
 dependencies {
+    implementation "com.google.android.material:material:1.12.0"
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    implementation "com.google.zxing:core:3.5.3"
+    implementation "androidx.webkit:webkit:1.12.1"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

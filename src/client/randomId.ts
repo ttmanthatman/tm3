@@ -4,6 +4,11 @@
 export function randomId(): string {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi && typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
+  return fallbackRandomId();
+}
+
+export function fallbackRandomId(): string {
+  const cryptoApi = globalThis.crypto;
   const bytes = new Uint8Array(16);
   if (cryptoApi && typeof cryptoApi.getRandomValues === "function") {
     cryptoApi.getRandomValues(bytes);

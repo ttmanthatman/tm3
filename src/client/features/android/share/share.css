@@ -1,0 +1,265 @@
+/* 安卓壳「系统分享」面板（SharePanel.vue）专属样式。
+ * 仅使用全局 token（src/client/styles/tokens.css）与既有按钮类（primary-btn / mini-btn secondary）。
+ * 移动优先：360px/390px 下整格宽度，内容在弹窗内部滚动，搜索框固定不随列表滚走。 */
+
+/* 覆盖 .small-modal 的 grid 布局为纵向 flex，与 BibleTopicShareDialog 同一手法 */
+.share-panel-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: min(620px, calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 24px));
+}
+
+.share-panel-modal .modal-head {
+  flex-shrink: 0;
+}
+
+/* 预览区：文字/文件超长时在各自内部滚动，不把弹窗撑破 */
+.share-preview-zone {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 12px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.share-zone-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.share-zone-title:focus {
+  outline: none;
+}
+
+.share-zone-title label {
+  font: inherit;
+  color: inherit;
+}
+
+.share-text {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: var(--message-content-font-size);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-chip {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.share-chip strong {
+  font-size: 13px;
+  color: var(--accent-dark);
+}
+
+.share-chip small {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.share-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-file-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.share-file-name {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.share-file-meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* 频道区：搜索框固定高度常驻，列表独立滚动 —— 软键盘顶起时搜索框始终可见 */
+.share-channel-zone {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 0;
+  overflow: hidden;
+}
+
+.share-search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.share-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.share-channel-list {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-channel-item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-channel-item.selected {
+  border-color: var(--accent);
+}
+
+.share-channel-item:focus-visible,
+.share-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.share-channel-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.share-channel-meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* 确认/结果两步共用一个纵向滚动体 */
+.share-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-confirm-target {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.share-confirm-target strong {
+  overflow-wrap: anywhere;
+}
+
+.share-confirm-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.share-result-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.share-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.share-error {
+  margin: 0;
+  font-size: 13px;
+  color: #a33429;
+  overflow-wrap: anywhere;
+}
+
+/* 底部操作区常驻，不随内容滚动 */
+.share-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 16px calc(12px + var(--safe-bottom));
+}
+
+.share-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.share-actions .primary-btn,
+.share-actions .mini-btn {
+  min-height: 40px;
+}

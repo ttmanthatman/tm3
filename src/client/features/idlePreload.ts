@@ -65,6 +65,7 @@ async function defaultFetchBooks(): Promise<BookDTO[]> {
 // 与音乐预热同一模式：经 SW 的 CACHE_RESOURCE 后台拉取并缓存白名单 URL。
 async function defaultPrimeResource(url: string): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
+  if (navigator.userAgent?.includes("ChangLiao/")) return;
   const registration = await navigator.serviceWorker.ready.catch(() => null);
   registration?.active?.postMessage({ type: "CACHE_RESOURCE", url });
 }

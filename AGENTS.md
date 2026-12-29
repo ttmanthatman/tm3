@@ -42,6 +42,14 @@ Load references only when needed; use heading searches and read the relevant sec
 - Match naming, types, validation, error handling and test conventions. Preserve HTTP status codes and response shapes unless the request changes the contract.
 - Never bypass type errors with `any`, swallow exceptions, silently discard failures, weaken/delete tests to pass checks, or disable lint, type, validation or security controls.
 
+## Android compatibility
+
+- Follow [the Android guide](docs/android.md) for changes to startup, login, mobile navigation, storage, sharing, notifications, media or builds. Keep the ordinary web path usable with no native host.
+- Support Android 10 and old WebViews. Check newly used browser APIs and syntax. Keep API routes backward-compatible with installed clients, retain same-origin authorization and gate privileged actions on the selected main frame.
+- Never embed a chat host, token or private signing material. Keep room migration, web assets and native updates independent. Partition local data by server and account and exclude drafts from cleanup.
+- Every client release and same-version rebuild must run `npm run build:client` (or `npm run build`) and ship the resulting `dist/client/android-assets.json` with that exact client and server. Keep the existing APK manifest contract and its static paths available. Follow the [web update checks](docs/android.md#聊天室前端自动更新) when adding asset directories, changing build/deploy steps, caching or version refresh. Never force-reload the active native page on a server version change.
+- New overlays must consume one Back action before navigation. Preserve left-edge channels and content-area Bible gestures. Run isolated web regressions and exercise affected native flows on API 29 and a recent API.
+
 ## Database Migrations
 
 - Every `prisma/schema.prisma` change requires a new migration created with `prisma migrate dev` against a disposable development database. Never alter committed migrations; `prisma/migrations/0_init` is immutable.

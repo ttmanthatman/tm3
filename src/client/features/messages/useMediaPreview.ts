@@ -1,3 +1,4 @@
+import { androidShell, nativeAction } from "../android/host";
 import { computed, onBeforeUnmount, ref, type Ref } from "vue";
 import type { MessageDTO } from "@shared/types";
 import { authHeaders } from "../../api";
@@ -157,6 +158,13 @@ export function useMediaPreview(options: UseMediaPreviewOptions) {
   }
 
   async function downloadFromUrl(url: string, fileName: string) {
+    if (androidShell && window.ChatHost) {
+      const file = new URL(url, location.origin);
+      if (file.origin === location.origin && file.pathname.startsWith("/api/")) {
+        nativeAction("download", { path: file.pathname, name: fileName });
+        return;
+      }
+    }
     downloadAbort?.abort();
     const controller = new AbortController();
     downloadAbort = controller;

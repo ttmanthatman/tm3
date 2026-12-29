@@ -1,6 +1,7 @@
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { VersionDTO } from "@shared/types";
 import { api } from "../../api";
+import { isChangLiaoShell } from "../../nativeShell";
 
 type BuildVersion = Pick<VersionDTO, "version" | "commit">;
 
@@ -44,7 +45,19 @@ export function useClientVersion(client: BuildVersion, hasDraft: () => boolean) 
   const serverVersion = ref<VersionDTO | null>(null);
   const reloading = ref(false);
   const update = computed(() => serverVersion.value ? clientVersionUpdate(client, serverVersion.value) : null);
-  const staleVersionMessage = computed(() => reloading.value ? "正在刷新到最新版本…" : update.value?.message || "");
+  // A reload inside the same Android WebView would re-open the old bundle.
+  // Only the native downloader can report when a complete replacement is on disk.
+  const native = isChangLiaoShell();
+  const staged = ref("");
+  if (native) {
+    const changed = (event: Event) => { staged.value = (event as CustomEvent<string>).detail; };
+    window.addEventListener("changliao-web-update", changed);
+    onBeforeUnmount(() => window.removeEventListener("changliao-web-update", changed));
+  }
+  const staleVersionMessage = computed(() => {
+    if (native) return staged.value ? `聊天室页面 v${staged.value} 已保存，下次启动自动使用` : "";
+    return reloading.value ? "正在刷新到最新版本…" : update.value?.message || "";
+  });
 
   async function checkServerVersion() {
     const version = await api<VersionDTO>("/api/version").catch(() => null);
@@ -52,6 +65,10 @@ export function useClientVersion(client: BuildVersion, hasDraft: () => boolean) 
   }
 
   async function reload(automatic: boolean) {
+    if (native) {
+      if (!automatic && staged.value) window.location.assign("changliao://apply-update");
+      return;
+    }
     if (reloading.value || (automatic && hasDraft())) return;
     if (update.value) {
       const attempt = `team-chat-version-reload:${update.value.id}`;
@@ -69,7 +86,7 @@ export function useClientVersion(client: BuildVersion, hasDraft: () => boolean) 
   }
 
   watch([() => update.value?.id, hasDraft], ([target, draft], _, onCleanup) => {
-    if (!target || draft) return;
+    if (native || !target || draft) return;
     const timer = window.setTimeout(() => void reload(true), 1200);
     onCleanup(() => window.clearTimeout(timer));
   });
