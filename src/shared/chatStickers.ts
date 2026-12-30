@@ -20,3 +20,7 @@ export type SharedChatSticker = ChatSticker & { sourceMessageId: number };
 export type MessageStickerStatus = "available" | "saved" | "unavailable";
 
 export const STICKER_ANIMATION_EXTENSION = /\.(?:gif|apng|png|webp)$/i;
+
+export function hiddenSharedChatStickerPrefix(accountId: number) {
+  return "hidden-shared-sticker:" + accountId + ":";
+}

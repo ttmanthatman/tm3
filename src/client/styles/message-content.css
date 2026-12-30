@@ -478,27 +478,31 @@
 }
 
 .file-card {
-  min-width: 190px;
-  max-width: min(330px, 64vw);
-  min-height: 58px;
+  box-sizing: border-box;
+  min-width: min(190px, 100%);
+  max-width: min(320px, 64vw, 100%);
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 2px 10px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 11px 8px 8px;
   align-items: center;
   color: inherit;
   text-align: left;
 }
 
+.file-card-details { min-width: 0; display: grid; gap: 3px; }
+.file-card-name { font-size: .95em; line-height: 1.3; }
 .file-card small {
-  grid-column: 2;
-  color: rgba(0, 0, 0, 0.5);
+  color: currentColor;
+  opacity: .73;
   font-size: 12px;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.file-card > span:not(.generic-file-icon),
+.file-card-name,
 .media-file-card > span:not(.media-file-icon) {
   min-width: 0;
   overflow: hidden;
@@ -514,6 +518,12 @@
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.12));
 }
 
+.generic-file-icon {
+  background: rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: inherit;
+}
+
 .generic-file-icon,
 .media-file-icon {
   width: 38px;
@@ -521,9 +531,9 @@
   border-radius: 8px;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.08);
-  color: #334155;
 }
+
+.media-file-icon { background: rgba(0, 0, 0, 0.08); color: #334155; }
 
 .media-file-card {
   width: min(330px, 64vw);

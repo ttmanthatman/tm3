@@ -64,8 +64,7 @@
 
 .chat-title small,
 .channel-row small,
-.profile-row small,
-.file-card small {
+.profile-row small {
   color: var(--muted);
   font-size: 12px;
 }

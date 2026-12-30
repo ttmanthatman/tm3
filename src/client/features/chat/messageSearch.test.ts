@@ -3,6 +3,7 @@ import test from "node:test";
 import type { MessageSearchCursorDTO } from "@shared/types";
 import {
   highlightMessageSearchText,
+  messageSearchDateRange,
   messageSearchPageUrl,
   messageSearchSnippet,
   normalizeMessageSearchQuery
@@ -33,8 +34,13 @@ test("message search snippets retain the first match and mark omitted context", 
 
 test("message search pagination carries a stable timestamp and message id cursor", () => {
   const cursor: MessageSearchCursorDTO = { id: 42, createdAt: "2026-09-27T02:00:00.000Z" };
-  const url = new URL(messageSearchPageUrl("咖啡 房", cursor), "https://example.test");
+  const dates = messageSearchDateRange("2026-09-27", "2026-09-27");
+  const url = new URL(messageSearchPageUrl("咖啡 房", cursor, { category: "links", ...dates }), "https://example.test");
   assert.equal(url.searchParams.get("query"), "咖啡 房");
   assert.equal(url.searchParams.get("beforeId"), "42");
   assert.equal(url.searchParams.get("beforeCreatedAt"), cursor.createdAt);
+  assert.equal(url.searchParams.get("category"), "links");
+  assert.equal(url.searchParams.get("from"), new Date(2026, 8, 27).toISOString());
+  assert.equal(url.searchParams.get("until"), new Date(2026, 8, 28).toISOString());
+  assert.throws(() => messageSearchDateRange("2026-09-28", "2026-09-27"), /开始日期/);
 });

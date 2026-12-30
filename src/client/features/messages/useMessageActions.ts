@@ -312,7 +312,7 @@ export function useMessageActions(options: UseMessageActionsOptions) {
     await nextTick();
     const row = options.scroller.value?.querySelector<HTMLElement>(`.message-row[data-message-id="${message.id}"]`);
     const selectionTarget =
-      row?.querySelector<HTMLElement>(".message-text, .prayer-text, .chain-card h3, .media-file-card span, .file-card span") ||
+      row?.querySelector<HTMLElement>(".message-text, .prayer-text, .chain-card h3, .media-file-card span, .file-card-name") ||
       row?.querySelector<HTMLElement>(".bubble");
     if (!selectionTarget) return;
     const range = document.createRange();

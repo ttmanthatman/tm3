@@ -263,11 +263,13 @@ const emit = defineEmits<{
         @open="emit('open-attachment', message, $event)" />
     </template>
     <template v-else-if="message.type === 'file'">
-      <button class="file-card" data-file-card @click.stop="emit('open-attachment', message, $event)">
+      <button class="file-card" type="button" data-file-card @click.stop="emit('open-attachment', message, $event)">
         <img v-if="isDocumentMessage(message)" class="file-card-icon" :src="documentIconSrc(message)" alt="" />
         <span v-else class="generic-file-icon"><Download :size="18" /></span>
-        <span>{{ message.fileName }}</span>
-        <small>{{ documentKindLabel(message) }} · {{ compactBytes(message.fileSize) }}</small>
+        <span class="file-card-details">
+          <strong class="file-card-name">{{ message.fileName || "附件" }}</strong>
+          <small>{{ documentKindLabel(message) }}<template v-if="message.fileSize != null"> · {{ compactBytes(message.fileSize) }}</template></small>
+        </span>
       </button>
     </template>
     <template v-else>

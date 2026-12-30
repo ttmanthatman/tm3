@@ -59,7 +59,10 @@ function createDeletionStore(
       const draft = cloneState(state);
       const tx: AccountDeletionTransaction = {
         $queryRaw: async () => [],
-        setting: { deleteMany: async ({ where }) => { if (draft.settings) draft.settings = draft.settings.filter(key => key !== where.key); } },
+        setting: { deleteMany: async ({ where }) => {
+          const filter = where.key;
+          draft.settings = draft.settings?.filter(key => typeof filter === "string" ? key !== filter : !key.startsWith(filter.startsWith));
+        } },
         account: {
           async findUnique(args) {
             const account = draft.accounts.find(
@@ -430,9 +433,14 @@ test("account deletion transaction rolls back Actor changes when account removal
   assert.deepEqual(store.getState(), initialState);
 });
 
-test("account deletion removes only the target account Bible search history", async () => {
-  const store = createDeletionStore({ ...defaultState(), settings: ["bible.search.history.1", "bible.search.history.2", "bible.search.v1.public"] });
+test("account deletion removes only the target account Bible search history and sticker preferences", async () => {
+  const store = createDeletionStore({ ...defaultState(), settings: [
+    "bible.search.history.1", "bible.search.history.2", "bible.search.v1.public",
+    "hidden-shared-sticker:1:87", "hidden-shared-sticker:2:87", "hidden-shared-sticker:20:87"
+  ] });
   const result = await deleteAccount(store.deps, { currentAccountId: 1, targetAccountId: 2 });
   assert.equal(result.deleted, true);
-  assert.deepEqual(store.getState().settings, ["bible.search.history.1", "bible.search.v1.public"]);
+  assert.deepEqual(store.getState().settings, [
+    "bible.search.history.1", "bible.search.v1.public", "hidden-shared-sticker:1:87", "hidden-shared-sticker:20:87"
+  ]);
 });
