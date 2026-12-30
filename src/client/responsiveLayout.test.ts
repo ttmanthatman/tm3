@@ -1280,7 +1280,7 @@ test("update flow detects commit hash and time and lets admins pick a target com
 test("composer swaps one compact trailing action between more and a connection-aware send", () => {
   assert.match(composerBar, /v-if="canSendText"[\s\S]*?class="send-btn composer-edge-btn composer-send-btn"[\s\S]*?:disabled="!canSubmitText"/);
   assert.match(composerBar, /<button v-else class="icon-btn composer-edge-btn"[\s\S]*?aria-label="更多功能"/);
-  assert.match(composerBar, /class="composer-send-status"[\s\S]*?:data-send-state="composerSendState"[\s\S]*?aria-live="polite"/);
+  assert.match(composerBar, /v-if="composerSendStatus"\s+class="composer-send-status"[\s\S]*?aria-live="polite"/);
   assert.match(app, /const canSubmitText = computed\(\(\) => canSendText\.value && socketReadyToSend\.value && !messageSendPending\.value\)/);
   assert.match(css, /\.composer-main \{[\s\S]*?gap: 0;/);
   assert.match(css, /\.composer-main \.composer-edge-btn \{[\s\S]*?width: 30px;[\s\S]*?flex: 0 0 30px;[\s\S]*?padding: 0;/);

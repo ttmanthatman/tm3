@@ -15,6 +15,7 @@ for (const scenario of [
     try {
       context = await (owned?.browser ?? browser).newContext({
         viewport: { width: scenario.width, height: scenario.height },
+        hasTouch: scenario.width < 500,
         baseURL, serviceWorkers: "block"
       });
       // Desktop engines cannot reproduce iOS's system chrome. Replay its
@@ -73,6 +74,16 @@ for (const scenario of [
       const inputBox = (await input.boundingBox())!;
       expect(inputBox.y).toBeGreaterThanOrEqual(0);
       expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(scenario.height - 300);
+      if (scenario.width < 500) {
+        const message = `键盘打开时发送 ${scenario.webkit ? "WebKit" : "Chromium"} ${scenario.width} ${Date.now()}`;
+        await input.fill(message);
+        await page.getByRole("button", { name: "发送", exact: true }).tap();
+        await expect(page.locator("[data-message-id]").filter({ hasText: message })).toHaveCount(1);
+        await expect(input).toHaveValue("");
+        await expect(input).toBeFocused();
+        await expect(page.locator("html")).toHaveAttribute("data-keyboard-open", "");
+        await expect(page.locator(".composer-send-status, .composer-unconfirmed-row")).toHaveCount(0);
+      }
       // Closing the keyboard must restore the app even if the editor stays focused.
       await page.evaluate(() => {
         Object.defineProperty(window.visualViewport!, "height", { configurable: true, value: window.innerHeight - 47 });

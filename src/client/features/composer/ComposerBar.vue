@@ -82,7 +82,6 @@ const props = defineProps<{
   retryHandwriting: () => void;
   openHandwriting: () => void;
   composerSendStatus: string;
-  composerSendState: string | undefined;
   unconfirmedSends: UnconfirmedSend[];
   retryUnconfirmed: (row: UnconfirmedSend) => void;
   showComposerSuggestionMenu: boolean;
@@ -142,6 +141,11 @@ const props = defineProps<{
 const composerInput = ref<HTMLTextAreaElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const photoInput = ref<HTMLInputElement | null>(null);
+
+function keepComposerFocusForSend(event: MouseEvent) {
+  // Blurring here can close the soft keyboard and move the button before click.
+  if (event.button === 0 && composerFocused.value) event.preventDefault();
+}
 
 async function chooseEmoji(emoji: WechatEmoji) {
   const textarea = composerInput.value;
@@ -239,9 +243,11 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
         <button
           v-if="canSendText"
           class="send-btn composer-edge-btn composer-send-btn"
+          type="button"
           :disabled="!canSubmitText"
           :aria-label="messageSendPending ? '正在发送' : '发送'"
-          :title="composerSendStatus || '发送'"
+          :title="socketReadyToSend ? '发送' : '连接恢复后再发送'"
+          @mousedown="keepComposerFocusForSend"
           @click="sendText"
         ><Send :size="19" /></button>
         <button v-else-if="studyRoom" class="send-btn composer-edge-btn composer-send-btn" type="button" disabled aria-label="发送"><Send :size="19" /></button>
@@ -252,13 +258,12 @@ defineExpose({ composerInput, requestBottleMotion: () => bottleShore.value?.requ
       <small
         v-if="composerSendStatus"
         class="composer-send-status"
-        :data-send-state="composerSendState"
         role="status"
         aria-live="polite"
       >{{ composerSendStatus }}</small>
       <div v-if="unconfirmedSends.length" class="composer-unconfirmed" role="status">
         <div v-for="row in unconfirmedSends" :key="row.clientRequestId" class="composer-unconfirmed-row">
-          <span>未确认 · {{ row.draft.slice(0, 40) }}</span>
+          <span>{{ row.errorMessage || '发送未完成' }} · {{ row.draft.slice(0, 40) }}</span>
           <button type="button" :disabled="messageSendPending || !socketReadyToSend" @click="retryUnconfirmed(row)">重试</button>
         </div>
       </div>

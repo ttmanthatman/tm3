@@ -24,7 +24,7 @@ export function useMessageSender(options: { getSocket: () => MessageSendSocket |
       return result;
     }
     pending.value = true;
-    statusMessage.value = "正在发送…";
+    statusMessage.value = "";
     return new Promise((resolve) => {
       let settled = false;
       const finish = (result: MessageSendResult) => {
@@ -40,18 +40,18 @@ export function useMessageSender(options: { getSocket: () => MessageSendSocket |
             finish({
               ok: false,
               reason: "timeout",
-              message: "发送结果未确认，内容已保留；请先检查消息列表后再重试"
+              message: "发送超时，内容已保留"
             });
             return;
           }
           if (!ack?.success) {
-            finish({ ok: false, reason: "rejected", message: ack?.message || "发送失败，内容已保留，请重试", ...(ack?.code ? { code: ack.code } : {}) });
+            finish({ ok: false, reason: "rejected", message: ack?.message || "发送失败，内容已保留", ...(ack?.code ? { code: ack.code } : {}) });
             return;
           }
           finish(ack.enteredChannelId ? { ok: true, enteredChannelId: ack.enteredChannelId } : { ok: true });
         });
       } catch {
-        finish({ ok: false, reason: "transport", message: "发送失败，内容已保留，请重试" });
+        finish({ ok: false, reason: "transport", message: "发送失败，内容已保留" });
       }
     });
   }

@@ -176,9 +176,10 @@ test("同一发送请求在 ACK 重试后只落一条消息", async ({ page }) =
   await expect(page.locator("[data-message-id]").filter({ hasText: content })).toHaveCount(1);
 });
 
-test("未确认消息在刷新后仍可从窄屏和桌面重试", async ({ page }) => {
+test("发送等待时不提示，超时后在窄屏和桌面都可重试", async ({ page }) => {
   await loginAsAdmin(page);
   await page.evaluate(() => {
+    const control = window as Window & { failPendingSend?: () => void };
     const root = document.querySelector("#app") as HTMLElement & { __vue_app__?: { _context?: { provides?: Record<PropertyKey, unknown> } } };
     const provides = root?.__vue_app__?._context?.provides;
     const pinia = Reflect.ownKeys(provides || {}).map((key) => provides?.[key]).find((value) => value && typeof value === "object" && "_s" in value) as
@@ -193,7 +194,7 @@ test("未确认消息在刷新后仍可从窄屏和桌面重试", async ({ page 
       if (args[0] === "message:send" && failNextSend) {
         failNextSend = false;
         const ack = args.at(-1) as ((error: Error) => void) | undefined;
-        queueMicrotask(() => ack?.(new Error("simulated lost ACK")));
+        control.failPendingSend = () => ack?.(new Error("simulated lost ACK"));
         return socket;
       }
       return originalEmit(...args);
@@ -202,7 +203,15 @@ test("未确认消息在刷新后仍可从窄屏和桌面重试", async ({ page 
   const content = `待确认重试 ${Date.now()}`;
   await page.locator(".composer-main textarea").fill(content);
   await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.getByRole("button", { name: "正在发送", exact: true })).toBeDisabled();
+  await expect(page.locator(".composer-send-status, .composer-unconfirmed-row")).toHaveCount(0);
+  await page.evaluate(() => {
+    const control = window as Window & { failPendingSend?: () => void };
+    if (!control.failPendingSend) throw new Error("No send is awaiting acknowledgement");
+    control.failPendingSend();
+  });
   const row = page.locator(".composer-unconfirmed-row");
+  await expect(row).toContainText("发送超时，内容已保留");
   await expect(row).toContainText(content);
   for (const width of [360, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -216,6 +225,7 @@ test("未确认消息在刷新后仍可从窄屏和桌面重试", async ({ page 
   await row.getByRole("button", { name: "重试" }).click();
   await expect(row).toHaveCount(0);
   await expect(page.locator("[data-message-id]").filter({ hasText: content })).toHaveCount(1);
+  await expect(page.locator(".composer-send-status")).toHaveCount(0);
 });
 
 test("创建会客厅后，来访者只进入该房间", async ({ page }) => {
@@ -409,7 +419,8 @@ test("390px 手机端断线期间保留草稿并在重连后发送一次", async
   await setChatSocketConnection(page, false);
 
   await expect(send).toBeDisabled();
-  await expect(page.getByText("连接恢复后再发送", { exact: true })).toBeVisible();
+  await expect(page.locator(".connection-banner")).toContainText("连接已中断");
+  await expect(page.locator(".composer-send-status")).toHaveCount(0);
   await send.evaluate((button: HTMLButtonElement) => button.click());
   await input.press("Enter");
   await expect(input).toHaveValue(message);

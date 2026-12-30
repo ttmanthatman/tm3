@@ -243,13 +243,10 @@ img.wechat-emoji {
   line-height: 18px;
 }
 
-.composer-send-status[data-send-state="pending"] {
-  color: var(--muted);
-}
-
 .composer-unconfirmed {
   margin: 4px 42px 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   max-height: 96px;
   overflow-y: auto;

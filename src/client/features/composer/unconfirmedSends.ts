@@ -2,6 +2,7 @@ export interface UnconfirmedSend {
   clientRequestId: string;
   channelId: number;
   draft: string;
+  errorMessage?: string;
   payload: {
     channelId: number;
     content: string;
@@ -24,6 +25,7 @@ export function loadUnconfirmedSends(accountId: number): UnconfirmedSend[] {
       if (!value || typeof value !== "object") return false;
       const row = value as Partial<UnconfirmedSend>;
       return typeof row.clientRequestId === "string" && typeof row.channelId === "number" && typeof row.draft === "string" &&
+        (row.errorMessage === undefined || typeof row.errorMessage === "string") &&
         !!row.payload && row.payload.clientRequestId === row.clientRequestId && row.payload.channelId === row.channelId;
     });
   } catch {

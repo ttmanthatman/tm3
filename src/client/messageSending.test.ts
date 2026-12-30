@@ -54,6 +54,7 @@ test("the original draft can be sent after the socket reconnects and clears only
 
   const sending = sender.send(payload);
   assert.equal(sender.pending.value, true);
+  assert.equal(sender.statusMessage.value, "");
   assert.equal(socket.emitCount, 1);
   assert.deepEqual(socket.payloads, [payload]);
   socket.acknowledge(null, { success: true });
@@ -61,6 +62,7 @@ test("the original draft can be sent after the socket reconnects and clears only
 
   assert.deepEqual(result, { ok: true });
   assert.equal(sender.pending.value, false);
+  assert.equal(sender.statusMessage.value, "");
   assert.equal(composerDraftAfterSend(result, "保留这条消息", "保留这条消息"), "");
 });
 

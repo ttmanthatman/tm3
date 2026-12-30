@@ -97,7 +97,10 @@ export function useComposer(options: UseComposerOptions) {
   const store = useChatStore();
   const bibleStudyRoom = computed(() => isBibleStudyRoom(store.currentChannel?.directKey));
   const unconfirmedSends = ref<UnconfirmedSend[]>([]);
-  const visibleUnconfirmedSends = computed(() => unconfirmedSends.value.filter((row) => row.channelId === store.currentChannelId));
+  const sendingRequestId = ref<string | null>(null);
+  const visibleUnconfirmedSends = computed(() => unconfirmedSends.value.filter(
+    (row) => row.channelId === store.currentChannelId && row.clientRequestId !== sendingRequestId.value
+  ));
 
   function persistUnconfirmed() {
     if (store.account?.id) saveUnconfirmedSends(store.account.id, unconfirmedSends.value);
@@ -149,13 +152,31 @@ export function useComposer(options: UseComposerOptions) {
 
   async function retryUnconfirmed(row: UnconfirmedSend) {
     if (!store.account?.id || options.messageSendPending.value) return;
-    const result = await options.sendMessage(row.payload);
-    if (result.ok) {
-      confirmUnconfirmed(row.clientRequestId, true);
-      await openEnteredChannel(result.enteredChannelId, row.channelId);
-    } else if (result.code === "not_sent" || result.code === "conflict") {
-      unconfirmedSends.value = unconfirmedSends.value.filter((item) => item.clientRequestId !== row.clientRequestId);
-      persistUnconfirmed();
+    const result = await deliverUnconfirmed(row, true);
+    if (result.ok) await openEnteredChannel(result.enteredChannelId, row.channelId);
+  }
+
+  async function deliverUnconfirmed(row: UnconfirmedSend, retry = false) {
+    sendingRequestId.value = row.clientRequestId;
+    try {
+      const result = await options.sendMessage(row.payload);
+      if (result.ok) {
+        confirmUnconfirmed(row.clientRequestId, retry);
+      } else if (result.code === "not_sent" || result.code === "conflict" ||
+        (!retry && (result.reason === "disconnected" || result.reason === "busy"))) {
+        confirmUnconfirmed(row.clientRequestId);
+      } else {
+        // A message:new event can confirm delivery even when the ACK is lost.
+        const remaining = unconfirmedSends.value.find((item) => item.clientRequestId === row.clientRequestId);
+        if (remaining) {
+          remaining.errorMessage = result.message;
+          persistUnconfirmed();
+        }
+        options.clearMessageSendStatus();
+      }
+      return result;
+    } finally {
+      sendingRequestId.value = null;
     }
   }
   async function openEnteredChannel(channelId: number | undefined, fromChannelId: number) {
@@ -337,18 +358,6 @@ export function useComposer(options: UseComposerOptions) {
     return !!selectedMusicMention.value || !!parseComposerText(input.value).content;
   });
   const socketReadyToSend = computed(() => store.connectionState === "connected" && store.socket?.connected === true);
-  const composerSendStatus = computed(() => {
-    if (options.messageSendPending.value) return "正在发送…";
-    if (canSendText.value && !socketReadyToSend.value) {
-      return store.connectionState === "connecting" ? "正在连接……" : "连接恢复后再发送";
-    }
-    return options.messageSendStatus.value;
-  });
-  const composerSendState = computed(() => {
-    if (options.messageSendPending.value) return "pending";
-    if (canSendText.value && !socketReadyToSend.value) return "retry";
-    return options.messageSendStatus.value ? "failed" : undefined;
-  });
   watch(
     () => store.connectionState,
     (state) => {
@@ -490,12 +499,7 @@ export function useComposer(options: UseComposerOptions) {
     const unconfirmed = { clientRequestId: payload.clientRequestId, channelId: payload.channelId, draft: originalInput, payload };
     unconfirmedSends.value = [...unconfirmedSends.value, unconfirmed];
     persistUnconfirmed();
-    const result = await options.sendMessage(payload);
-    if (result.ok) confirmUnconfirmed(payload.clientRequestId);
-    else if (result.reason === "disconnected" || result.reason === "busy" || result.code === "not_sent" || result.code === "conflict") {
-      unconfirmedSends.value = unconfirmedSends.value.filter((item) => item.clientRequestId !== payload.clientRequestId);
-      persistUnconfirmed();
-    }
+    const result = await deliverUnconfirmed(unconfirmed);
     const submittedComposerIsCurrent =
       input.value === originalInput &&
       (studyText || selectedMusicMention.value === originalMusicMention) &&
@@ -587,8 +591,7 @@ export function useComposer(options: UseComposerOptions) {
     showComposerSuggestionMenu,
     canSendText,
     socketReadyToSend,
-    composerSendStatus,
-    composerSendState,
+    composerSendStatus: options.messageSendStatus,
     parseComposerText,
     syncComposerCaret,
     chooseSlashCommand,
