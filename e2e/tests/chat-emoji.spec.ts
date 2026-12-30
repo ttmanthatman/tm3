@@ -409,6 +409,19 @@ test("长按收藏公开动图后，两位成员实时共享，撤回原图后�
     const { stickers } = await library.json() as { stickers: Array<{ sourceMessageId: number }> };
     expect(stickers.filter(sticker => sticker.sourceMessageId === message.id)).toHaveLength(1);
 
+    await panel.getByRole("button", { name: "管理", exact: true }).click();
+    const hideResponse = second.waitForResponse(response => response.url().endsWith(stickerRoute) && response.request().method() === "DELETE");
+    await panel.getByRole("button", { name: "隐藏共享表情 " + name, exact: true }).click();
+    expect((await hideResponse).status()).toBe(204);
+    await expect(panel.getByRole("button", { name: "隐藏共享表情 " + name, exact: true })).toHaveCount(0);
+    const hidden = await request.get(libraryRoute, { headers: memberHeaders });
+    expect((await hidden.json()).stickers).not.toContainEqual(expect.objectContaining({ sourceMessageId: message.id }));
+    const stillShared = await request.get(libraryRoute, { headers });
+    expect((await stillShared.json()).stickers).toContainEqual(expect.objectContaining({ sourceMessageId: message.id }));
+    expect(await (await request.get(stickerRoute, { headers: memberHeaders })).json()).toEqual({ status: "available" });
+    await expect(await request.put(stickerRoute, { headers: memberHeaders })).toBeOK();
+    await expect(sendSaved).toBeEnabled();
+
     await second.reload();
     await expect(otherRow.getByRole("button", { name: "查看表情" })).toBeVisible();
     await second.getByRole("button", { name: "表情", exact: true }).click();

@@ -5,7 +5,7 @@ export const ASSISTANT_FEATURES = [
   { id: "music", label: "歌曲", description: "歌曲、歌词、歌单和播放" },
   { id: "scores", label: "歌谱", description: "查找、分享和下载歌谱" },
   { id: "friend", label: "良友", description: "良友节目、分类、收听和下载" },
-  { id: "search", label: "聊天记录", description: "查找聊天消息" },
+  { id: "search", label: "查找", description: "按关键词、日期和分类查找聊天消息或频道" },
   { id: "favorites", label: "收藏", description: "查看自己的消息收藏" },
   { id: "prayer", label: "代祷", description: "查看、发布和回应代祷" },
   { id: "grace", label: "恩典", description: "查看、分享恩典和见证" },

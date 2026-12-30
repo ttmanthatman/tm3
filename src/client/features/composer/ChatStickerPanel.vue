@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, EyeOff, Plus, Trash2 } from "lucide-vue-next";
 import { MAX_CHAT_STICKER_BYTES, type ChatSticker, type SharedChatSticker } from "@shared/chatStickers";
 import { api, authHeaders } from "../../api";
 import { useChatStore } from "../../store";
@@ -13,7 +13,7 @@ const stickers = ref<ChatSticker[]>([]);
 const sharedStickers = ref<SharedChatSticker[]>([]);
 const previews = ref<Record<string, { url: string; blob: Blob }>>({});
 const page = ref(0);
-const collection = computed(() => managing.value ? stickers.value : [...stickers.value, ...sharedStickers.value]
+const collection = computed(() => [...stickers.value, ...sharedStickers.value]
   .sort((left, right) => (right.savedAt ?? 0) - (left.savedAt ?? 0)));
 const pageCount = computed(() => Math.max(1, Math.ceil(collection.value.length / pageSize)));
 const visibleStickers = computed(() => collection.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
@@ -66,7 +66,6 @@ watch(() => store.socket, (socket, _, onCleanup) => {
   });
 }, { immediate: true });
 
-watch(managing, () => { page.value = 0; });
 watch(pageCount, count => { page.value = Math.min(page.value, count - 1); });
 
 watch(visibleStickers, (entries, _, onCleanup) => {
@@ -126,14 +125,20 @@ async function add(event: Event) {
   }
 }
 
-async function remove(sticker: ChatSticker) {
-  if (busy.value || "sourceMessageId" in sticker) return;
+async function remove(sticker: ChatSticker | SharedChatSticker) {
+  if (busy.value) return;
   busy.value = true;
   failure.value = "";
   try {
-    await api(stickerUrl(sticker), { method: "DELETE", signal: lifecycle.signal });
-    stickers.value = stickers.value.filter(item => item.id !== sticker.id);
-    if (!stickers.value.length) managing.value = false;
+    if ("sourceMessageId" in sticker) {
+      await api(collectionUrl + "/from-message/" + sticker.sourceMessageId, { method: "DELETE", signal: lifecycle.signal });
+      sharedStickers.value = sharedStickers.value.filter(item => item.id !== sticker.id);
+      void refreshShared();
+    } else {
+      await api(stickerUrl(sticker), { method: "DELETE", signal: lifecycle.signal });
+      stickers.value = stickers.value.filter(item => item.id !== sticker.id);
+    }
+    if (!collection.value.length) managing.value = false;
   } catch (error) {
     if (!lifecycle.signal.aborted) failure.value = error instanceof Error ? error.message : "无法移除表情";
   } finally {
@@ -157,9 +162,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="stickers.length || busy" class="chat-sticker-actions">
+  <div v-if="collection.length || busy" class="chat-sticker-actions">
     <span v-if="busy && !managing" role="status">正在保存…</span>
-    <button v-if="stickers.length" type="button" :disabled="busy" :aria-pressed="managing" @click="managing = !managing">
+    <button v-if="collection.length" type="button" :disabled="busy" :aria-pressed="managing" @click="managing = !managing">
       {{ managing ? "完成" : "管理" }}
     </button>
   </div>
@@ -171,13 +176,15 @@ onUnmounted(() => {
     <div v-if="!loading" class="chat-sticker-grid">
       <button
         v-for="sticker in visibleStickers" :key="sticker.id" type="button"
-        :aria-label="`${managing ? '移除' : '发送'} ${sticker.name}`" :title="'sourceMessageId' in sticker ? `共享表情 · ${sticker.name}` : sticker.name"
+        :aria-label="`${managing ? ('sourceMessageId' in sticker ? '隐藏共享表情' : '移除') : '发送'} ${sticker.name}`"
+        :title="'sourceMessageId' in sticker ? `${managing ? '仅从我的列表隐藏' : '共享表情'} · ${sticker.name}` : sticker.name"
         :disabled="busy || (!managing && !previews[sticker.id])"
         @click="managing ? remove(sticker) : send(sticker)"
       >
         <img v-if="previews[sticker.id]" :src="previews[sticker.id].url" alt="" draggable="false" />
         <span v-else class="chat-sticker-label">{{ sticker.name }}</span>
-        <Trash2 v-if="managing" class="chat-sticker-remove" :size="16" aria-hidden="true" />
+        <component v-if="managing" :is="'sourceMessageId' in sticker ? EyeOff : Trash2"
+          class="chat-sticker-remove" :size="16" aria-hidden="true" />
       </button>
       <button v-if="!managing" type="button" class="chat-sticker-add" aria-label="上传表情"
         title="上传表情" :disabled="busy" @click="fileInput?.click()">

@@ -106,6 +106,7 @@ const props = defineProps<{
   loadAdmin: () => void;
   openPinnedFromTicker: () => void;
   openPinnedEditor: () => void;
+  openSearchChannel: (channelId: number) => void | Promise<void>;
   jumpToMessageInChannel: (channelId: number, messageId: number) => void | Promise<void>;
 }>();
 
@@ -119,6 +120,7 @@ function showCurrentScore() {
 }
 
 function openMessageSearch() {
+  chatToolsTrigger.value?.focus({ preventScroll: true });
   messageSearchOpen.value = true;
   props.toggleChatToolsMenu();
 }
@@ -255,7 +257,7 @@ onBeforeUnmount(clearStoryHold);
           <output :aria-label="`当前消息字号 ${messageFontSize} 像素`" aria-live="polite">{{ messageFontSize }}</output>
           <button type="button" :disabled="messageFontSize >= maxMessageFontSize" aria-label="增大消息字体" @click="adjustMessageFontSize(1)">大</button>
         </div>
-        <AppMenuItem @click="openMessageSearch"><Search :size="17" /><span>查找聊天记录</span></AppMenuItem>
+        <AppMenuItem @click="openMessageSearch"><Search :size="17" /><span>查找</span></AppMenuItem>
         <AppMenuItem @click="toggleCurrentMemberPane"><Users :size="17" /><span>成员列表</span></AppMenuItem>
         <AppMenuItem :active="messageSelectionMode" @click="toggleMessageSelectionMode"><CheckCircle2 :size="17" /><span>{{ messageSelectionMode ? "退出消息多选" : "消息多选" }}</span></AppMenuItem>
         <AppMenuItem v-if="androidShell" @click="openAndroidSettings"><Settings :size="17" /><span>畅聊吧设置</span></AppMenuItem>
@@ -269,6 +271,7 @@ onBeforeUnmount(clearStoryHold);
     v-if="messageSearchOpen"
     @close="messageSearchOpen = false"
     @jump="jumpToSearchResult"
+    @channel="openSearchChannel"
   />
 
   <ChatUsageHelp v-if="usageHelpOpen" @close="usageHelpOpen = false" />

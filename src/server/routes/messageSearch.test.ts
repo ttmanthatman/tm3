@@ -5,18 +5,16 @@ import Fastify, { type preHandlerHookHandler } from "fastify";
 import { registerMessageSearchRoutes } from "./messageSearch.js";
 
 function harness(account: { isGuest: boolean; guestExpiresAt: Date | null }) {
-  let channelWhere: unknown;
-  let messageWhere: unknown;
-  const channels = [{ id: 4, name: "综合频道" }, { id: 9, name: "私聊" }];
+  let messageWhere: import("@prisma/client").Prisma.MessageWhereInput | undefined;
   const prisma = {
     account: { findUnique: async () => account },
-    channel: { findMany: async (args: { where: unknown }) => { channelWhere = args.where; return channels; } },
     message: {
-      findMany: async (args: { where: unknown }) => {
+      findMany: async (args: { where: typeof messageWhere }) => {
         messageWhere = args.where;
         return Array.from({ length: 31 }, (_, index) => ({
           id: 100 - index,
           channelId: 9,
+          channel: { name: "私聊" },
           content: "搜索结果",
           createdAt: new Date(Date.UTC(2026, 8, 27, 2, -index)),
           sender: { displayName: "小明" }
@@ -29,7 +27,7 @@ function harness(account: { isGuest: boolean; guestExpiresAt: Date | null }) {
     Object.assign(request, { auth: { accountId: 7 } });
   };
   registerMessageSearchRoutes(app, { prisma, requireAuth });
-  return { app, getChannelWhere: () => channelWhere, getMessageWhere: () => messageWhere };
+  return { app, getChannelWhere: () => messageWhere?.channel?.is, getMessageWhere: () => messageWhere };
 }
 
 test("message search restricts ordinary accounts to accessible channel classes", async () => {
@@ -44,13 +42,31 @@ test("message search restricts ordinary accounts to accessible channel classes",
       { members: { some: { accountId: 7 } } }
     ]
   });
-  assert.deepEqual((route.getMessageWhere() as { channelId: unknown }).channelId, { in: [4, 9] });
-  assert.deepEqual((route.getMessageWhere() as { content: unknown }).content, { contains: "咖啡" });
+  assert.deepEqual(route.getMessageWhere()?.AND, [
+    {},
+    { OR: [{ content: { contains: "咖啡" } }, { fileName: { contains: "咖啡" } }] },
+    {}
+  ]);
   const body = response.json();
   assert.equal(body.results.length, 30);
   assert.equal(body.results[0].channelName, "私聊");
   assert.equal(body.results[0].senderName, "小明");
   assert.deepEqual(body.nextCursor, { id: 71, createdAt: "2026-09-27T01:31:00.000Z" });
+  await route.app.close();
+});
+
+test("category, date bounds and cursor apply together on the authorized message query", async () => {
+  const route = harness({ isGuest: false, guestExpiresAt: null });
+  const url = "/api/messages/search?category=favorites&from=2026-09-26T16:00:00Z&until=2026-09-27T16:00:00Z&beforeId=99&beforeCreatedAt=2026-09-27T01:00:00Z";
+  assert.equal((await route.app.inject(url)).statusCode, 200);
+  const where = route.getMessageWhere();
+  assert.deepEqual(where?.createdAt, { gte: new Date("2026-09-26T16:00Z"), lt: new Date("2026-09-27T16:00Z") });
+  assert.deepEqual(where?.AND, [
+    { favorites: { some: { accountId: 7 } } },
+    {},
+    { OR: [{ createdAt: { lt: new Date("2026-09-27T01:00Z") } }, { createdAt: new Date("2026-09-27T01:00Z"), id: { lt: 99 } }] }
+  ]);
+  assert.equal((await route.app.inject("/api/messages/search?category=favorites&from=2026-09-28T00:00:00Z&until=2026-09-27T00:00:00Z")).statusCode, 400);
   await route.app.close();
 });
 

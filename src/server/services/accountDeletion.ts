@@ -1,3 +1,5 @@
+import { hiddenSharedChatStickerPrefix } from "../../shared/chatStickers.js";
+
 export type AccountDeletionInput = {
   currentAccountId: number;
   targetAccountId: number;
@@ -26,7 +28,7 @@ type AccountDeletionRecord = {
 
 export type AccountDeletionTransaction = {
   $queryRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
-  setting: { deleteMany(args: { where: { key: string } }): Promise<unknown> };
+  setting: { deleteMany(args: { where: { key: string | { startsWith: string } } }): Promise<unknown> };
   account: {
     findUnique(args: {
       where: { id: number };
@@ -101,6 +103,7 @@ export async function deleteAccount(
       });
     }
     await tx.setting.deleteMany({ where: { key: `bible.search.history.${targetAccountId}` } });
+    await tx.setting.deleteMany({ where: { key: { startsWith: hiddenSharedChatStickerPrefix(targetAccountId) } } });
     await tx.account.delete({ where: { id: targetAccountId } });
 
     return {

@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import {
   CHAT_STICKER_MESSAGE_KIND,
+  hiddenSharedChatStickerPrefix,
   MAX_CHAT_STICKER_BYTES,
   STICKER_ANIMATION_EXTENSION,
   type MessageStickerStatus,
@@ -67,6 +68,7 @@ export function registerSharedChatStickerRoutes(app: FastifyInstance, options: {
   authFor: (request: FastifyRequest) => { accountId: number; isGuest?: boolean };
   hydrateMessage: (id: number, viewerAccountId?: number) => Promise<MessageDTO | null>;
   onShared: (messageId: number) => Promise<void>;
+  onVisibilityChanged: (accountId: number) => void;
 }) {
   const { prisma, uploadDirectory, requireAuth, authFor, hydrateMessage, onShared } = options;
   const requireMember: preHandlerHookHandler = async (request, reply) => {
@@ -77,17 +79,23 @@ export function registerSharedChatStickerRoutes(app: FastifyInstance, options: {
     where: { id, ...sourceScope }, select: sourceFields
   });
 
-  app.get("/api/chat-stickers/shared", routeOptions, async (_request, reply) => {
+  app.get("/api/chat-stickers/shared", routeOptions, async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");
-    const sources = await prisma.message.findMany({
-      where: { ...sourceScope, payload: { path: "$.sharedSticker.sourceMessageId", gt: 0 } },
-      select: sourceFields
-    });
+    const prefix = hiddenSharedChatStickerPrefix(authFor(request).accountId);
+    const [sources, hiddenRows] = await Promise.all([
+      prisma.message.findMany({
+        where: { ...sourceScope, payload: { path: "$.sharedSticker.sourceMessageId", gt: 0 } },
+        select: sourceFields
+      }),
+      prisma.setting.findMany({ where: { key: { startsWith: prefix } }, select: { key: true } })
+    ]);
+    const hidden = new Set(hiddenRows.map(({ key }) => key));
     const seen = new Set<string>();
     const stickers: SharedChatSticker[] = [];
     for (const source of sources.sort((left, right) => savedAt(right) - savedAt(left) || right.id - left.id)) {
       if (!source.filePath || !source.fileName || !savedAt(source) || seen.has(source.filePath)) continue;
       seen.add(source.filePath);
+      if (hidden.has(prefix + source.id)) continue;
       stickers.push({
         id: `shared-${source.id}`, sourceMessageId: source.id,
         fileName: source.fileName, name: stickerLabel(source.fileName), savedAt: savedAt(source)
@@ -97,6 +105,18 @@ export function registerSharedChatStickerRoutes(app: FastifyInstance, options: {
   });
 
   const messageRoute = "/api/chat-stickers/from-message/:messageId";
+  app.delete(messageRoute, routeOptions, async (request, reply) => {
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ message: "无效的消息" });
+    const source = await findSource(params.data.messageId);
+    if (!source || !savedAt(source)) return reply.code(404).send({ message: "共享表情不存在" });
+    const { accountId } = authFor(request);
+    const key = hiddenSharedChatStickerPrefix(accountId) + source.id;
+    await prisma.setting.upsert({ where: { key }, create: { key, value: "1" }, update: { value: "1" } });
+    options.onVisibilityChanged(accountId);
+    return reply.code(204).send();
+  });
+
   app.get(messageRoute, routeOptions, async (request, reply) => {
     const params = paramsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ message: "无效的消息" });
@@ -104,7 +124,9 @@ export function registerSharedChatStickerRoutes(app: FastifyInstance, options: {
     const source = await findSource(params.data.messageId);
     let status: MessageStickerStatus = "unavailable";
     if (source && await isCollectibleAnimation(uploadDirectory, source)) {
-      status = savedAt(source) ? "saved" : "available";
+      const key = hiddenSharedChatStickerPrefix(authFor(request).accountId) + source.id;
+      const hidden = savedAt(source) && await prisma.setting.findUnique({ where: { key }, select: { key: true } });
+      status = savedAt(source) && !hidden ? "saved" : "available";
     }
     return { status };
   });
@@ -140,7 +162,11 @@ export function registerSharedChatStickerRoutes(app: FastifyInstance, options: {
         if (!current || !savedAt(current)) return reply.code(409).send({ message: "消息已变更，请重新打开菜单" });
       }
     }
-    const message = await hydrateMessage(messageId, authFor(request).accountId);
+    const { accountId } = authFor(request);
+    const key = hiddenSharedChatStickerPrefix(accountId) + messageId;
+    const restored = await prisma.setting.deleteMany({ where: { key } });
+    if (restored.count) options.onVisibilityChanged(accountId);
+    const message = await hydrateMessage(messageId, accountId);
     if (!message || message.type !== "image") return reply.code(404).send({ message: "消息已移除" });
     return { message };
   });

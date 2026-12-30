@@ -5247,7 +5247,8 @@ const chatHeaderBindings = computed(() => ({
   loadAdmin,
   openPinnedFromTicker,
   openPinnedEditor,
-  jumpToMessageInChannel: jumpToSearchMessage
+  jumpToMessageInChannel: jumpToSearchMessage,
+  openSearchChannel: openChannelFromList
 }));
 const composerBindings = computed(() => ({
   sendSticker: (file: File) => {
@@ -7110,6 +7111,6 @@ const messageRowBindings = {
       @select="selectAppearanceImage"
     />
     <AndroidShare v-if="androidShell" :select-channel="switchVisibleChannel" :send="sendMessage" :upload="uploadFile" />
-    <AssistantFeatureLauncher ref="assistantFeatureLauncher" :handlers="assistantFeatureHandlers" :channel-id="store.currentChannelId" @jump="jumpToMessageInChannel($event.channelId, $event.id)" />
+    <AssistantFeatureLauncher ref="assistantFeatureLauncher" :handlers="assistantFeatureHandlers" :channel-id="store.currentChannelId" @jump="jumpToSearchMessage($event.channelId, $event.id)" @channel="openChannelFromList" />
   </main>
 </template>

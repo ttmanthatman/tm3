@@ -11,7 +11,7 @@ const props = defineProps<{
   handlers: Record<Exclude<AssistantFeatureId, "help" | "search" | "scores">, () => unknown>;
   channelId: number | null;
 }>();
-const emit = defineEmits<{ jump: [result: MessageSearchResultDTO] }>();
+const emit = defineEmits<{ jump: [result: MessageSearchResultDTO]; channel: [channelId: number] }>();
 const helpOpen = ref(false);
 const searchOpen = ref(false);
 const scoresOpen = ref(false);
@@ -30,7 +30,7 @@ defineExpose({ open });
 
 <template>
   <UsageHelp v-if="helpOpen" @close="helpOpen = false" />
-  <MessageSearch v-if="searchOpen" @close="searchOpen = false" @jump="emit('jump', $event)" />
+  <MessageSearch v-if="searchOpen" @close="searchOpen = false" @jump="emit('jump', $event)" @channel="emit('channel', $event)" />
   <ScoreLibrary v-if="scoresOpen" :current-channel-id="channelId" @close="scoresOpen = false" />
   <AppModal :open="!!error" title="暂时无法打开功能" @close="error = ''"><p role="alert">{{ error }}</p></AppModal>
 </template>

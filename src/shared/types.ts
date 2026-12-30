@@ -189,6 +189,9 @@ export interface MessageSearchResultDTO {
   senderName: string;
   content: string;
   createdAt: string;
+  type?: MessageDTO["type"];
+  fileName?: string | null;
+  fileSize?: number | null;
 }
 
 export interface MessageSearchCursorDTO {

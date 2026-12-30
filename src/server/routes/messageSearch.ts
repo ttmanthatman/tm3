@@ -1,9 +1,45 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { z } from "zod";
 import { utcDateTimeSchema } from "../../shared/validation.js";
+import { messageSearchCategories, type MessageSearchCategory } from "../../shared/messageSearch.js";
 
 type AuthenticatedRequest = { auth: { accountId: number } };
+
+const searchQuery = z.object({
+  query: z.string().trim().max(100).default(""),
+  category: z.enum(messageSearchCategories).default("all"),
+  from: utcDateTimeSchema.optional(),
+  until: utcDateTimeSchema.optional(),
+  beforeId: z.coerce.number().int().positive().max(2147483647).optional(),
+  beforeCreatedAt: utcDateTimeSchema.optional()
+});
+
+const videoFiles: Prisma.MessageWhereInput[] = [".mp4", ".m4v", ".mov"].map(endsWith => ({ fileName: { endsWith } }));
+const audioFiles: Prisma.MessageWhereInput[] = [".mp3", ".m4a", ".wav", ".ogg", ".aac", ".webm", ".flac"]
+  .map(endsWith => ({ fileName: { endsWith } }));
+
+function categoryFilter(category: MessageSearchCategory, accountId: number): Prisma.MessageWhereInput {
+  switch (category) {
+    case "media": return { OR: [{ type: "image" }, { type: "file", OR: videoFiles }] };
+    case "files": return { type: "file", NOT: { OR: [...videoFiles, ...audioFiles] } };
+    case "links": return { OR: [{ content: { contains: "https://" } }, { content: { contains: "http://" } }] };
+    case "music": return {
+      OR: [
+        { type: "music_playlist" },
+        { type: "file", AND: [
+          { OR: audioFiles },
+          { OR: [
+            { payload: { equals: Prisma.AnyNull } },
+            { payload: { path: "$.kind", equals: "audio" } }
+          ] }
+        ] }
+      ]
+    };
+    case "favorites": return { favorites: { some: { accountId } } };
+    case "all": return {};
+  }
+}
 
 export function registerMessageSearchRoutes(
   app: FastifyInstance,
@@ -11,12 +47,18 @@ export function registerMessageSearchRoutes(
 ) {
   app.get("/api/messages/search", { preHandler: deps.requireAuth }, async (request, reply) => {
     const auth = (request as typeof request & AuthenticatedRequest).auth;
-    const parsed = z.object({
-      query: z.string().trim().min(1).max(100),
-      beforeId: z.coerce.number().int().positive().optional(),
-      beforeCreatedAt: utcDateTimeSchema.optional()
-    }).safeParse(request.query);
+    const parsed = searchQuery.safeParse(request.query);
     if (!parsed.success) return reply.code(400).send({ success: false, message: "搜索词无效" });
+    const { query, category, from, until, beforeId, beforeCreatedAt } = parsed.data;
+    if (!query && category === "all" && !from && !until) {
+      return reply.code(400).send({ success: false, message: "请输入查找内容或选择分类" });
+    }
+    if (from && until && new Date(from) >= new Date(until)) {
+      return reply.code(400).send({ success: false, message: "开始时间必须早于结束时间" });
+    }
+    if (Boolean(beforeId) !== Boolean(beforeCreatedAt)) {
+      return reply.code(400).send({ success: false, message: "无效的查找分页" });
+    }
 
     const account = await deps.prisma.account.findUnique({
       where: { id: auth.accountId },
@@ -41,29 +83,34 @@ export function registerMessageSearchRoutes(
             { members: { some: { accountId: auth.accountId } } }
           ]
         };
-    const channels = await deps.prisma.channel.findMany({ where: channelWhere, select: { id: true, name: true } });
-    if (!channels.length) return { results: [], nextCursor: null };
-
     const limit = 30;
-    const cursorFilter: Prisma.MessageWhereInput = parsed.data.beforeId && parsed.data.beforeCreatedAt
+    const cursorFilter: Prisma.MessageWhereInput = beforeId && beforeCreatedAt
       ? {
           OR: [
-            { createdAt: { lt: new Date(parsed.data.beforeCreatedAt) } },
-            { createdAt: new Date(parsed.data.beforeCreatedAt), id: { lt: parsed.data.beforeId } }
+            { createdAt: { lt: new Date(beforeCreatedAt) } },
+            { createdAt: new Date(beforeCreatedAt), id: { lt: beforeId } }
           ]
         }
       : {};
     const rows = await deps.prisma.message.findMany({
       where: {
-        channelId: { in: channels.map((channel) => channel.id) },
-        content: { contains: parsed.data.query },
-        ...cursorFilter
+        channel: { is: channelWhere },
+        createdAt: { gte: from ? new Date(from) : undefined, lt: until ? new Date(until) : undefined },
+        AND: [
+          categoryFilter(category, auth.accountId),
+          query ? { OR: [{ content: { contains: query } }, { fileName: { contains: query } }] } : {},
+          cursorFilter
+        ]
       },
       select: {
         id: true,
         channelId: true,
         content: true,
         createdAt: true,
+        type: true,
+        fileName: true,
+        fileSize: true,
+        channel: { select: { name: true } },
         sender: { select: { displayName: true } }
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -71,14 +118,16 @@ export function registerMessageSearchRoutes(
     });
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
-    const channelNames = new Map(channels.map((channel) => [channel.id, channel.name]));
     const results = page.map((message) => ({
       id: message.id,
       channelId: message.channelId,
-      channelName: channelNames.get(message.channelId) || "聊天室",
+      channelName: message.channel.name,
       senderName: message.sender.displayName,
       content: message.content || "",
-      createdAt: message.createdAt.toISOString()
+      createdAt: message.createdAt.toISOString(),
+      type: message.type,
+      fileName: message.fileName,
+      fileSize: message.fileSize
     }));
     const last = page.at(-1);
     return {

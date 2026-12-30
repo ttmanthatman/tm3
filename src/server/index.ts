@@ -4503,6 +4503,7 @@ registerSharedChatStickerRoutes(app, {
   requireAuth,
   authFor: request => (request as AuthedRequest).auth,
   hydrateMessage,
+  onVisibilityChanged: accountId => io.to(`acct:${accountId}`).emit("chat-stickers:updated"),
   onShared: async (messageId) => {
     io.emit("chat-stickers:updated");
     const message = await hydrateMessage(messageId);
