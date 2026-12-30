@@ -410,3 +410,34 @@ test("the colored score control offers current and other scores with keyboard an
   await plain.click();
   await expect(library(page)).toBeVisible();
 });
+
+test("edition search, projection, keyboard navigation and original preview stay in the library", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mountLibrary(page);
+  await page.route("**/api/music/scores", route => route.fulfill({ json: { scores: [
+    { ...scores[2], edition: { key: "C", melody: true, search: "测试词位", repeat: true } }, scores[1]
+  ] } }));
+  await page.route("**/api/music/scores/503/edition/view", route => route.fulfill({ json: {
+    notes: [], pages: [{ id: 5031, index: 0, displayTitle: "测试整理稿", grid: [], inferredBars: [], unitIssues: [], flags: [],
+      dirText: [], melody: Array.from({ length: 7 }, () => ({ events: [{ at: 0, degree: 0, duration: 4 }] })) }]
+  } }));
+  await library(page).getByRole("button", { name: "关闭", exact: true }).click();
+  await page.getByText("打开测试歌谱").click();
+  await page.getByLabel("搜索歌谱").fill("测试词位");
+  await expect(library(page).locator("article")).toHaveCount(1);
+  await page.getByLabel("搜索歌谱").fill("#503");
+  await page.getByText("简谱与投影").click();
+  await page.getByText("四小节投影", { exact: true }).click();
+  const projection = page.getByRole("dialog", { name: "四小节投影" });
+  await expect(projection.getByText("1–4 / 7")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(projection.getByText("3–6 / 7")).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(projection.getByText("4–7 / 7")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(projection).toHaveCount(0);
+  await page.getByText("看原谱").click();
+  await expect(preview(page, "奇异恩典")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("四小节投影", { exact: true })).toBeVisible();
+});

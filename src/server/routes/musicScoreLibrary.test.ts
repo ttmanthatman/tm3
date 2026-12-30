@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import Fastify from "fastify";
+import JSZip from "jszip";
 import { Prisma, type ChannelKind, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { registerMusicScoreLibraryRoutes } from "./musicScoreLibrary.js";
@@ -254,4 +255,34 @@ test("copy, intermediate create and commit failures leave no partial messages or
     assert.deepEqual(h.emitted, []);
     assert.deepEqual(h.pushed, []);
   }
+});
+
+test("editions require readable and unchanged source pages, including page order", async context => {
+  const { app, root, scores } = await withHarness(context);
+  const zip = new JSZip();
+  const row = scores.get(2)!;
+  const sources = row.pages.map(p => ({ id: p.id, file: p.filePath, size: p.fileSize, width: p.width, height: p.height }));
+  zip.file("index.json", JSON.stringify({ 2: { sources, summary: { title: "整理标题", search: "私有测试词" } } }));
+  zip.file("2/view", JSON.stringify({ pages: [] }));
+  zip.file("2/mid", Buffer.from("test"));
+  await fs.writeFile(path.join(root, "score-editions.zip"), await zip.generateAsync({ type: "nodebuffer" }));
+  const url = "/api/music/scores/2/edition/";
+  const read = (suffix: string, token = "owner") => app.inject({ url: url + suffix, headers: headers(token) });
+  assert.equal((await app.inject({ url: url + "view" })).statusCode, 401);
+  assert.equal((await read("mid", "other")).statusCode, 403);
+  assert.equal((await read("source")).statusCode, 400);
+  assert.equal((await read("musicxml")).statusCode, 404);
+  assert.deepEqual((await read("view")).json(), { pages: [] });
+  const result = await read("mid");
+  assert.equal(result.body, "test");
+  assert.match(String(result.headers["content-disposition"]), /2\.mid/);
+  const list = (token = "owner") => app.inject({ url: "/api/music/scores", headers: headers(token) });
+  assert.match((await list()).body, /私有测试词/);
+  assert.doesNotMatch((await list("other")).body, /私有测试词/);
+  row.pages.reverse();
+  assert.equal((await read("view")).statusCode, 404);
+  row.pages.reverse();
+  row.pages[0].filePath = "replacement.webp";
+  assert.doesNotMatch((await list()).body, /私有测试词/);
+  assert.equal((await read("mid")).statusCode, 404);
 });

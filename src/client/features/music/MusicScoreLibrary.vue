@@ -7,11 +7,17 @@ import AppModal from "../../components/ui/AppModal.vue";
 import { fetchBlobWithProgress, saveBlob } from "../files/transfer";
 
 const MusicScorePreview = defineAsyncComponent(() => import("./MusicScorePreview.vue"));
+const ScoreEditionViewer = defineAsyncComponent(() => import("./ScoreEditionViewer.vue"));
 const props = defineProps<{
   currentChannelId?: number | null;
 }>();
 const emit = defineEmits<{ close: [] }>();
-const scores = ref<MusicScoreLibraryEntryDTO[]>([]);
+type LibraryScore = MusicScoreLibraryEntryDTO & { edition?: import("@shared/scoreEdition").ScoreEditionSummary };
+const scores = ref<LibraryScore[]>([]);
+const initialPage = ref(0);
+const editionScore = ref<LibraryScore | null>(null);
+const filter = ref("all");
+const hasEditions = computed(() => scores.value.some(score => score.edition));
 const query = ref("");
 const loading = ref(false);
 const loadError = ref("");
@@ -37,8 +43,18 @@ const lifetime = new AbortController();
 let downloadAbort: AbortController | null = null;
 const visibleScores = computed(() => {
   const text = query.value.trim().toLocaleLowerCase();
-  return scores.value.filter(score => !text || [score.title, score.trackTitle, ...score.pages.map(page => page.fileName)]
-    .some(value => value.toLocaleLowerCase().includes(text)));
+  const number = /^#?(\d+)$/.exec(text);
+  return scores.value.filter(score => {
+    const edition = score.edition;
+    if (filter.value === "melody" && !edition?.melody) return false;
+    if (filter.value === "repeat" && !edition?.repeat) return false;
+    if (filter.value === "review" && !edition?.review) return false;
+    if (filter.value === "text" && (!edition || edition.melody)) return false;
+    if (number && text.startsWith("#")) return score.id === Number(number[1]);
+    if (number && score.id === Number(number[1])) return true;
+    return !text || [score.title, score.trackTitle, edition?.search ?? "", ...score.pages.map(page => page.fileName)]
+      .some(value => value.toLocaleLowerCase().includes(text));
+  });
 });
 const shareableChannels = computed(() => channels.value.filter(channel =>
   (channel.kind === "standard" || channel.kind === "direct") && channel.canWrite !== false));
@@ -48,7 +64,7 @@ function errorMessage(cause: unknown, fallback: string) {
 async function loadScores() {
   loading.value = true;
   loadError.value = "";
-  try { scores.value = (await api<{ scores: MusicScoreLibraryEntryDTO[] }>("/api/music/scores", { signal: lifetime.signal })).scores; }
+  try { scores.value = (await api<{ scores: LibraryScore[] }>("/api/music/scores", { signal: lifetime.signal })).scores; }
   catch (cause) { if (!lifetime.signal.aborted) loadError.value = errorMessage(cause, "歌谱加载失败"); }
   finally { loading.value = false; }
 }
@@ -58,7 +74,8 @@ function pageUrl(scoreId: number, pageId: number) {
 function thumbnail(score: MusicScoreLibraryEntryDTO) {
   return `${pageUrl(score.id, score.pages[0]!.id)}?token=${encodeURIComponent(getToken())}`;
 }
-function openScore(score: MusicScoreLibraryEntryDTO) {
+function openScore(score: MusicScoreLibraryEntryDTO, index = 0) {
+  initialPage.value = index;
   actionStatus.value = "";
   selectedScore.value = score;
 }
@@ -156,7 +173,14 @@ onBeforeUnmount(() => { lifetime.abort(); downloadAbort?.abort(); });
   <Teleport to="body">
     <AppModal :open="true" title="歌谱" size="medium" content-class="music-score-library" @close="emit('close')">
       <div class="score-library-search">
-        <label><Search :size="18" /><input v-model="query" type="search" placeholder="搜索歌名、谱名" aria-label="搜索歌谱" /></label>
+        <label><Search :size="18" /><input v-model="query" type="search" placeholder="歌名、歌词或 #谱号" aria-label="搜索歌谱" /></label>
+        <div v-if="hasEditions" class="score-filters">
+          <select v-model="filter" aria-label="筛选歌谱">
+            <option value="all">全部歌谱</option><option value="melody">可投影</option>
+            <option value="repeat">已预排反复</option><option value="review">连线待核</option><option value="text">文字整理稿</option>
+          </select>
+          <span>{{ visibleScores.length }} 份</span>
+        </div>
         <div v-if="selectedIds.length" class="score-library-selection">
           <span>已选 {{ selectedIds.length }} 份</span>
           <button type="button" class="mini-btn" @click="openShare(selectedScores)">分享所选</button>
@@ -168,7 +192,7 @@ onBeforeUnmount(() => { lifetime.abort(); downloadAbort?.abort(); });
       <div class="score-library-results">
         <p v-if="loading" class="score-library-state" role="status">正在加载歌谱…</p>
         <div v-else-if="loadError" class="score-library-state" role="alert"><p>{{ loadError }}</p><button type="button" class="mini-btn secondary" @click="loadScores">重新加载歌谱</button></div>
-        <p v-else-if="!visibleScores.length" class="score-library-state">{{ query.trim() ? '没有找到相关歌谱，试试其他歌名或谱名' : '暂无可查看的歌谱，可在音乐管理中上传' }}</p>
+        <p v-else-if="!visibleScores.length" class="score-library-state">{{ query.trim() || filter !== 'all' ? '没有找到相关歌谱，试试其他关键词或筛选条件' : '暂无可查看的歌谱，可在音乐管理中上传' }}</p>
         <div v-else class="score-library-grid">
           <article v-for="score in visibleScores" :key="score.id" class="score-library-item" :class="{ selected: selectedIds.includes(score.id) }">
             <input v-model="selectedIds" class="score-library-checkbox" type="checkbox" :value="score.id" :aria-label="`选择《${songTitle(score)}》歌谱`" />
@@ -176,11 +200,16 @@ onBeforeUnmount(() => { lifetime.abort(); downloadAbort?.abort(); });
               <span class="score-library-cover"><FileMusic v-if="score.kind === 'pdf' || !score.pages.length" :size="36" /><img v-else :src="thumbnail(score)" alt="" loading="lazy" /></span>
               <strong>{{ songTitle(score) }}</strong>
             </button>
+            <button v-if="score.edition" type="button" class="edition-link" @click="editionScore = score">
+              <small>#{{ score.id }} {{ score.edition.key }}</small>
+              {{ score.edition.melody ? '简谱与投影' : '文字整理稿' }}
+            </button>
           </article>
         </div>
       </div>
     </AppModal>
-    <MusicScorePreview v-if="previewScore" :score="previewScore" :action-busy="downloadBusy" :action-status="actionStatus" @close="closePreview" @share="openShare([selectedScore!])" @download="downloadScores([selectedScore!])" />
+    <ScoreEditionViewer v-if="editionScore" :score="editionScore" @close="editionScore = null" @original="openScore(editionScore, $event)" />
+    <MusicScorePreview v-if="previewScore" :score="previewScore" :initial-page="initialPage" :action-busy="downloadBusy" :action-status="actionStatus" @close="closePreview" @share="openShare([selectedScore!])" @download="downloadScores([selectedScore!])" />
     <AppModal :open="shareOpen" title="分享歌谱" content-class="score-library-share-modal" :busy="shareBusy" @close="shareOpen = false">
       <form class="score-library-share" @submit.prevent="shareScore">
         <p>{{ shareScores.length === 1 ? `分享《${songTitle(shareScores[0]!)}》的完整歌谱` : `分享所选的 ${shareScores.length} 份完整歌谱` }}</p>
@@ -204,7 +233,11 @@ onBeforeUnmount(() => { lifetime.abort(); downloadAbort?.abort(); });
 .score-library-results { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
 .score-library-state { padding: 24px 8px; color: #65506f; text-align: center; }
 .score-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-.score-library-item { position: relative; min-width: 0; padding: 10px; border: 1px solid #ffffffa6; border-radius: 12px; color: inherit; background: #fffaf078; box-shadow: 0 5px 16px #78527c0a; text-align: left; cursor: pointer; }
+.score-library-item { display: flex; flex-direction: column; gap: 10px; position: relative; min-width: 0; padding: 10px; border: 1px solid #ffffffa6; border-radius: 12px; color: inherit; background: #fffaf078; box-shadow: 0 5px 16px #78527c0a; text-align: left; cursor: pointer; }
+.edition-link, .score-filters select { font: inherit; font-size: 14px; border: 1px solid #78608c40; background: #fffaf0db; color: #533c69; border-radius: 8px; padding: 8px; cursor: pointer; }
+.edition-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-top: auto; font-weight: 600; }
+.edition-link small { font-weight: 400; }
+.score-filters { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .score-library-cover { display: grid; place-items: center; width: 100%; height: 138px; overflow: hidden; color: #65506f; background: #fffdf4c7; border-radius: 5px; }
 .score-library-cover img { width: 100%; height: 100%; object-fit: contain; object-position: top; }
 .score-library-item strong { overflow-wrap: anywhere; }

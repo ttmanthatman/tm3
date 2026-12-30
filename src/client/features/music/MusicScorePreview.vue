@@ -7,12 +7,12 @@ import { getToken } from "../../api";
 import AppModal from "../../components/ui/AppModal.vue";
 import { useScorePanZoom } from "./useScorePanZoom";
 
-const props = withDefaults(defineProps<{ score: MusicScoreDTO; actionBusy?: boolean; actionStatus?: string }>(), { actionBusy: false, actionStatus: "" });
+const props = withDefaults(defineProps<{ score: MusicScoreDTO; initialPage?: number; actionBusy?: boolean; actionStatus?: string }>(), { initialPage: 0, actionBusy: false, actionStatus: "" });
 const emit = defineEmits<{ close: []; share: []; download: [] }>();
 const stage = ref<HTMLElement | null>(null);
 const controlsOpen = ref(true);
 const canvas = ref<HTMLCanvasElement | null>(null);
-const fileIndex = ref(0);
+const fileIndex = ref(props.initialPage);
 const pdfPageIndex = ref(0);
 const pdfPageCount = ref(0);
 const mediaUrl = ref("");

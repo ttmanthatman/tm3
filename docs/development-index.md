@@ -196,6 +196,9 @@ During local iteration, `npm run verify:changed` inspects the working tree again
 - Current playback source, track, progress, mode, random history, Media Session, server playback/progress synchronization, playback timers, page-exit persistence, and the audio element lifecycle belong to `useMusicPlayer`.
 - Favorite filtering is split deliberately: `useMusicPlayer` owns the account-scoped “only favorites” playback constraint, while `useMusicLibraryIntegration` keeps favorite mutation and `App.vue` keeps the favorite UI.
 - Playback lyrics and score stage/preview, per-track score selection via `currentMusicScoreId`, and their UI timers stay in `App.vue`; independent sheet browsing/zoom/sharing/downloads live in `MusicScoreLibrary.vue` and `MusicScorePreview.vue`, and track/playlist/resource management lives in `features/music/MusicManager.vue`.
+- The independent library can pair existing pages with an optional, private transcription archive. Run `node scripts/pack-score-editions.mjs /path/to/batch /private/staging/score-editions.zip` on a trusted offline export containing the manifest, catalog, export list, masters and exported music files. The packer reads JSON without executing catalog scripts. Place the completed archive at `$STORAGE_ROOT/score-editions.zip` with read access for the server only. Replace it atomically, keep it outside public assets and Git, and remove it to revert to originals alone. Never include source images or PDFs.
+- `scoreEditions.ts` matches all original page IDs, positions, file identities, sizes and dimensions after normal read authorization. An unmatched score keeps its existing preview. The library uses the index for local search and requests one edition at a time. `ScoreEditionViewer.vue` and `ScoreProjection.vue` share `scoreLayout.ts`. Temporary route changes affect viewing and printing only. Downloads retain the supplied exports.
+
 
 ## UI Change Checklist
 
