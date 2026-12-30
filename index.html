@@ -19,20 +19,18 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/images/icon-192.png" />
     <title>Team Chat</title>
     <style>
-      #app-resource-status { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; box-sizing: border-box; color: #17392e; background: #fbf7eb; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; text-align: center; }
-      #app-resource-status[hidden], #app-resource-status button[hidden] { display: none; }
-      #app-resource-status[data-mounted] { inset: auto 12px max(12px, env(safe-area-inset-bottom)); border: 1px solid #cabf9f; border-radius: 12px; box-shadow: 0 4px 20px #0002; }
+      #app-resource-status { position: fixed; inset: auto 12px max(12px, env(safe-area-inset-bottom)); z-index: 1000; display: grid; justify-items: center; gap: 12px; max-width: 32rem; margin-inline: auto; padding: 16px; box-sizing: border-box; border: 1px solid #cabf9f; border-radius: 12px; box-shadow: 0 4px 20px #0002; color: #17392e; background: #fbf7eb; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; text-align: center; }
+      #app-resource-status[hidden] { display: none; }
       #app-resource-status button { padding: 10px 20px; border: 0; border-radius: 8px; color: white; background: #245848; font: inherit; cursor: pointer; }
     </style>
-    <!-- Install before the build inserts critical scripts and styles. -->
-    <script src="/chat-startup.js"></script>
+    <!-- Install before critical assets. Version the URL alongside the fallback markup for PWA caches. -->
+    <script src="/chat-startup.js?v=2"></script>
   </head>
   <body>
     <noscript>请启用浏览器的 JavaScript 后重新加载。</noscript>
-    <!-- A failed status script must never leave a blocking overlay on a working app. -->
-    <section id="app-resource-status" role="status" aria-live="polite" hidden>
-      <strong id="app-resource-message">正在下载聊天室，请稍候…</strong>
-      <button id="app-resource-retry" type="button" hidden>重新加载</button>
+    <section id="app-resource-status" role="alert" hidden>
+      <strong>聊天室资源没有加载完成，请检查网络后重新加载。</strong>
+      <button id="app-resource-retry" type="button">重新加载</button>
     </section>
     <div id="app"></div>
     <script type="module" src="/src/client/main.ts"></script>

@@ -36,7 +36,9 @@ const entries = { ...files, ...publicFiles };
 const paths = Object.keys(entries).sort();
 if (paths.length > 1500 || total > 128 * 1024 * 1024) throw new Error("Android client snapshot exceeds protocol limits");
 const html = await readFile(resolve(root, "index.html"), "utf8");
-const bootstrap = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+|chat-startup\.js)"/g)].map(match => match[1]);
+// The WebView resolves the versioned startup script by its bundle path.
+const bootstrap = [...html.matchAll(/(?:src|href)="\/(?:(assets\/[^"]+)|(chat-startup\.js)(?:\?v=\d+)?)"/g)]
+  .map(([, asset, startupScript]) => asset ?? startupScript);
 if (!bootstrap.includes("chat-startup.js") || !bootstrap.some(name => name.startsWith("assets/") && name.endsWith(".js")) ||
     bootstrap.some(name => !Object.hasOwn(files, name))) throw new Error("Missing Android entry resources");
 const build = hash(version + "\n" + paths.map(name => name + ":" + entries[name].size + ":" + entries[name].sha256 + "\n").join(""));

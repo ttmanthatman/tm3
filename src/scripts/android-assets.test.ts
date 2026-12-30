@@ -15,7 +15,7 @@ test("Android export includes lazy chunks and themes but no service worker, maps
   const build = () => spawnSync(process.execPath, [resolve("scripts/android-assets.mjs")], { cwd, encoding: "utf8" });
   const manifest = () => JSON.parse(readFileSync(join(root, "android-assets.json"), "utf8"));
   writeFileSync(join(cwd, "package.json"), '{"version":"2.24.4"}');
-  put("index.html", '<script src="/chat-startup.js"></script><script src="/assets/app.js"></script>');
+  put("index.html", '<script src="/chat-startup.js?v=2"></script><script src="/assets/app.js"></script>');
   for (const name of ["chat-startup.js", "assets/app.js", "assets/reader.mjs", "assets/source.js.map", "manifest.json",
     "images/icon.png", "themes/winter/star.webp", "bottles/one.svg", "uploads/private.png", "sw.js"]) put(name);
   assert.equal(build().status, 0);

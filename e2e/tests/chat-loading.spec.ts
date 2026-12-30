@@ -23,8 +23,8 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page)).toEqual([]); });
 
-test("加载提示脚本不可用时仍能操作已启动的聊天室", async ({ page }) => {
-  await page.route("**/chat-startup.js", route => route.abort("failed"));
+test("资源错误提示脚本不可用时仍能操作已启动的聊天室", async ({ page }) => {
+  await page.route(/\/chat-startup\.js(?:\?|$)/, route => route.abort("failed"));
   await page.goto("/");
   await expect(page.locator("#app-resource-status")).toBeHidden();
   await page.getByPlaceholder("用户名").click();
@@ -35,15 +35,17 @@ test("首屏代码请求中断时保留独立错误提示，恢复网络后可�
   await page.route(coreModule, route => route.abort("failed"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const status = page.locator("#app-resource-status");
-  await expect(status).toHaveAttribute("role", "alert");
+  await expect(status).toBeVisible();
+  await expect(status).toHaveRole("alert");
   await expect(status).toContainText("聊天室资源没有加载完成");
+  expect((await status.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
   await page.unroute(coreModule);
   await status.getByRole("button", { name: "重新加载", exact: true }).click();
   await expect(page.getByPlaceholder("用户名")).toBeVisible();
   await expect(status).toBeHidden();
 });
 
-test("生产安全策略下慢速首屏显示下载进度，加载完成后隐藏并允许登录", async ({ page }) => {
+test("生产安全策略下慢速冷启动不显示下载遮罩，加载完成后可操作登录", async ({ page }) => {
   await page.route("/", async route => {
     const response = await route.fetch();
     await route.fulfill({
@@ -54,11 +56,16 @@ test("生产安全策略下慢速首屏显示下载进度，加载完成后隐�
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route(coreModule, async route => { await gate; await route.continue(); });
-  await page.goto("/", { waitUntil: "commit" });
+  await page.clock.install();
   const status = page.locator("#app-resource-status");
-  await expect(status).toBeVisible();
-  await expect(status).toContainText("正在下载聊天室");
-  release();
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(status).toHaveCount(1);
+    await expect(status).toBeHidden();
+    await page.clock.fastForward(16_000);
+    await expect(status).toBeHidden();
+    await expect(page.getByPlaceholder("用户名")).toHaveCount(0);
+  } finally { release(); }
   await expect(page.getByPlaceholder("用户名")).toBeVisible();
   await expect(status).toBeHidden();
   await page.getByPlaceholder("用户名").click();
