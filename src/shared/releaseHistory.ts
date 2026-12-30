@@ -1498,11 +1498,22 @@ const RELEASE_2_20_1_NOTES = [
   "修复 WebKit 分页阅读时点按 EPUB 同章链接偶发停留在原页的问题。"
 ] as const
 
+const RELEASE_2_20_2_NOTES = [
+  "管理员可分别设置全站皮肤和壁纸，壁纸可使用皮肤配图、图库图片、卷轴背景或纯色。",
+  "个人壁纸可跟随全站、单独选图或关闭，并可预览壁纸的平移和显示效果。",
+  "修复聊天室内打开 PDF 附件时预览加载失败的问题。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.21.0",
+    date: "2026-12-30",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.20.2",
     date: "2026-12-25",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_20_2_NOTES
   },
   {
     version: "2.20.1",
