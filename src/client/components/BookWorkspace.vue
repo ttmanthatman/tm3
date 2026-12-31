@@ -6,7 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Settings, ArrowLeft, Headphones, Heart, ListTree, LoaderCircle, Maximize2, MessagesSquare, Minimize2, Minus, Plus, NotebookPen, Send, X } from "lucide-vue-next";
 import { FootnoteHandler } from "foliate-js/footnotes.js";
-import type { BookDTO, BookReaderPresenceDTO } from "@shared/types";
+import type { BibleLookupDTO, BookDTO, BookReaderPresenceDTO } from "@shared/types";
 import { api, getToken } from "../api";
 import { bookClickAction, downloadBook, isBookDownloaded, removeBookDownload, type BookDownloadState } from "../books/cache";
 import {
@@ -35,6 +35,7 @@ import {
   type ReaderStyle
 } from "../books/reader";
 
+import { attachBookScriptureLinks, bookScriptureMatches } from "../features/books/bookScriptureLinks";
 import { applyBookTypography } from "../features/books/bookTypography";
 import { clearBookNeighborPreloads } from "../features/books/bookAdjacentPreload";
 import { createBookReaderLocations } from "../features/books/bookReaderLocations";
@@ -59,7 +60,7 @@ import { useBookQuoteNavigation } from "../features/books/useBookQuoteNavigation
 import { useChatStore } from "../store";
 import type { BookLocation, BookReadingContext } from "../features/books/bookReading";
 
-const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean; narrations: Map<number, BookNarrationEntry>; narrationError: string }>();
+const props = defineProps<{ initialLocation?: BookLocation | null; activeChannelId?: number | null; readers?: BookReaderPresenceDTO[]; split: boolean; splitAvailable: boolean; active: boolean; scriptureSplit: boolean; narrations: Map<number, BookNarrationEntry>; narrationError: string }>();
 const fullscreenLabel = computed(() => props.split ? "图书室全屏" : "缩小图书室，恢复分屏");
 const actions = ref<InstanceType<typeof BookReadingActions> | null>(null);
 const invitation = ref<BookLocation | null>(props.initialLocation ?? null);
@@ -169,6 +170,7 @@ watch(() => props.initialLocation, (value) => {
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "toggle-fullscreen"): void;
+  (e: "open-scripture", lookup: BibleLookupDTO): void;
   (e: "play-narration", narration: BookNarration): void;
   (e: "refresh-narrations"): void;
   (e: "reading-change", activity: { active: boolean; bookTitle: string | null }): void;
@@ -294,8 +296,63 @@ type FootnoteView = HTMLElement & {
 };
 const footnoteHandler = new FootnoteHandler();
 let footnoteView: FootnoteView | null = null;
+let footnoteScriptureLinks: ReturnType<typeof attachBookScriptureLinks>;
+const scriptureLinks = new Map<Document, NonNullable<ReturnType<typeof attachBookScriptureLinks>>>();
+const scriptureError = ref("");
+let scriptureRequest: AbortController | null = null;
+const footnoteParts = computed(() => {
+  const text = footnoteText.value;
+  const parts: { text: string; reference?: string }[] = [];
+  let offset = 0;
+  for (const { start, end, reference } of bookScriptureMatches(text)) {
+    parts.push({ text: text.slice(offset, start) }, { text: text.slice(start, end), reference });
+    offset = end;
+  }
+  parts.push({ text: text.slice(offset) });
+  return parts;
+});
+
+async function openScripture(reference: string) {
+  scriptureRequest?.abort();
+  const request = new AbortController();
+  scriptureRequest = request;
+  scriptureError.value = "";
+  try {
+    const result = await api<{ result?: BibleLookupDTO }>(
+      `/api/bible/lookup?reference=${encodeURIComponent(reference)}`, { signal: request.signal });
+    if (request.signal.aborted) return;
+    if (!result.result?.verses.length) throw new Error("经文未找到");
+    closeFootnote();
+    emit("open-scripture", result.result);
+  } catch {
+    if (!request.signal.aborted) scriptureError.value = `暂时无法打开 ${reference}，请再次点按重试`;
+  } finally {
+    if (scriptureRequest === request) scriptureRequest = null;
+  }
+}
+
+watch(() => [props.active, props.scriptureSplit], ([active, split], [, wasSplit]) => {
+  if (!active || (wasSplit && !split)) scriptureRequest?.abort();
+});
+
+function unbindScriptureLinks(doc: Document) {
+  scriptureLinks.get(doc)?.destroy();
+  scriptureLinks.delete(doc);
+}
+
+function bindScriptureLinks(doc: Document) {
+  for (const previous of scriptureLinks.keys()) {
+    if (previous !== doc && !previous.defaultView?.frameElement?.isConnected) unbindScriptureLinks(previous);
+  }
+  if (scriptureLinks.has(doc)) return;
+  const links = attachBookScriptureLinks(doc, openScripture);
+  if (links) scriptureLinks.set(doc, links);
+}
+
 
 function closeFootnote() {
+  footnoteScriptureLinks?.destroy();
+  footnoteScriptureLinks = undefined;
   footnoteView?.remove();
   footnoteView = null;
   footnoteOpen.value = false;
@@ -315,8 +372,7 @@ function openCurrentDocumentFootnote(doc: Document, anchor: Element, href: strin
   }
   const text = copy.textContent?.replace(/\s+/g, " ").trim();
   if (!text) return false;
-  footnoteView?.remove();
-  footnoteView = null;
+  closeFootnote();
   footnoteText.value = text;
   footnoteError.value = "";
   footnoteOpen.value = true;
@@ -331,8 +387,16 @@ footnoteHandler.addEventListener("before-render", (event) => {
 
 footnoteHandler.addEventListener("render", (event) => {
   const nextView = (event as CustomEvent<{ view: FootnoteView }>).detail.view;
-  footnoteView?.remove();
+  closeFootnote();
   footnoteView = nextView;
+  const doc = (event as CustomEvent<{ target?: Node }>).detail.target?.ownerDocument;
+  if (doc) {
+    const links = attachBookScriptureLinks(doc, openScripture);
+    footnoteScriptureLinks = links;
+    doc.addEventListener("click", (click) => {
+      if (!isLinkClick(click) && !hasTextSelection(doc)) links?.activate(click);
+    });
+  }
   footnoteError.value = "";
   footnoteOpen.value = true;
   void nextTick(() => {
@@ -480,6 +544,9 @@ function closeBookView() {
   ++openSequence;
   openingController?.abort();
   openingController = null;
+  scriptureRequest?.abort();
+  scriptureError.value = "";
+  for (const doc of scriptureLinks.keys()) unbindScriptureLinks(doc);
   locations.reset();
   quoteNavigation.reset();
   noteHighlights.reset();
@@ -562,7 +629,7 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
       const continuous = new ContinuousBookReader(bookObject, starts, {
         style: style.value,
         onDocumentLoad: onContinuousDocumentLoad,
-        onDocumentUnload: (doc) => { locations.unbind(doc); quoteNavigation.unbind(doc); noteHighlights.unbind(doc); unbindSelection(doc); },
+        onDocumentUnload: (doc) => { locations.unbind(doc); quoteNavigation.unbind(doc); noteHighlights.unbind(doc); unbindSelection(doc); unbindScriptureLinks(doc); },
         onBackgroundError: (error) => { console.warn("相邻章节准备失败，可重新打开该章重试", error); },
         onRelocate: onContinuousRelocate,
         onScrollDirection: onContinuousScrollDirection
@@ -758,6 +825,7 @@ function onContinuousDocumentLoad(doc: Document, index: number) {
   quoteNavigation.bind(doc, index);
   noteHighlights.bind(doc, index);
   bindSelection(doc);
+  bindScriptureLinks(doc);
   doc.addEventListener("click", (event) => {
     if (consumeSuppressedDocumentClick()) {
       event.preventDefault();
@@ -773,7 +841,7 @@ function onContinuousDocumentLoad(doc: Document, index: number) {
       followBookLink(anchor, href, index);
       return;
     }
-    if (hasTextSelection(doc) || audiobook.handleClick(doc, event)) return;
+    if (hasTextSelection(doc) || scriptureLinks.get(doc)?.activate(event) || audiobook.handleClick(doc, event)) return;
     toggleChrome();
   });
   bindDocumentTouch(doc);
@@ -840,6 +908,8 @@ function applyStyle() {
   if (!fixedLayout.value) for (const { doc } of view?.renderer.getContents() ?? []) applyBookTypography(doc, style.value);
   view?.renderer.setStyles?.(buildBookCSS(style.value, fixedLayout.value));
   footnoteView?.renderer?.setStyles?.(buildBookCSS(style.value, fixedLayout.value));
+  for (const links of scriptureLinks.values()) links.refresh();
+  footnoteScriptureLinks?.refresh();
   noteHighlights.refresh();
 }
 
@@ -915,7 +985,7 @@ function onDocClick(doc: Document, event: MouseEvent) {
     return;
   }
   if (isLinkClick(event)) return;
-  if (hasTextSelection(doc) || audiobook.handleClick(doc, event)) return; // 选中文字后不翻页
+  if (hasTextSelection(doc) || scriptureLinks.get(doc)?.activate(event) || audiobook.handleClick(doc, event)) return; // 选中文字后不翻页
   const width = doc.defaultView?.innerWidth ?? 1;
   const ratio = event.clientX / width;
   const action = bookTapAction(style.value.flow, ratio);
@@ -1111,6 +1181,7 @@ function onViewLoad(event: Event) {
   quoteNavigation.bind(doc, detail.index ?? 0);
   noteHighlights.bind(doc, detail.index ?? 0);
   bindSelection(doc);
+  bindScriptureLinks(doc);
   doc.addEventListener("click", (e) => onDocClick(doc, e));
   doc.addEventListener("wheel", onDocWheel, { passive: false });
   bindDocumentTouch(doc);
@@ -1314,8 +1385,14 @@ defineExpose({ reload: loadShelf });
             <button class="book-bar-btn" type="button" @click="closeFootnote"><ArrowLeft :size="18" aria-hidden="true" />返回正文</button>
           </header>
           <div v-if="footnoteError" class="book-footnote-error">{{ footnoteError }}</div>
-          <div v-else-if="footnoteText" class="book-footnote-text">{{ footnoteText }}</div>
+          <div v-else-if="footnoteText" class="book-footnote-text">
+            <template v-for="(part, index) in footnoteParts" :key="index">
+              <button v-if="part.reference" type="button" class="book-footnote-scripture" @click="openScripture(part.reference)">{{ part.text }}</button>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </div>
           <div v-else ref="footnoteHost" class="book-footnote-content"></div>
+          <p v-if="scriptureError" class="book-footnote-scripture-error" role="status">{{ scriptureError }}</p>
         </section>
       </div>
 
@@ -1381,7 +1458,7 @@ defineExpose({ reload: loadShelf });
         <p>{{ readerError }}</p>
         <button class="book-btn" type="button" @click="activeBook && openBook(activeBook)">重试</button>
       </div>
-      <p v-if="navigationNotice" class="book-navigation-notice" role="status">{{ navigationNotice }}</p>
+      <p v-if="!footnoteOpen && (scriptureError || navigationNotice)" class="book-navigation-notice" role="status">{{ scriptureError || navigationNotice }}</p>
       <div v-if="syncConflictVisible" class="book-sync-notice" role="alert">
         另一设备已更新阅读位置。本机位置已保留。
         <button type="button" @click="resolveProgress('local')">保留本机位置</button>
@@ -1616,6 +1693,8 @@ defineExpose({ reload: loadShelf });
 .book-footnote-error { padding: 24px 18px; color: #a33; text-align: center; }
 
 .book-typesetting { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.book-footnote-scripture-error { margin: 0; padding: 8px 18px; color: #a33; font-size: 13px; }
+.book-footnote-scripture { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: #5987af; cursor: pointer; }
 .book-navigation-notice { position: absolute; bottom: calc(66px + var(--safe-bottom, 0px)); left: 16px; right: 16px; z-index: 25; padding: 8px 12px; border-radius: 8px; background: #f7edcfee; color: #60421f; pointer-events: none; font-size: 13px; }
 .book-sync-notice { position: absolute; top: calc(76px + var(--safe-top, 0px)); left: 12px; right: 12px; z-index: 32; padding: 8px; background: #fff7e8; color: #60421f; border-radius: 8px; font-size: 13px; }
 .book-sync-notice button { min-height: 44px; margin: 4px; padding: 4px 8px; font: inherit; }
