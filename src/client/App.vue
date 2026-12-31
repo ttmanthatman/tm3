@@ -968,7 +968,7 @@ const {
   updateBibleFavorites,
   openBibleFavorites,
   openBibleWorkspace,
-  closeBibleWorkspace,
+  closeBibleWorkspace: closeBaseBibleWorkspace,
   openBibleFavoritePassage,
   openBiblePassage,
   openFavoriteMessage,
@@ -1007,7 +1007,7 @@ const readingLayout = useReadingWorkspaceLayout({
   accountId: () => store.account?.id, bibleOpen, bookOpen: bookWorkspaceOpen,
   splitAvailable: bibleSplitAvailable, viewportWidth, studyOpen: studyWorkspaceVisible
 });
-const { arrangement: readingArrangement, fullscreen: readingFullscreen,
+const { arrangement: readingArrangement, displayedArrangement: displayedReadingArrangement, fullscreen: readingFullscreen,
   columnRatio: readingColumnRatio, rowRatio: readingRowRatio, height: readingHeight,
   panels: readingPanels, multiple: readingMultiple, shellStyle: readingShellStyle } = readingLayout;
 const readerChatPair = computed(() => {
@@ -1054,9 +1054,24 @@ function openFourPanels() {
   openBookWorkspace();
   openBibleStudy();
 }
+const bookScriptureLookup = ref<BibleLookupDTO | null>(null);
+function showBookScripture(lookup: BibleLookupDTO) {
+  if (!bibleOpen.value) openBibleWorkspace();
+  readingLayout.showScriptureSplit();
+  bookScriptureLookup.value = lookup;
+}
+watch(readingLayout.scriptureSplit, open => { if (!open) bookScriptureLookup.value = null; });
+function closeBibleWorkspace() {
+  if (readingLayout.scriptureSplit.value) readingLayout.close("bible");
+  closeBaseBibleWorkspace();
+}
 function closeReadingPanel(panel: ReadingPanel) {
   if (panel === "book") closeBookWorkspace();
-  if (panel === "bible") closeBibleWorkspace();
+  if (panel === "bible") {
+    const wasScriptureSplit = readingLayout.scriptureSplit.value;
+    closeBibleWorkspace();
+    if (wasScriptureSplit) return;
+  }
   readingLayout.close(panel);
 }
 function revealChatWorkspace() {
@@ -1634,6 +1649,10 @@ function closeTopmostOverlay(origin: EventTarget | null = null): boolean {
   if (androidShell && showChannels.value) { showChannels.value = false; return true; }
   if (androidShell && composerPanel.value) { composerPanel.value = null; return true; }
   if (androidShell && storyActorId.value) { storyActorId.value = null; return true; }
+  if (readingLayout.scriptureSplit.value && !(origin instanceof Element && origin.closest(".book-workspace"))) {
+    closeBibleWorkspace();
+    return true;
+  }
   if (androidShell && bookWorkspaceOpen.value) { closeBookWorkspace(); return true; }
   if (bibleWorkspaceVisible.value && !(origin instanceof Element && origin.closest(".book-workspace"))) {
     closeBibleWorkspace();
@@ -5789,11 +5808,11 @@ const messageRowBindings = {
 
     <ReadingWorkspaceControls v-if="readingLayoutActive"
       :four-panel-available="bibleSplitAvailable" @four-panels="openFourPanels"
-      :panels="readingPanels" :selected="readingFullscreen || (!bibleSplitAvailable ? readingLayout.mobilePanel.value : null)"
-      :arrangement="readingArrangement" :multiple="readingMultiple" :width="viewportWidth" :height="readingHeight"
+      :panels="readingPanels" :selected="readingFullscreen || (!bibleSplitAvailable && !readingLayout.scriptureSplit.value ? readingLayout.mobilePanel.value : null)"
+      :arrangement="displayedReadingArrangement" :multiple="readingMultiple" :width="viewportWidth" :height="readingHeight"
       :column="readingColumnRatio" :row="readingRowRatio"
       @open="openReadingPanel" @close="closeReadingPanel" @focus="readingLayout.focus" @fullscreen="readingLayout.toggleFullscreen"
-      @arrangement="readingArrangement = $event" @resize="readingLayout.resize" />
+      @arrangement="readingLayout.setArrangement" @resize="readingLayout.resize" />
     <NoteViewerHost @chat="revealChatWorkspace" />
     <CopyworkViewerHost @chat="revealChatWorkspace" />
     <BibleWorkspace
@@ -5803,6 +5822,7 @@ const messageRowBindings = {
       :open="bibleOpen"
       :split="bibleSplit"
       :study-mode="studyWorkspaceVisible"
+      :book-scripture-lookup="bookScriptureLookup"
       :split-available="bibleSplitAvailable"
       :layout-width="bibleAllocatedWidth"
       @expand="expandBible"
@@ -5836,6 +5856,8 @@ const messageRowBindings = {
       :active-channel-id="bibleTargetChannelId"
       :readers="bookReaders"
       :split="bookSplit"
+      :scripture-split="readingLayout.scriptureSplit.value"
+      @open-scripture="showBookScripture"
       :active="readingLayout.visible('book') && !sermonWorkspaceOpen"
       :split-available="bibleSplitAvailable"
       @toggle-fullscreen="readingLayout.toggleFullscreen('book')"

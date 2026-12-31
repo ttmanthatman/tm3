@@ -94,6 +94,29 @@ test("query filter treats 祢/你 and 祂/他 as equivalent variants", () => {
   assert.deepEqual(filterMusicTracksByQuery(tracks, "你").map((t) => t.id), [1]);
 });
 
+test("music channel searches song titles and file names in either Chinese script", () => {
+  const { library } = createHarness({
+    tracks: [
+      track(1, { title: "跟著祢走", fileName: "walk.mp3" }),
+      track(2, { title: "盼望与你同在", fileName: "hope.mp3" }),
+      track(3, { title: "恩典", fileName: "護衞與醫治.MP3" }),
+      track(4, { title: "晨光", fileName: "在天国里.mp3" })
+    ]
+  });
+
+  for (const [query, id] of [
+    ["跟着你", 1],
+    ["著祢", 1],
+    ["盼望與你", 2],
+    ["护卫與医治.mp3", 3],
+    ["天國裡", 4],
+    ["天國裏", 4]
+  ] as const) {
+    library.query.value = query;
+    assert.deepEqual(library.visibleTracks.value.map((t) => t.id), [id], query);
+  }
+});
+
 test("focus resolution maps kinds to nav, playlist and track selection", () => {
   assert.deepEqual(resolveMusicManagerFocus(null), { nav: "library", playlistId: null, trackId: null });
   assert.deepEqual(resolveMusicManagerFocus({ kind: "track", id: 7 }), { nav: "library", playlistId: null, trackId: 7 });

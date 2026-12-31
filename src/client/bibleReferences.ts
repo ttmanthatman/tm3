@@ -364,14 +364,14 @@ export function extractBibleReferencesFromText(text: string, max = Infinity) {
   return references;
 }
 
-export function extractBibleReferenceMatches(text: string, max = Infinity): BibleReferenceMatch[] {
+export function extractBibleReferenceMatches(text: string, max = Infinity, { includeRepeated = false } = {}): BibleReferenceMatch[] {
   const matches: BibleReferenceMatch[] = [];
   const seen = new Set<string>();
   for (const match of text.matchAll(referencePattern)) {
     const raw = match[2] || "";
     const reference = cleanReferenceCandidate(raw);
     const key = reference.toLowerCase().replace(/\s+/g, "");
-    if (!reference || isRiskySingleCharacterChapter(reference) || seen.has(key)) continue;
+    if (!reference || isRiskySingleCharacterChapter(reference) || (!includeRepeated && seen.has(key))) continue;
     const fullStart = match.index ?? 0;
     const prefix = match[1] || "";
     const start = fullStart + prefix.length;

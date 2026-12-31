@@ -1,3 +1,4 @@
+import { ConverterFactory, Locale } from "opencc-js/t2cn";
 import { computed, ref, watch, type Ref } from "vue";
 import type { MusicPlaylistDTO, MusicResourcePoolDTO, MusicTrackDTO } from "../../../shared/types.js";
 import { sortMusicTracks, type MusicPlaylistSort } from "../../musicPlayer.js";
@@ -25,6 +26,8 @@ const SEARCH_VARIANT_MAP: Record<string, string> = {
   祂: "他"
 };
 
+const toSimplified = ConverterFactory(Locale.from.hk, Locale.from.tw, Locale.to.cn);
+
 export function normalizeChineseForSearch(text: string): string {
   return text
     .trim()
@@ -35,11 +38,13 @@ export function normalizeChineseForSearch(text: string): string {
 export function filterMusicTracksByQuery<T extends Pick<MusicTrackDTO, "title" | "fileName">>(tracks: T[], query: string): T[] {
   const normalized = normalizeChineseForSearch(query);
   if (!normalized) return [...tracks];
-  return tracks.filter(
-    (track) =>
-      normalizeChineseForSearch(track.title).includes(normalized) ||
-      normalizeChineseForSearch(track.fileName).includes(normalized)
-  );
+
+  const simplified = toSimplified(normalized);
+  return tracks.filter(({ title, fileName }) => [title, fileName].some((value) => {
+    const text = normalizeChineseForSearch(value);
+    // Keep literal matches when phrase conversion depends on the surrounding characters.
+    return text.includes(normalized) || toSimplified(text).includes(simplified);
+  }));
 }
 
 export function resolveMusicManagerFocus(focus: MusicManagerFocus | null | undefined): {

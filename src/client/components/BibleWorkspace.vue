@@ -67,6 +67,7 @@ const props = defineProps<{
   split?: boolean;
   studyMode?: boolean;
   splitAvailable?: boolean;
+  bookScriptureLookup?: BibleLookupDTO | null;
   layoutWidth?: number;
   accountId: number;
   channelName: string;
@@ -278,6 +279,17 @@ onMounted(() => {
   window.addEventListener("resize", handleViewportResize);
   void restoreWorkspaceState();
   catalogPreloadTimer = window.setTimeout(() => void ensureCatalog(), 500);
+  watch(() => props.bookScriptureLookup, async (lookup, _, onCleanup) => {
+    if (!lookup) return;
+    const request = new AbortController();
+    onCleanup(() => request.abort());
+    try {
+      await workspaceRestorePromise;
+      await routeLookup(lookup, activePaneId.value, [], lookup.sourceId, undefined, false, request.signal);
+    } catch {
+      if (!request.signal.aborted) showToast("经文打开失败，请从图书中再次点按");
+    }
+  }, { immediate: true, flush: "post" });
 });
 
 onBeforeUnmount(() => {
@@ -691,10 +703,11 @@ async function handlePaneReference(sourcePaneId: string, reference: string) {
   }
 }
 
-async function routeLookup(lookup: BibleLookupDTO, sourcePaneId: string | null, matches: BibleTextMatchRangeDTO[] = [], translationId?: string, explicitTargetId?: string, freshTarget = false) {
+async function routeLookup(lookup: BibleLookupDTO, sourcePaneId: string | null, matches: BibleTextMatchRangeDTO[] = [], translationId?: string, explicitTargetId?: string, freshTarget = false, signal?: AbortSignal) {
   const first = lookup.verses[0];
   if (!first) return;
   await ensureCatalog();
+  if (signal?.aborted) return;
   const book = allBooks.value.find(book => book.name === first.book);
   if (!book) {
     showToast("暂时无法定位这处经文");

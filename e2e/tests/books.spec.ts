@@ -429,6 +429,76 @@ async function readingFrame(page: Page): Promise<Frame> {
 }
 
 
+for (const { engine, flow, width } of [
+  { engine: "chromium", flow: "scrolled", width: 1280 },
+  { engine: "webkit", flow: "paginated", width: 390 }
+] as const) {
+  test(`图书经文直接打开圣经分屏（${engine} ${flow}）`, async ({ browser, request, baseURL }) => {
+    test.setTimeout(60_000);
+    const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+    const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+    const title = `经文分屏-${randomUUID().slice(0, 8)}`;
+    const chapter = CHAPTER
+      .replace('<p>这里有一个脚注', '<p id="citation">参见<strong>约翰福音</strong> ３：１６–１７。</p><p>再读约翰福音 ３：１６–１７。</p><p>诗篇 66:1。</p><p>这里有一个脚注')
+      .replace('《大离婚》同类 EPUB 脚注内容。', '另请参阅创世记 2:1。');
+    const upload = await request.post("/api/admin/books", { headers, multipart: {
+      file: { name: "scripture.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title, chapter) }
+    } });
+    expect(upload.ok()).toBe(true);
+    const { book } = await upload.json() as { book: { id: number } };
+    const owned = engine === "webkit" ? await webkit.launch() : null;
+    const context = await (owned ?? browser).newContext({
+      ...(engine === "webkit" ? devices["iPhone 13"] : {}),
+      baseURL, viewport: { width, height: 844 }, serviceWorkers: "block"
+    });
+    try {
+      const page = await context.newPage();
+      await blockPublicNetwork(page);
+      await page.addInitScript((mode) => localStorage.setItem("book-reader-style", JSON.stringify({ flow: mode })), flow);
+      await login(page);
+      await page.getByRole("button", { name: "打开图书室", exact: true }).click();
+      await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+      await page.getByRole("button", { name: `阅读《${title}》`, exact: true }).click();
+      const frame = await readingFrame(page);
+      const john = frame.getByRole("button", { name: "在圣经中阅读 约翰福音 3:16–17", exact: true });
+      await expect(john).toHaveCount(2);
+      const citation = frame.locator("#citation strong");
+      if (engine === "webkit") await citation.tap();
+      else await citation.click();
+      const bible = page.locator(".bible-workspace");
+      await expect(bible.locator('[data-verse-key="JHN-3-16"]')).toHaveClass(/target/);
+      await expect(bible.locator('[data-verse-key="JHN-3-17"]')).toHaveClass(/target/);
+      await expect(page.locator(".book-reader")).toBeVisible();
+      await expect(page.locator(".chat-pane")).toBeHidden();
+      for (const viewportWidth of engine === "webkit" ? [390, 360] : [1280]) {
+        await page.setViewportSize({ width: viewportWidth, height: 844 });
+        await expect.poll(async () => {
+          const source = await page.locator(".book-workspace").boundingBox();
+          const target = await bible.boundingBox();
+          if (!source || !target) return false;
+          return viewportWidth < 700 ? Math.abs(source.y + source.height - target.y) < 2
+            : Math.abs(source.x + source.width - target.x) < 2;
+        }).toBe(true);
+      }
+      await expect(frame.locator("#citation")).toHaveText("参见约翰福音 ３：１６–１７。");
+      await frame.getByRole("button", { name: "在圣经中阅读 诗篇 66:1", exact: true }).press("Enter");
+      await expect(bible.locator('[data-verse-key="PSA-66-1"]')).toHaveClass(/target/);
+      await bible.getByRole("button", { name: "关闭圣经", exact: true }).click();
+      await expect(bible).toBeHidden();
+      await expect(frame.locator("#citation")).toBeVisible();
+      await frame.locator("#fnref").click();
+      const footnote = page.getByRole("dialog", { name: "脚注" });
+      await footnote.getByRole("button", { name: "创世记 2:1", exact: true }).click();
+      await expect(bible.locator('[data-verse-key="GEN-2-1"]')).toHaveClass(/target/);
+      await expect(footnote).toBeHidden();
+    } finally {
+      await context.close();
+      await owned?.close();
+      await request.delete(`/api/admin/books/${book.id}`, { headers });
+    }
+  });
+}
+
 test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) => {
   test.setTimeout(60_000);
   const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
