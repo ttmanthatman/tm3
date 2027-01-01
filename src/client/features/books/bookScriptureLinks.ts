@@ -4,6 +4,7 @@ import { bookTextModel } from "./bookTextModel";
 const block = "p, div, li, blockquote, dd, dt, h1, h2, h3, h4, h5, h6, td, th, pre, section, article, aside, figcaption";
 const interactive = "a, button, [role=link], [contenteditable], ruby";
 const decoration = "data-book-scripture-links";
+const highlightName = "book-scripture-links";
 
 export function bookScriptureMatches(text: string) {
   const normalized = text
@@ -14,7 +15,10 @@ export function bookScriptureMatches(text: string) {
 }
 
 export function attachBookScriptureLinks(doc: Document, open: (reference: string) => void) {
-  const view = doc.defaultView;
+  const view = doc.defaultView as (Window & {
+    CSS?: { highlights?: HighlightRegistry };
+    Highlight?: typeof Highlight;
+  }) | null;
   if (!view || !doc.body) return;
   const model = bookTextModel(doc);
   const entries = bookScriptureMatches(model.text.text).flatMap(({ reference, start, end }) => {
@@ -34,12 +38,23 @@ export function attachBookScriptureLinks(doc: Document, open: (reference: string
   });
   if (!entries.length) return;
 
+  const registry = view.CSS?.highlights;
+  const highlight = registry && view.Highlight ? new view.Highlight() : null;
+  if (highlight) {
+    // Give quote highlights precedence when they overlap a scripture reference.
+    highlight.priority = -1;
+    for (const { range } of entries) highlight.add(range);
+    registry?.set(highlightName, highlight);
+  }
+
   // Keep the controls outside the EPUB body so saved CFIs and selectable source text stay intact.
   const stylesheet = doc.createElement("style");
   stylesheet.textContent = `
+    ::highlight(${highlightName}) { color: var(--book-scripture-link-color, #0066cc); }
     [${decoration}] { all: initial !important; position: absolute !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; pointer-events: none !important; z-index: 8 !important; }
-    [${decoration}] > * { all: initial !important; position: absolute !important; display: block !important; box-sizing: border-box !important; border-bottom: 2px solid #5987af !important; pointer-events: none !important; }
-    [${decoration}] > button:focus-visible { outline: 2px solid #5987af !important; outline-offset: 1px !important; }
+    [${decoration}] > * { all: initial !important; position: absolute !important; display: block !important; pointer-events: none !important; }
+    [${decoration}] > button:focus-visible { outline: 2px solid var(--book-scripture-link-color, #0066cc) !important; outline-offset: 1px !important; }
+    ${highlight ? "" : `[${decoration}] > * { background: rgba(78, 158, 255, .2) !important; }`}
   `;
   doc.head.append(stylesheet);
   const overlay = doc.createElement("div");
@@ -59,6 +74,7 @@ export function attachBookScriptureLinks(doc: Document, open: (reference: string
         entry.rects = Array.from(entry.range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
         entry.button.style.setProperty("display", entry.rects.length ? "block" : "none", "important");
         entry.rects.forEach((rect, index) => {
+          if (index && highlight) return;
           const control = index ? doc.createElement("span") : entry.button;
           if (index) overlay.append(control);
           for (const [key, value] of Object.entries({ left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height })) {
@@ -93,6 +109,7 @@ export function attachBookScriptureLinks(doc: Document, open: (reference: string
       view.removeEventListener("resize", refresh);
       view.removeEventListener("scroll", refresh);
       doc.removeEventListener("load", refresh, true);
+      if (highlight && registry?.get(highlightName) === highlight) registry.delete(highlightName);
       overlay.remove();
       stylesheet.remove();
     }

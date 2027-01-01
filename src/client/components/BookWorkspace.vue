@@ -1325,7 +1325,7 @@ defineExpose({ reload: loadShelf });
       ref="readerElement" @pointerdown.capture="interact" @keydown.capture="interact"
       class="book-reader" :class="{ accompanied: noteSplitOpen && canSplitNotes }"
       :data-theme="style.theme"
-      :style="noteSplitStyle"
+      :style="[noteSplitStyle, { '--book-scripture-link-color': READER_THEMES[style.theme].scriptureLink }]"
     >
       <div ref="bookStage" class="book-stage" @click="onStageZoneClick" @wheel="onDocWheel"></div>
       <button
@@ -1719,7 +1719,7 @@ defineExpose({ reload: loadShelf });
 
 .book-typesetting { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .book-footnote-scripture-error { margin: 0; padding: 8px 18px; color: #a33; font-size: 13px; }
-.book-footnote-scripture { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: #5987af; cursor: pointer; }
+.book-footnote-scripture { padding: 0; border: 0; background: none; color: var(--book-scripture-link-color); font: inherit; text-decoration: none; cursor: pointer; }
 .book-navigation-notice { position: absolute; bottom: calc(66px + var(--safe-bottom, 0px)); left: 16px; right: 16px; z-index: 25; padding: 8px 12px; border-radius: 8px; background: #f7edcfee; color: #60421f; pointer-events: none; font-size: 13px; }
 .book-sync-notice { position: absolute; top: calc(76px + var(--safe-top, 0px)); left: 12px; right: 12px; z-index: 32; padding: 8px; background: #fff7e8; color: #60421f; border-radius: 8px; font-size: 13px; }
 .book-sync-notice button { min-height: 44px; margin: 4px; padding: 4px 8px; font: inherit; }
