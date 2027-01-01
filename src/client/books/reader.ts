@@ -12,11 +12,11 @@ import { createReaderInsertionGate } from "../features/bible/readerInsertionGate
 
 export type ReaderThemeName = "light" | "sepia" | "dark" | "bear";
 
-export const READER_THEMES: Record<ReaderThemeName, { bg: string; fg: string; link: string; scheme: string; label: string }> = {
-  light: { bg: "#faf7f0", fg: "#1c1c1e", link: "#0066cc", scheme: "light", label: "白" },
-  sepia: { bg: "#f7f0e0", fg: "#3f3222", link: "#8b5e34", scheme: "light", label: "黄" },
-  bear: { bg: "#0b3640", fg: "#adbfbe", link: "#8bd6c6", scheme: "dark", label: "墨青" },
-  dark: { bg: "#161617", fg: "#e5e5ea", link: "#8ab4f8", scheme: "dark", label: "黑" }
+export const READER_THEMES: Record<ReaderThemeName, { bg: string; fg: string; link: string; scriptureLink: string; scheme: string; label: string }> = {
+  light: { bg: "#faf7f0", fg: "#1c1c1e", link: "#0066cc", scriptureLink: "#0066cc", scheme: "light", label: "白" },
+  sepia: { bg: "#f7f0e0", fg: "#3f3222", link: "#8b5e34", scriptureLink: "#0066cc", scheme: "light", label: "黄" },
+  bear: { bg: "#0b3640", fg: "#adbfbe", link: "#8bd6c6", scriptureLink: "#8ab4f8", scheme: "dark", label: "墨青" },
+  dark: { bg: "#161617", fg: "#e5e5ea", link: "#8ab4f8", scriptureLink: "#8ab4f8", scheme: "dark", label: "黑" }
 };
 
 export type ReaderStyle = {
@@ -90,12 +90,13 @@ export function bookFootnoteTargetId(anchor: Element, href: string): string | nu
 
 export function buildBookCSS(style: ReaderStyle, fixedLayout = false): string {
   const t = READER_THEMES[style.theme];
-  if (fixedLayout) return `html { color-scheme: ${t.scheme}; }`;
+  const themeStyles = `color-scheme: ${t.scheme}; --book-scripture-link-color: ${t.scriptureLink};`;
+  if (fixedLayout) return `html { ${themeStyles} }`;
   return `
     @namespace epub "http://www.idpf.org/2007/ops";
     /* --theme-bg-color 会被 foliate 分页器的 #background 读取：它用图书自带背景绘制页边，
        不显式覆盖的话，切到深色主题时页边会保持 EPUB 自带的白底。 */
-    html { color-scheme: ${t.scheme}; background: ${t.bg} !important; --theme-bg-color: ${t.bg}; font-size: ${16 * style.fontPct / 100}px !important; }
+    html { ${themeStyles} background: ${t.bg} !important; --theme-bg-color: ${t.bg}; font-size: ${16 * style.fontPct / 100}px !important; }
     body { background: ${t.bg} !important; color: ${t.fg} !important; font-size: 1rem !important; line-height: ${style.spacing} !important; }
     /* Cover fixed author sizes on prose; retain heading hierarchy and inline semantics. */
     p, li, blockquote, dd, dt, div, section, article, td, th { font-size: 1rem !important; line-height: ${style.spacing} !important; }
