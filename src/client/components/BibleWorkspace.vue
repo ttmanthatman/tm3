@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { vBackdropClick } from "./ui/backdropClick";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { Columns2, Maximize2, Minimize2, PanelsTopLeft, Play, Rows2, Settings2, Share2, X } from "lucide-vue-next";
+import { X } from "lucide-vue-next";
+import BibleToolbarActions from "../features/bible/BibleToolbarActions.vue";
 import type {
   BibleBookCatalogDTO,
   BibleCatalogDTO,
@@ -898,6 +899,33 @@ function handleBibleAudioLyricsTransition(value: boolean) {
   localStorage.setItem(bibleAudioLyricsTransitionStorageKey(props.accountId), value ? "true" : "false");
 }
 
+// A single chapter or the first row of stacked chapters spans the whole workspace.
+const inlineToolbar = computed(() => {
+  const first = panes.value[0];
+  if (!first || first.view === "home" || first.view === "chapters" || catalogBusy.value || catalogError.value || !catalog.value) return false;
+  if (bibleAudioEnabled.value && bibleAudio.active) return false;
+  return panes.value.length === 1 || effectiveSplitOrientation.value === "rows";
+});
+const toolbarOptions = computed(() => ({
+  inline: inlineToolbar.value,
+  compact: workspaceWidth.value <= 600,
+  study: props.studyMode,
+  split: props.split,
+  splitAvailable: props.splitAvailable,
+  showPlay: bibleAudioEnabled.value && !bibleAudio.active,
+  paneCount: panes.value.length,
+  canShare: view.value === "reader" && panes.value.length > 0,
+  allowColumns: workspaceWidth.value > 700,
+  orientation: effectiveSplitOrientation.value
+}));
+const toolbarEvents = {
+  play: handleBibleAudioToggle,
+  preferences: () => { preferencesOpen.value = true; },
+  add: addBiblePane,
+  orient: toggleSplitOrientation,
+  share: openShareDialog,
+  toggleFullscreen: () => props.split ? emit("expand") : emit("shrink")
+};
 const bibleAudioCompact = computed(() => workspaceWidth.value <= 600);
 
 function activeReaderPane() {
@@ -1182,44 +1210,9 @@ function showToast(message: string) {
     @touchcancel.passive="cancelSwipe"
     @pointerdown.passive="handleBibleAudioDismiss"
   >
-    <header class="bible-topbar">
+    <header v-if="!inlineToolbar" class="bible-topbar">
       <button type="button" class="bible-topbar-button layout-control" aria-label="关闭圣经" title="关闭圣经" @click="emit('close')"><X :size="20" /></button>
-      <div class="bible-topbar-actions">
-        <button
-          v-if="bibleAudioEnabled && !bibleAudio.active"
-          type="button"
-          class="bible-resource-link"
-          aria-label="播放有声圣经"
-          title="播放有声圣经"
-          @click="handleBibleAudioToggle"
-        ><Play :size="19" /></button>
-        <button type="button" class="bible-resource-link" aria-label="圣经偏好设置" title="偏好设置" @click="preferencesOpen = true"><Settings2 :size="19" /></button>
-        <button
-          type="button"
-          class="bible-resource-link"
-          :disabled="panes.length >= MAX_BIBLE_PANES"
-          :aria-label="panes.length >= MAX_BIBLE_PANES ? '已达到四窗格上限' : '添加圣经阅读窗格'"
-          :title="panes.length >= MAX_BIBLE_PANES ? '最多四个窗格' : '添加阅读窗格'"
-          @click="addBiblePane"
-        ><PanelsTopLeft :size="19" /></button>
-        <button
-          v-if="view === 'reader' && panes.length > 1"
-          type="button"
-          class="bible-resource-link"
-          :aria-label="effectiveSplitOrientation === 'columns' ? '改为上下分屏' : '改为左右分屏'"
-          :title="effectiveSplitOrientation === 'columns' ? '上下分屏' : '左右分屏'"
-          @click="toggleSplitOrientation"
-        ><Rows2 v-if="effectiveSplitOrientation === 'columns'" :size="19" /><Columns2 v-else :size="19" /></button>
-        <button
-          v-if="view === 'reader' && panes.length"
-          type="button"
-          class="bible-resource-link"
-          aria-label="分享当前阅读窗格到聊天室"
-          title="分享打开的圣经"
-          @click="openShareDialog"
-        ><Share2 :size="19" /></button>
-        <button v-if="splitAvailable" type="button" class="bible-topbar-button layout-control" :aria-label="split ? '圣经全屏' : '缩小圣经，恢复分屏'" :title="split ? '圣经全屏' : '恢复分屏'" @click="split ? emit('expand') : emit('shrink')"><Maximize2 v-if="split" :size="20" /><Minimize2 v-else :size="20" /></button>
-      </div>
+      <BibleToolbarActions v-bind="toolbarOptions" v-on="toolbarEvents" />
       <BibleAudioControls
         v-if="bibleAudioEnabled && bibleAudio.active"
         :active="bibleAudio.active"
@@ -1311,7 +1304,14 @@ function showToast(message: string) {
           @back="returnToPreviousScreen(pane.id)"
           @state-change="updateReaderState"
           @toast="showToast"
-        />
+        >
+          <template v-if="inlineToolbar && index === 0" #workspaceClose>
+            <button type="button" class="bible-topbar-button layout-control" aria-label="关闭圣经" title="关闭圣经" @click="emit('close')"><X :size="19" /></button>
+          </template>
+          <template v-if="inlineToolbar && index === 0" #workspaceTools>
+            <BibleToolbarActions v-bind="toolbarOptions" v-on="toolbarEvents" />
+          </template>
+        </BibleReaderPane>
         <div
           v-if="index < panes.length - 1"
           class="bible-pane-separator"
@@ -1375,16 +1375,11 @@ function showToast(message: string) {
 .bible-workspace :deep(*::-webkit-scrollbar) { display: none; }
 .bible-workspace.open { transform: translateX(0); pointer-events: auto; visibility: visible; }
 .bible-workspace.split { position: relative; inset: auto; grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; z-index: 5; transition: none; }
-.bible-topbar-button.layout-control { min-width: 32px; min-height: 44px; justify-content: center; }
-.bible-topbar { position: relative; min-height: var(--bible-topbar-height); padding: var(--safe-top) 14px 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; border-bottom: 1px solid rgba(104, 76, 45, .18); background: var(--skin-header, rgba(250, 246, 237, .96)); box-shadow: 0 4px 18px rgba(74, 52, 29, .08); container: bible-topbar / inline-size; }
+.bible-topbar-button.layout-control { min-width: 32px; min-height: 36px; justify-content: center; }
+.bible-workspace > .bible-topbar { position: relative; min-height: var(--bible-topbar-height); padding: var(--safe-top) 14px 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; border-bottom: 1px solid rgba(104, 76, 45, .18); background: var(--skin-header, rgba(250, 246, 237, .96)); box-shadow: 0 4px 18px rgba(74, 52, 29, .08); container: bible-topbar / inline-size; }
 .bible-topbar-button { border: 0; background: transparent; color: var(--skin-header-text, #725537); display: inline-flex; align-items: center; gap: 3px; font: inherit; font-weight: 700; padding: 10px 0; cursor: pointer; }
-.bible-topbar-actions { grid-column: 3; display: flex; align-items: center; gap: 10px; }
 .bible-workspace .bible-audio-controls { grid-row: 1; grid-column: 2; justify-self: center; }
-.bible-resource-link { flex: 0 0 auto; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; color: var(--skin-header-text, #725537); background: rgba(128, 97, 63, .09); font: inherit; font-size: 18px; font-weight: 800; line-height: 1; cursor: pointer; }
-.bible-resource-link { display: grid; place-items: center; padding: 0; text-decoration: none; cursor: pointer; }
-.bible-resource-link:disabled { opacity: .36; cursor: not-allowed; }
-.bible-resource-link:hover { background: rgba(128, 97, 63, .16); }
-.bible-split-reader { min-width: 0; min-height: 0; display: grid; overflow: hidden; background: #d9cbb8; }
+.bible-split-reader { grid-row: 2; min-width: 0; min-height: 0; display: grid; overflow: hidden; background: #d9cbb8; }
 .bible-pane-separator { position: relative; z-index: 4; min-width: 0; min-height: 0; display: grid; place-items: center; touch-action: none; outline: none; background: rgba(112, 77, 42, .12); }
 .bible-pane-separator::before { content: ""; position: absolute; inset: 0; background: transparent; transition: background-color 140ms ease; }
 .bible-pane-separator:hover::before, .bible-pane-separator:focus-visible::before { background: rgba(218, 124, 30, .2); }
@@ -1406,18 +1401,16 @@ function showToast(message: string) {
 .bible-share-actions button { min-height: 36px; padding: 0 14px; border: 1px solid #cbb797; border-radius: 9px; color: #6d5135; background: transparent; font: inherit; cursor: pointer; }
 .bible-share-actions button.primary { color: white; border-color: #80613f; background: #80613f; }
 .bible-share-actions button:disabled { opacity: .45; cursor: default; }
-.bible-workspace.compact .bible-topbar { padding-left: 10px; padding-right: 10px; padding-bottom: 6px; grid-template-columns: auto minmax(0, 1fr) auto; }
-.bible-workspace.compact .bible-topbar-actions { grid-row: 1; grid-column: 3; max-width: 100%; justify-content: flex-end; gap: 5px; }
-.bible-workspace.compact .bible-resource-link { width: 32px; height: 32px; }
-.bible-workspace.split.compact .bible-topbar { padding-bottom: 0; }
+.bible-workspace.compact > .bible-topbar { padding-left: 10px; padding-right: 10px; padding-bottom: 6px; grid-template-columns: auto minmax(0, 1fr) auto; }
+.bible-workspace.split.compact > .bible-topbar { padding-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .bible-workspace { transition-duration: 1ms; } }
 .study-reader { color: var(--study-ink); background: var(--study-paper); }
-.study-reader .bible-topbar { color: #fff7dc; background: var(--study-pine); border-color: var(--study-line); }
-.study-reader .bible-topbar-button, .study-reader .bible-resource-link { color: inherit; background: #ffffff18; }
+.study-reader :deep(.bible-topbar) { color: #fff7dc; background: var(--study-pine); border-color: var(--study-line); }
+.study-reader .bible-topbar-button { color: inherit; background: #ffffff18; }
 .study-reader :deep(.bible-reader-pane), .study-reader :deep(.bible-home-pane) { color: var(--study-ink); background: var(--study-paper); }
-.study-reader :deep(.bible-pane-toolbar) { background: #fdfaf3; border-color: var(--study-line); }
+.study-reader :deep(.bible-pane-toolbar:not(.bible-topbar)) { background: #fdfaf3; border-color: var(--study-line); }
 .study-reader :deep(.bible-pane-label) { color: #fff7dc; background: var(--study-pine); box-shadow: none; }
-.study-reader :deep(.bible-pane-icon), .study-reader :deep(.bible-pane-jumps select) { color: var(--study-pine); background: #e6ecdf; border-color: var(--study-line); }
+.study-reader :deep(.bible-pane-navigation), .study-reader :deep(.bible-pane-icon), .study-reader :deep(.bible-pane-jumps select) { color: var(--study-pine); background: #e6ecdf; border-color: var(--study-line); }
 .study-reader :deep(.bible-reader-verse.study-target) { color: var(--study-pine); background: var(--study-highlight); box-shadow: 0 0 0 1px #64866a; border-radius: 4px; }
 .study-reader :deep(.bible-structure-heading), .study-reader :deep(.bible-reader-chapter > header) { color: var(--study-pine); }
 .study-reader :deep(.bible-reader-verse.selected) { background: var(--study-highlight); }

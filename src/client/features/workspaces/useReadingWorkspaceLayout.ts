@@ -2,14 +2,16 @@ import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
 import { getAppViewportHeight, readAppViewport, subscribeAppViewport } from "../../viewport";
 
 export type ReadingPanel = "bible" | "study" | "book" | "chat";
-export type ReadingArrangement = "grid" | "columns" | "rows";
 export const READING_PANELS: { id: ReadingPanel; label: string }[] = [
   { id: "bible", label: "圣经" }, { id: "study", label: "查经" },
   { id: "book", label: "书架" }, { id: "chat", label: "聊天" }
 ];
 export const READING_ARRANGEMENTS = [
-  { id: "grid", label: "田字形" }, { id: "columns", label: "横向排列" }, { id: "rows", label: "纵向排列" }
+  { id: "grid", label: "自动排列" }, { id: "columns", label: "横向排列" }, { id: "rows", label: "纵向排列" },
+  { id: "side-stack", label: "一左两右" }
 ] as const;
+export type ReadingArrangement = typeof READING_ARRANGEMENTS[number]["id"];
+const DEFAULT_PANEL_ORDER = READING_PANELS.map(panel => panel.id);
 type Rect = { left: number; top: number; width: number; height: number };
 
 export function readingPanelRects(panels: ReadingPanel[], arrangement: ReadingArrangement, width: number, height: number, column: number, row: number): Partial<Record<ReadingPanel, Rect>> {
@@ -24,7 +26,7 @@ export function readingPanelRects(panels: ReadingPanel[], arrangement: ReadingAr
     } else if (arrangement === "columns" || count === 2) {
       const first = width * column, rest = (width - first) / (count - 1);
       rect = { left: index ? first + (index - 1) * rest : 0, top: 0, width: index ? rest : first, height };
-    } else if (count === 3) {
+    } else if (count === 3 && arrangement !== "side-stack") {
       const first = width * column * 2 / 3;
       const rest = (width - first) / 2;
       rect = { left: index ? first + (index - 1) * rest : 0, top: 0, width: index ? rest : first, height };
@@ -49,14 +51,24 @@ export function useReadingWorkspaceLayout(options: {
   const columnRatio = ref(.5), rowRatio = ref(.5);
   const fullscreen = ref<ReadingPanel | null>(null), mobilePanel = ref<ReadingPanel>("chat");
   const height = ref(getAppViewportHeight(readAppViewport()));
+  const panelOrder = ref([...DEFAULT_PANEL_ORDER]);
+  const customOrder = computed(() => panelOrder.value.some((panel, index) => panel !== DEFAULT_PANEL_ORDER[index]));
   const scriptureSplitRequested = ref(false);
+  const scriptureOrder = ref<ReadingPanel[]>(["book", "bible"]);
+  const scriptureArrangement = ref<ReadingArrangement | null>(null);
   const scriptureSplit = computed(() => scriptureSplitRequested.value && options.bibleOpen.value && options.bookOpen.value);
-  const displayedArrangement = computed(() => scriptureSplit.value
-    ? options.splitAvailable.value ? "columns" : "rows"
-    : arrangement.value);
-  const panels = computed(() => READING_PANELS.map(panel => panel.id).filter(panel => isOpen(panel)));
-  const active = computed(() => options.bookOpen.value || studyOpen.value || !chatOpen.value || arrangement.value !== "grid" || fullscreen.value === "chat");
-  const displayedPanels = computed<ReadingPanel[]>(() => scriptureSplit.value ? ["book", "bible"] : panels.value);
+  const panels = computed(() => panelOrder.value.filter(isOpen));
+  const displayedPanels = computed(() => scriptureSplit.value ? scriptureOrder.value : panels.value);
+  const displayedArrangement = computed(() => {
+    if (scriptureSplit.value) {
+      if (!options.splitAvailable.value) return "rows";
+      return scriptureArrangement.value ?? "columns";
+    }
+    if (arrangement.value === "side-stack" && displayedPanels.value.length !== 3) return "grid";
+    return arrangement.value;
+  });
+  const active = computed(() => scriptureSplit.value || options.bookOpen.value || studyOpen.value || !chatOpen.value
+    || arrangement.value !== "grid" || customOrder.value || fullscreen.value !== null);
   const single = computed(() => fullscreen.value || (!options.splitAvailable.value && !scriptureSplit.value ? mobilePanel.value : null));
   const rects = computed(() => {
     const width = options.viewportWidth.value, contentHeight = Math.max(0, height.value);
@@ -86,12 +98,31 @@ export function useReadingWorkspaceLayout(options: {
     mobilePanel.value = panel;
   }
   function showScriptureSplit() {
-    focus("book");
+    if (!scriptureSplit.value) {
+      scriptureOrder.value = ["book", "bible"];
+      scriptureArrangement.value = null;
+    }
+    fullscreen.value = null;
+    mobilePanel.value = "book";
     scriptureSplitRequested.value = true;
   }
   function setArrangement(value: ReadingArrangement) {
-    scriptureSplitRequested.value = false;
-    arrangement.value = value;
+    if (scriptureSplit.value) {
+      if (value === "side-stack") return;
+      scriptureArrangement.value = value;
+    } else {
+      arrangement.value = value;
+    }
+    fullscreen.value = null;
+  }
+  function swapPanels(first: ReadingPanel, second: ReadingPanel) {
+    if (first === second || !displayedPanels.value.includes(first) || !displayedPanels.value.includes(second)) return;
+    const order = scriptureSplit.value ? scriptureOrder : panelOrder;
+    const next = [...order.value];
+    const firstIndex = next.indexOf(first), secondIndex = next.indexOf(second);
+    next[firstIndex] = second;
+    next[secondIndex] = first;
+    order.value = next;
   }
   function revealChat() { chatOpen.value = true; focus("chat"); }
   function toggleFullscreen(panel: ReadingPanel) { fullscreen.value = fullscreen.value === panel ? null : panel; }
@@ -118,6 +149,7 @@ export function useReadingWorkspaceLayout(options: {
     fullscreen.value = null; mobilePanel.value = "chat";
     studyOpen.value = false; options.bookOpen.value = false; chatOpen.value = true;
     arrangement.value = "grid"; columnRatio.value = .5; rowRatio.value = .5;
+    panelOrder.value = [...DEFAULT_PANEL_ORDER];
     if (!id) return;
     try {
       const stored = JSON.parse(localStorage.getItem(`team-chat-reading-layout:${id}`) || "null");
@@ -126,7 +158,11 @@ export function useReadingWorkspaceLayout(options: {
       options.bookOpen.value = stored.book === true;
       studyOpen.value = stored.study === true;
       chatOpen.value = stored.chat !== false;
-      if (["grid", "columns", "rows"].includes(stored.arrangement)) arrangement.value = stored.arrangement;
+      if (READING_ARRANGEMENTS.some(item => item.id === stored.arrangement)) arrangement.value = stored.arrangement;
+      const order: unknown = stored.order;
+      if (Array.isArray(order) && order.length === DEFAULT_PANEL_ORDER.length && DEFAULT_PANEL_ORDER.every(panel => order.includes(panel))) {
+        panelOrder.value = order;
+      }
       if (typeof stored.column === "number" && Number.isFinite(stored.column)) resize("column", stored.column);
       if (typeof stored.row === "number" && Number.isFinite(stored.row)) resize("row", stored.row);
       if (!panels.value.length) chatOpen.value = true;
@@ -138,15 +174,16 @@ export function useReadingWorkspaceLayout(options: {
     if (!current.includes(mobilePanel.value)) mobilePanel.value = current.at(-1) ?? "chat";
     if (fullscreen.value && !current.includes(fullscreen.value)) fullscreen.value = null;
   }, { immediate: true });
-  watch([panels, arrangement, columnRatio, rowRatio], () => {
+  watch([panels, panelOrder, arrangement, columnRatio, rowRatio], () => {
     const id = options.accountId();
     if (!id) return;
     try {
       localStorage.setItem(`team-chat-reading-layout:${id}`, JSON.stringify({ version: 1,
         bible: options.bibleOpen.value, book: options.bookOpen.value, study: studyOpen.value, chat: chatOpen.value,
-        arrangement: arrangement.value, column: columnRatio.value, row: rowRatio.value }));
+        arrangement: arrangement.value, order: panelOrder.value, column: columnRatio.value, row: rowRatio.value }));
     } catch { /* The current layout remains usable when local storage is unavailable. */ }
   });
   return { studyOpen, chatOpen, arrangement, columnRatio, rowRatio, fullscreen, mobilePanel, panels, active, multiple,
-    height, rects, shellStyle, isOpen, visible, panelStyle, focus, revealChat, toggleFullscreen, close, resize, scriptureSplit, displayedArrangement, showScriptureSplit, setArrangement };
+    height, rects, shellStyle, isOpen, visible, panelStyle, focus, revealChat, toggleFullscreen, close, resize,
+    scriptureSplit, displayedArrangement, displayedPanels, customOrder, showScriptureSplit, setArrangement, swapPanels };
 }

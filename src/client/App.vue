@@ -228,7 +228,7 @@ import { useMusicMentionRendering } from "./features/messages/useMusicMentionRen
 import { useAdminTools, type ActivityLogFilter } from "./features/admin/useAdminTools";
 import { useBibleStudyNavigation } from "./features/bible-study/useBibleStudyNavigation";
 import { useStudyWorkspaceIntegration } from "./features/bible-study/useStudyWorkspaceIntegration";
-import { useReadingWorkspaceLayout, type ReadingPanel } from "./features/workspaces/useReadingWorkspaceLayout";
+import { useReadingWorkspaceLayout, type ReadingArrangement, type ReadingPanel } from "./features/workspaces/useReadingWorkspaceLayout";
 import ReadingWorkspaceControls from "./features/workspaces/ReadingWorkspaceControls.vue";
 import "./features/workspaces/reading-workspaces.css";
 import AiSessionEndStamp from "./features/messages/AiSessionEndStamp.vue";
@@ -1013,7 +1013,7 @@ const { arrangement: readingArrangement, displayedArrangement: displayedReadingA
   columnRatio: readingColumnRatio, rowRatio: readingRowRatio, height: readingHeight,
   panels: readingPanels, multiple: readingMultiple, shellStyle: readingShellStyle } = readingLayout;
 const readerChatPair = computed(() => {
-  if (!bibleSplitAvailable.value || readingArrangement.value === "rows" || readingFullscreen.value
+  if (!bibleSplitAvailable.value || readingArrangement.value !== "grid" || readingLayout.customOrder.value || readingFullscreen.value
     || readingPanels.value.length !== 2 || !readingLayout.chatOpen.value) return null;
   return bibleOpen.value ? "bible" : bookWorkspaceOpen.value ? "book" : null;
 });
@@ -1024,6 +1024,39 @@ const bibleSplit = computed(() => readingLayoutActive.value ? bibleOpen.value &&
 const bibleFullscreen = computed(() => readingLayoutActive.value ? bibleOpen.value && readingLayout.visible("bible") && !readingMultiple.value : legacyBibleFullscreen.value);
 const bookSplit = computed(() => bookChatSplit.value || (bookWorkspaceOpen.value && readingMultiple.value));
 const splitReader = computed(() => bookChatSplit.value ? "book" : bibleSplit.value && !readingLayoutActive.value ? "bible" : null);
+const readingToolbarPanels = computed<ReadingPanel[]>(() => {
+  if (readingLayoutActive.value) return readingLayout.displayedPanels.value.filter(readingLayout.visible);
+  if (splitReader.value) return bibleOnRight.value ? ["chat", splitReader.value] : [splitReader.value, "chat"];
+  return legacyBibleFullscreen.value ? ["bible"] : ["chat"];
+});
+const readingToolbarSelected = computed(() => readingFullscreen.value ?? (bibleFullscreen.value ? "bible" : null));
+
+function focusReadingPanel(panel: ReadingPanel) {
+  if (readingToolbarPanels.value.includes(panel)) return;
+  if (!readingLayoutActive.value && panel === "chat" && legacyBibleFullscreen.value) {
+    if (bibleSplitAvailable.value) shrinkLegacyBible();
+    else readingLayout.toggleFullscreen("chat");
+    return;
+  }
+  readingLayout.focus(panel);
+}
+function setReadingArrangement(arrangement: ReadingArrangement) {
+  if (splitReader.value && bibleOnRight.value && arrangement !== "grid") readingLayout.swapPanels("chat", splitReader.value);
+  shrinkLegacyBible();
+  readingLayout.setArrangement(arrangement);
+}
+function swapReadingPanels(first: ReadingPanel, second: ReadingPanel) {
+  if (splitReader.value) swapBibleChat();
+  else readingLayout.swapPanels(first, second);
+}
+function toggleReadingFullscreen(panel: ReadingPanel) {
+  if (panel === "bible" && !readingLayoutActive.value) {
+    if (legacyBibleFullscreen.value) shrinkBible();
+    else expandBible();
+  } else {
+    readingLayout.toggleFullscreen(panel);
+  }
+}
 function readingPanelStyle(panel: ReadingPanel) {
   return readingLayoutActive.value ? readingLayout.panelStyle(panel) : undefined;
 }
@@ -1048,8 +1081,7 @@ function openReadingPanel(panel: ReadingPanel) {
   if (panel === "bible") openBibleWorkspace();
   if (panel === "book") openBookWorkspace();
   if (panel === "study") openBibleStudy();
-  if (panel === "chat") readingLayout.chatOpen.value = true;
-  readingLayout.focus(panel);
+  if (panel === "chat") readingLayout.revealChat();
 }
 function openFourPanels() {
   readingLayout.chatOpen.value = true;
@@ -1059,7 +1091,7 @@ function openFourPanels() {
 const bookScriptureLookup = ref<BibleLookupDTO | null>(null);
 function showCommentary(location: BookLocation) {
   bookLocation.value = location;
-  openBookWorkspace();
+  if (!bookWorkspaceOpen.value) openBookWorkspace();
   readingLayout.showScriptureSplit();
 }
 function showBookScripture(lookup: BibleLookupDTO) {
@@ -5816,13 +5848,13 @@ const messageRowBindings = {
       <button class="mini-btn secondary" @click="reloadToLatestVersion">立即刷新</button>
     </section>
 
-    <ReadingWorkspaceControls v-if="readingLayoutActive"
-      :four-panel-available="bibleSplitAvailable" @four-panels="openFourPanels"
-      :panels="readingPanels" :selected="readingFullscreen || (!bibleSplitAvailable && !readingLayout.scriptureSplit.value ? readingLayout.mobilePanel.value : null)"
-      :arrangement="displayedReadingArrangement" :multiple="readingMultiple" :width="viewportWidth" :height="readingHeight"
+    <ReadingWorkspaceControls v-if="!sermonWorkspaceOpen && (readingLayoutActive || splitReader || bibleWorkspaceVisible)"
+      :split-available="bibleSplitAvailable" :panels="readingPanels" :visible-panels="readingToolbarPanels"
+      :selected="readingToolbarSelected"
+      :arrangement="displayedReadingArrangement" :resizable="readingLayoutActive && readingMultiple" :width="viewportWidth" :height="readingHeight"
       :column="readingColumnRatio" :row="readingRowRatio"
-      @open="openReadingPanel" @close="closeReadingPanel" @focus="readingLayout.focus" @fullscreen="readingLayout.toggleFullscreen"
-      @arrangement="readingLayout.setArrangement" @resize="readingLayout.resize" />
+      @four-panels="openFourPanels" @open="openReadingPanel" @close="closeReadingPanel" @focus="focusReadingPanel"
+      @fullscreen="toggleReadingFullscreen" @swap="swapReadingPanels" @arrangement="setReadingArrangement" @resize="readingLayout.resize" />
     <NoteViewerHost @chat="revealChatWorkspace" />
     <CopyworkViewerHost @chat="revealChatWorkspace" />
     <BibleWorkspace

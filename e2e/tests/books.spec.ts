@@ -9,6 +9,7 @@ import { io } from "socket.io-client";
 import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { bookShelfAction } from "../book-shelf.js";
 import { prepareChatLogin } from "../helpers/chat.js";
+import { openBibleHome } from "../helpers/bible.js";
 
 const CONTAINER = `<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -570,6 +571,14 @@ for (const { engine, flow, width } of [
       await footnote.getByRole("button", { name: "创世记 2:1", exact: true }).click();
       await expect(bible.locator('[data-verse-key="GEN-2-1"]')).toHaveClass(/target/);
       await expect(footnote).toBeHidden();
+      if (engine === "webkit") {
+        await page.locator(".reading-toolbar-reveal").tap({ position: { x: 20, y: 4 } });
+        const chatButton = page.getByRole("button", { name: "打开聊天面板", exact: true });
+        await expect(chatButton).toHaveAttribute("aria-pressed", "false");
+        await chatButton.tap();
+        await expect(page.locator(".chat-pane")).toBeVisible();
+      }
+
     } finally {
       await context.close();
       await owned?.close();
@@ -577,6 +586,80 @@ for (const { engine, flow, width } of [
     }
   });
 }
+
+test("圣经注释分屏的顶部菜单可恢复聊天并保留经文与注释", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await blockPublicNetwork(page);
+  const index = JSON.parse(fs.readFileSync(path.resolve("src/client/features/books/wiersbeIndex.json"), "utf8")) as
+    { revision: string; books: { GEN: Record<number, number[][]> } }[];
+  const { revision, books } = index[0];
+  const [, , section, paragraphIndex] = books.GEN[1][0];
+  const title = `注释分屏测试-${randomUUID().slice(0, 8)}`;
+  const zip = await JSZip.loadAsync(await buildEpub(title));
+  const sections = Array.from({ length: section }, (_, index) => index + 1);
+  const opf = await zip.file("OEBPS/content.opf")!.async("string");
+  zip.file("OEBPS/content.opf", opf
+    .replace('<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>',
+      sections.map(number => `<item id="f${number}" href="f${number}.xhtml" media-type="application/xhtml+xml"/>`).join(""))
+    .replace('<itemref idref="ch1"/>', sections.map(number => `<itemref idref="f${number}"/>`).join("")));
+  const paragraph = "创世记第一节的测试注释";
+  for (const number of sections) {
+    const body = number === section ? "<p>测试段落</p>".repeat(paragraphIndex) + `<p>${paragraph}</p>` : `<p>章节 ${number}</p>`;
+    zip.file(`OEBPS/f${number}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>测试</title></head><body>${body}</body></html>`);
+  }
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+  const upload = await request.post("/api/admin/books", { headers, multipart: {
+    file: { name: "commentary.epub", mimeType: "application/epub+zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) }
+  } });
+  expect(upload.ok()).toBe(true);
+  const { book } = await upload.json() as { book: { id: number } };
+  try {
+    // Use the real book/annotation navigation with an original fixture EPUB.
+    await page.route(/\/api\/books(?:\?.*)?$/, async route => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      const books = payload.books.map((item: { id: number }) => item.id === book.id ? { ...item, publicationRevision: revision } : item);
+      await route.fulfill({ response, json: { ...payload, books } });
+    });
+    await page.route(`**/api/books/${book.id}/progress/v2`, async route => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const payload = await response.json();
+      await route.fulfill({ response, json: { ...payload, progress: { ...payload.progress, publicationRevision: revision } } });
+    });
+    await login(page);
+    const chat = page.locator(".chat-pane");
+    const composer = chat.locator(".composer textarea");
+    await composer.fill("保留注释前的聊天草稿");
+    await openBibleHome(page);
+    const home = page.locator(".bible-home-pane.active");
+    await home.getByRole("button", { name: /^创世记/ }).click();
+    await home.locator(".bible-chapter-grid button").first().click();
+    const verse = page.locator('.bible-reader-pane.active [data-verse-key="GEN-1-1"]');
+    await verse.click();
+    await page.getByRole("button", { name: "注释", exact: true }).click();
+    const commentary = page.locator(".book-reader");
+    await expect(commentary.getByText(title, { exact: true })).toBeVisible();
+    await expect(chat).toBeHidden();
+    const reveal = page.locator(".reading-toolbar-reveal");
+    await reveal.hover();
+    const chatButton = page.getByRole("button", { name: "打开聊天面板", exact: true });
+    await expect(chatButton).toHaveAttribute("aria-pressed", "false");
+    await chatButton.click();
+    await expect(composer).toHaveValue("保留注释前的聊天草稿");
+    await expect(verse).toHaveClass(/selected/);
+    await expect(commentary).toBeVisible();
+    await reveal.hover();
+    await expect(chatButton).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(640, 150);
+    await commentary.getByRole("button", { name: "关闭注释", exact: true }).click();
+    await expect(commentary).toBeHidden();
+    await expect(verse).toHaveClass(/selected/);
+  } finally {
+    await request.delete(`/api/admin/books/${book.id}`, { headers });
+  }
+});
 
 test("WebKit 分页链接可跳回正文原页", async ({ request, baseURL }) => {
   test.setTimeout(60_000);

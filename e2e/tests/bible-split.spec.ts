@@ -205,6 +205,12 @@ test("bookshelf opens beside chat, expands and returns to split", async ({ page 
   expect(shelfBox.x + shelfBox.width).toBeCloseTo(separatorBox.x, 1);
   expect(separatorBox.x + separatorBox.width).toBeCloseTo(chatBox.x, 1);
   expect(chatBox.x + chatBox.width).toBe(1280);
+  await page.locator(".reading-toolbar-reveal").hover();
+  const moveChat = page.getByRole("button", { name: "将聊天移到前一位置" });
+  await moveChat.click();
+  await expect.poll(async () => (await chat.boundingBox())?.x).toBe(0);
+  await expect(page.getByRole("button", { name: "打开聊天面板" })).toBeFocused();
+  await page.mouse.move(640, 120);
   await page.getByRole("button", { name: "图书室全屏", exact: true }).click();
   await expect(chat).toBeHidden();
   expect((await shelf.boundingBox())!.width).toBe(1280);
@@ -243,6 +249,12 @@ test("opening the shelf inserts a third column and preserves the chat draft", as
   expect(rects[0]!.x + rects[0]!.width).toBeCloseTo(rects[1]!.x, 0);
   expect(rects[1]!.x + rects[1]!.width).toBeCloseTo(rects[2]!.x, 0);
   await expect(chat.locator(".composer textarea")).toHaveValue("三列草稿");
+  await page.locator(".reading-toolbar-reveal").hover();
+  await page.getByRole("combobox", { name: "面板排列方式" }).selectOption("side-stack");
+  const [left, top, bottom] = await Promise.all(panels.map(panel => panel.boundingBox()));
+  expect(left!.height).toBeCloseTo(top!.height + bottom!.height, 0);
+  expect(top!.x).toBe(bottom!.x);
+  expect(top!.y + top!.height).toBeCloseTo(bottom!.y, 0);
   const shelf = page.locator(".book-shelf-grid");
   if (await shelf.count()) {
     await page.mouse.move(1270, 10);
@@ -650,7 +662,7 @@ for (const engine of ["chromium", "webkit"] as const) {
   });
 }
 
-for (const width of [360, 390]) {
+for (const width of [360, 390, 450]) {
   test(`phone ${width} starts with chat and opens Bible as one full panel`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, viewport: { width, height: 844 }, screen: { width, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
     try {
@@ -663,7 +675,44 @@ for (const width of [360, 390]) {
       await expect(page.getByRole("separator", { name: "调整圣经和聊天宽度" })).toHaveCount(0);
       await expect(page.locator(".bible-workspace")).toBeVisible();
       await openReading(page);
+      const reader = page.locator(".bible-reader-pane");
+      const chapter = reader.getByRole("button", { name: "展开 A 窗格导航" });
+      await expect(chapter).toBeVisible();
+      await expect(reader.locator(".bible-pane-label")).toHaveCount(0);
+      const translation = reader.locator(".bible-translation-trigger span");
+      await expect(translation).toHaveText("和合本");
+      expect(await translation.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+      expect((await reader.locator(".bible-pane-scroll").boundingBox())!.y).toBeLessThanOrEqual(52);
       await page.screenshot({ path: `output/e2e/bible-split-phone-${width}.png` });
+      await page.touchscreen.tap(width / 2, 5);
+      const toolbar = page.getByRole("navigation", { name: "阅读面板" });
+      await expect(toolbar).toBeVisible();
+      await expect(toolbar.getByRole("button", { name: "打开聊天面板" })).toBeInViewport();
+      await page.touchscreen.tap(20, 200);
+      await expect(toolbar).toBeHidden();
+      await page.getByRole("button", { name: "添加圣经阅读窗格" }).tap();
+      await expect(reader.locator(".bible-pane-label")).toHaveText(["A", "B"]);
+      await expect(reader.first().locator(".bible-topbar")).toHaveCount(1);
+      for (const pane of [reader.first(), reader.last()]) {
+        const header = pane.locator(".bible-pane-toolbar");
+        await expect(header.getByRole("button", { name: "选择圣经译本" })).toBeVisible();
+        expect((await header.boundingBox())!.height).toBeLessThanOrEqual(52);
+        expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+      }
+      await expect(reader.last().getByLabel("选择经节", { exact: true })).toBeVisible();
+      if (width === 450) {
+        await expect(reader.first().getByLabel("选择圣经书卷")).toBeVisible();
+        await reader.first().getByLabel("选择章节", { exact: true }).selectOption("67");
+        await expect(reader.first().locator('[data-verse-key="PSA-67-1"]')).toBeVisible();
+        await expect(reader.last().getByLabel("选择章节", { exact: true })).toHaveValue("66");
+      }
+      await reader.last().getByRole("button", { name: "展开 B 窗格导航" }).tap();
+      await expect(reader.last()).toHaveClass(/active/);
+      await page.getByRole("button", { name: "分享当前阅读窗格到聊天室" }).tap();
+      await expect(reader.last()).toHaveClass(/active/);
+      await page.getByRole("dialog", { name: "分享打开的圣经" }).getByRole("button", { name: "取消" }).tap();
+      await reader.last().getByRole("button", { name: "关闭 B 窗格" }).tap();
+      await expect(reader).toHaveCount(1);
       await page.getByRole("button", { name: "关闭圣经", exact: true }).click();
       await expect(page.locator(".chat-pane")).toBeVisible();
       await page.setViewportSize({ width: 844, height: width });
@@ -780,6 +829,18 @@ for (const engine of ["chromium", "webkit"] as const) {
       await chat.getByRole("button", { name: "发送", exact: true }).click();
       await expect(composer).toHaveValue("");
       await expect.poll(async () => (await chatState(page)).contents.includes("四屏聊天草稿")).toBe(true);
+      const reveal = page.locator(".reading-toolbar-reveal");
+      await reveal.hover();
+      const order = page.getByRole("group", { name: "调整窗格顺序" });
+      await order.getByTitle("拖动聊天以交换位置").dragTo(order.getByTitle("拖动圣经以交换位置"));
+      await expect.poll(async () => (await chat.boundingBox())?.x).toBe(0);
+      await expect.poll(async () => (await chat.boundingBox())?.y).toBe(0);
+      const moveChat = order.getByRole("button", { name: "将聊天移到后一位置" });
+      await expect(moveChat).toBeVisible();
+      await moveChat.focus();
+      await moveChat.press("Enter");
+      await expect.poll(async () => (await chat.boundingBox())?.x).toBeGreaterThan(0);
+      await expect.poll(async () => (await study.boundingBox())?.x).toBe(0);
       const divider = page.getByRole("separator", { name: "调整面板左右比例", exact: true });
       await divider.focus(); await divider.press("ArrowRight");
       await expect(divider).toHaveAttribute("aria-valuenow", "52");
@@ -792,6 +853,8 @@ for (const engine of ["chromium", "webkit"] as const) {
       await page.screenshot({ path: info.outputPath(`four-panels-${engine}.png`) });
       await page.reload();
       for (const panel of [bible, study, book, chat]) await expect(panel).toBeVisible();
+      await expect.poll(async () => (await study.boundingBox())?.x).toBe(0);
+      await expect.poll(async () => (await chat.boundingBox())?.y).toBe(0);
       await expect(divider).toHaveAttribute("aria-valuenow", "52");
       await page.locator(".reading-toolbar-reveal").hover();
       await expect(arrangement).toHaveValue("grid");
@@ -849,6 +912,8 @@ for (const engine of ["chromium", "webkit"] as const) {
       await expect(toolbar).toBeHidden();
       await page.mouse.move(500, 7);
       await expect(toolbar).toBeVisible();
+      expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(44);
+      await expect(toolbar.locator(".reading-tab.visible .tab-name")).toHaveText(["圣经", "书架", "聊天"]);
       await page.mouse.move(500, 20);
       await expect(toolbar).toBeVisible();
       await page.mouse.move(500, 80);

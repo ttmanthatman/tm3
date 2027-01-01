@@ -8,6 +8,7 @@ const app = fs.readFileSync(new URL("./App.vue", import.meta.url), "utf8");
 const store = fs.readFileSync(new URL("./store.ts", import.meta.url), "utf8");
 const lyricsHeader = fs.readFileSync(new URL("./components/MusicLyricsHeader.vue", import.meta.url), "utf8");
 const bibleWorkspace = fs.readFileSync(new URL("./components/BibleWorkspace.vue", import.meta.url), "utf8");
+const bibleToolbarActions = fs.readFileSync(new URL("./features/bible/BibleToolbarActions.vue", import.meta.url), "utf8");
 const bibleHomePane = fs.readFileSync(new URL("./features/bible/BibleHomePane.vue", import.meta.url), "utf8");
 const biblePreferencesDialog = fs.readFileSync(new URL("./features/bible/BiblePreferencesDialog.vue", import.meta.url), "utf8");
 const bibleSearchHistory = fs.readFileSync(new URL("./features/bible/BibleSearchHistory.vue", import.meta.url), "utf8");
@@ -145,7 +146,10 @@ test("Bible minus-one workspace keeps both search modes and the full catalog ava
 
 test("Bible reader offers per-pane jumps and replaces the resource glyph with split controls", () => {
   assert.match(bibleReaderPane, /aria-label="选择圣经书卷"[\s\S]*?aria-label="选择章节"[\s\S]*?aria-label="选择经节"/);
-  assert.match(bibleWorkspace, /aria-label="panes\.length >= MAX_BIBLE_PANES[\s\S]*?<PanelsTopLeft/);
+  assert.match(bibleWorkspace, /paneCount: panes\.value\.length[\s\S]*?#workspaceTools>[\s\S]*?<BibleToolbarActions/);
+  assert.match(bibleReaderPane, /class="bible-pane-toolbar"[\s\S]*?<slot name="workspaceTools"/);
+  assert.match(bibleToolbarActions, /:disabled="paneCount >= MAX_BIBLE_PANES"[\s\S]*?aria-label="paneCount >= MAX_BIBLE_PANES[\s\S]*?<PanelsTopLeft/);
+  assert.doesNotMatch(bibleToolbarActions, />资</);
   assert.doesNotMatch(bibleWorkspace, />资</);
   assert.match(bibleWorkspace, /MAX_BIBLE_PANES[\s\S]*?BibleReaderPane[\s\S]*?bible-pane-separator/);
   assert.match(bibleReaderPane, /suppressReaderScrollUntil = Date\.now\(\) \+ 500/);

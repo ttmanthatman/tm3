@@ -1370,7 +1370,7 @@ defineExpose({ reload: loadShelf });
           <button v-if="splitAvailable" class="book-bar-btn" type="button" :aria-label="fullscreenLabel" :title="fullscreenLabel" @click="emit('toggle-fullscreen')">
             <Maximize2 v-if="split" :size="19" /><Minimize2 v-else :size="19" />
           </button>
-          <button v-if="scriptureSplit && initialLocation?.commentary" class="book-bar-btn" type="button" aria-label="关闭注释" @click="emitClose"><X :size="17" /></button>
+          <button v-if="initialLocation?.commentary && initialLocation.bookId === activeBook?.id" class="book-bar-btn" type="button" aria-label="关闭注释" @click="emitClose"><X :size="17" /></button>
           <button v-else class="book-bar-btn" type="button" @click="emitClose"><MessagesSquare :size="17" /> 聊天室</button>
         </div>
         </div>

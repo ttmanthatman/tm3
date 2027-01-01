@@ -32,4 +32,4 @@
 }
 .app-shell.reading-layout:has(.modal-shell) > .reading-divider { visibility: hidden; }
 
-.app-shell.reading-layout:has(.modal-shell) > .reading-toolbar-reveal { display: none; }
+.app-shell:has(.modal-shell) > .reading-toolbar-reveal { display: none; }

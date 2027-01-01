@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Home, MoreHorizontal, BookOpenText, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
+import { Home, ChevronDown, BookOpenText, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
 import type {
   BibleBookCatalogDTO,
   BibleCatalogDTO,
@@ -652,23 +652,26 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
     :style="{ '--bible-font-size': `${fontSize}px` }"
     @pointerdown="emit('activate', paneId)"
   >
-    <header class="bible-pane-toolbar" :class="{ expanded: navigationOpen, 'has-highlight': targetVerse || linkedTargetVerseKeys.size || selectedVerseKeys.size }" data-no-bible-swipe @keydown.esc.stop="navigationOpen = false">
+    <header class="bible-pane-toolbar" :class="{ 'bible-topbar': !!$slots.workspaceTools, expanded: navigationOpen }" data-no-bible-swipe @keydown.esc.stop="navigationOpen = false">
+      <slot name="workspaceClose" />
       <button type="button" class="bible-pane-icon" :aria-label="`${label} 窗格目录`" @click="emit('home')"><Home :size="17" /></button>
-      <button type="button" class="bible-pane-navigation" :aria-label="`${navigationOpen ? '收起' : '展开'} ${label} 窗格导航`" :aria-expanded="navigationOpen" @click="navigationOpen = !navigationOpen"><span>{{ readerBook.name }} {{ visibleChapter }}章</span><MoreHorizontal :size="18" /></button>
       <button type="button" class="bible-pane-icon" :disabled="!backStack.length && !canGoBack" aria-label="返回" title="返回" @click.stop="goBack"><ArrowLeft :size="17" /></button>
-      <nav class="bible-pane-jumps" :aria-label="`${label} 窗格经文跳转`">
-        <BibleTranslationSelect :model-value="translation" :translations="catalog.translations" label="选择圣经译本" @update:model-value="changeTranslation" />
-        <select :value="readerBook.code" aria-label="选择圣经书卷" @change="jumpToBook">
-          <option v-for="book in allBooks" :key="book.code" :value="book.code">{{ book.name }}</option>
-        </select>
-        <select :value="visibleChapter" aria-label="选择章节" @change="jumpToChapter">
-          <option v-for="chapter in readerBook.chapterCount" :key="chapter" :value="chapter">{{ chapter }}章</option>
-        </select>
-        <select :value="jumpVerse" :disabled="!visibleChapterVerseNumbers.length" aria-label="选择经节" @change="jumpToVerse">
-          <option value="">节</option>
-          <option v-for="verse in visibleChapterVerseNumbers" :key="verse" :value="verse">{{ verse }}节</option>
-        </select>
-      </nav>
+      <div class="bible-pane-shortcuts">
+        <nav class="bible-pane-jumps" :aria-label="`${label} 窗格经文跳转`">
+          <BibleTranslationSelect :model-value="translation" :translations="catalog.translations" label="选择圣经译本" @update:model-value="changeTranslation" />
+          <select :value="readerBook.code" aria-label="选择圣经书卷" @change="jumpToBook">
+            <option v-for="book in allBooks" :key="book.code" :value="book.code">{{ book.name }}</option>
+          </select>
+          <select :value="visibleChapter" aria-label="选择章节" @change="jumpToChapter">
+            <option v-for="chapter in readerBook.chapterCount" :key="chapter" :value="chapter">{{ chapter }}章</option>
+          </select>
+          <select :value="jumpVerse" :disabled="!visibleChapterVerseNumbers.length" aria-label="选择经节" @change="jumpToVerse">
+            <option value="">节</option>
+            <option v-for="verse in visibleChapterVerseNumbers" :key="verse" :value="verse">{{ verse }}节</option>
+          </select>
+        </nav>
+        <button type="button" class="bible-pane-navigation" :aria-label="`${navigationOpen ? '收起' : '展开'} ${label} 窗格导航`" :aria-expanded="navigationOpen" @click="navigationOpen = !navigationOpen"><span>{{ readerBook.name }} {{ visibleChapter }}章</span><ChevronDown :size="18" /></button>
+      </div>
       <button
         type="button"
         class="bible-pane-icon receiver"
@@ -680,7 +683,8 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
       ><Link2 :size="16" /></button>
       <button v-if="targetVerse || linkedTargetVerseKeys.size || selectedVerseKeys.size" type="button" class="bible-pane-icon" aria-label="清除经文高亮" title="清除经文高亮" @click.stop="clearVerseSelection()"><Eraser :size="16" /></button>
       <button v-if="canClose" type="button" class="bible-pane-icon close" :aria-label="`关闭 ${label} 窗格`" @click.stop="emit('close', paneId)"><X :size="16" /></button>
-      <span class="bible-pane-label" :title="`${label} 窗格`">{{ label }}</span>
+      <span v-if="canClose" class="bible-pane-label" :title="`${label} 窗格`">{{ label }}</span>
+      <slot name="workspaceTools" />
     </header>
 
     <main ref="readerScroll" class="bible-pane-scroll" @scroll.passive="handleReaderScroll"
@@ -780,11 +784,17 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
 .bible-reader-pane { container-type: inline-size; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; background: var(--skin-bible, #f3ecde); box-shadow: inset 0 0 0 1px transparent; }
 .bible-reader-pane.active { box-shadow: inset 0 0 0 1px rgba(205, 126, 42, .5); }
 .bible-reader-pane.receiving { box-shadow: inset 0 0 0 2px rgba(220, 125, 31, .72); }
+.bible-pane-shortcuts { display: contents; }
 .bible-pane-navigation { display: none; }
-.bible-pane-toolbar { min-width: 0; min-height: 44px; padding: 5px 7px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; border-bottom: 1px solid rgba(104, 76, 45, .16); background: var(--skin-bible, rgba(250, 246, 237, .98)); }
-.bible-pane-toolbar.has-highlight { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto; }
-.bible-pane-jumps { min-width: 0; display: grid; grid-template-columns: minmax(62px, .85fr) minmax(0, 1.3fr) minmax(48px, .7fr) minmax(43px, .62fr); gap: 3px; }
+.bible-pane-toolbar.bible-topbar {
+  min-height: var(--bible-topbar-height);
+  padding-top: calc(4px + var(--safe-top));
+}
+.bible-pane-toolbar { min-width: 0; min-height: 44px; padding: 5px 7px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid rgba(104, 76, 45, .16); background: var(--skin-bible, rgba(250, 246, 237, .98)); }
+.bible-pane-jumps { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(62px, .85fr) minmax(0, 1.3fr) minmax(48px, .7fr) minmax(43px, .62fr); gap: 3px; }
 .bible-pane-jumps :deep(.bible-translation-trigger) { width: 100%; min-height: 32px; height: 32px; padding: 0 4px; gap: 3px; font-size: 12px; }
+.bible-pane-jumps :deep(.bible-translation-trigger span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bible-pane-jumps :deep(.bible-translation-trigger svg) { flex-shrink: 0; }
 .bible-pane-jumps select { min-width: 0; height: 32px; border: 1px solid rgba(128, 97, 63, .24); border-radius: 7px; padding: 0 4px; color: #5e452f; background: #fffaf1; font: inherit; font-size: 12px; font-weight: 700; }
 .bible-pane-icon { width: 32px; height: 32px; border: 0; border-radius: 7px; padding: 0; color: #725537; background: rgba(128, 97, 63, .09); display: grid; place-items: center; cursor: pointer; }
 .bible-pane-icon:disabled { opacity: .28; cursor: default; }
@@ -839,7 +849,7 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
 .bible-pane-action-buttons button.bible-pane-audio-play.through { background: #2f9e44; }
 .bible-pane-action-buttons button.bible-pane-audio-play.through:hover { background: #268a3b; }
 @container (max-width: 600px) {
-  .bible-pane-toolbar { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; padding: 4px; }
+  .bible-pane-toolbar { padding: 4px; }
   .bible-pane-icon { width: 29px; height: 30px; }
   .bible-pane-jumps select { height: 30px; padding: 0 2px; font-size: 11px; }
   .bible-pane-label { width: 22px; }
@@ -851,16 +861,50 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
   .bible-pane-action-buttons.with-commentary { display: flex; flex-wrap: wrap; }
   .bible-pane-action-buttons.with-commentary button { flex: 1 0 auto; white-space: nowrap; }
 }
-@container (max-width: 420px) {
-  .bible-pane-toolbar, .bible-pane-toolbar.has-highlight { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(32px, auto); gap: 5px; }
-  .bible-pane-navigation { grid-column: 1 / 4; grid-row: 1; min-width: 0; min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 4px; border: 0; border-radius: 7px; padding: 0 6px; color: #5e452f; background: rgba(128, 97, 63, .09); font: inherit; font-size: 12px; cursor: pointer; }
+@container (max-width: 560px) {
+  .bible-pane-toolbar { flex-wrap: wrap; }
+  .bible-pane-navigation { flex: 1; min-width: 0; min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 4px; border: 0; border-radius: 7px; padding: 0 8px; color: #5e452f; background: rgba(128, 97, 63, .09); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .bible-pane-icon { order: 2; flex: 1; height: 36px; }
   .bible-pane-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bible-pane-navigation svg { flex-shrink: 0; }
-  .bible-pane-label { grid-column: 4; grid-row: 1; }
-  .bible-pane-toolbar:not(.expanded) .bible-pane-jumps, .bible-pane-toolbar:not(.expanded) .bible-pane-icon { display: none; }
-  .bible-pane-jumps { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .bible-pane-navigation[aria-expanded=true] svg { transform: rotate(180deg); }
+  .bible-pane-toolbar:not(.expanded) .bible-pane-icon { display: none; }
+  .bible-pane-toolbar:not(.expanded) .bible-pane-shortcuts {
+    container: shortcuts / inline-size;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+  }
+  .bible-pane-jumps { order: 1; flex: 0 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .bible-pane-jumps select { height: 36px; font-size: 12px; }
-  .bible-pane-icon { grid-row: auto; width: 100%; height: 32px; }
+}
+/* Only the space left after workspace tools and the pane label can host shortcuts. */
+@container shortcuts (width < 174px) {
+  .bible-pane-jumps { display: none; }
+}
+@container shortcuts (width >= 174px) {
+  .bible-pane-jumps { order: 0; flex: 1; grid-template-columns: minmax(66px, 1fr) minmax(0, 1.35fr) 60px 54px; gap: 3px; }
+  .bible-pane-jumps :deep(.bible-translation-trigger) { height: 36px; }
+}
+@container shortcuts (174px <= width < 246px) {
+  .bible-pane-jumps { flex: 0 0 38%; grid-template-columns: minmax(0, 1fr); }
+  .bible-pane-jumps select { display: none; }
+  .bible-pane-navigation { font-size: 13px; padding-inline: 5px; }
+}
+@container shortcuts (246px <= width < 322px) {
+  .bible-pane-jumps { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 56px; }
+  .bible-pane-jumps select:last-child { display: none; }
+}
+@container shortcuts (width >= 246px) {
+  .bible-pane-navigation { flex: 0 0 32px; padding: 0; justify-content: center; }
+  .bible-pane-navigation span { display: none; }
+}
+@media (max-width: 760px) {
+  .bible-pane-toolbar.bible-topbar { min-height: calc(48px + var(--safe-top)); padding-inline: 5px; }
+}
+@container (max-width: 420px) {
   .bible-pane-action-buttons { display: flex; flex-wrap: wrap; }
   .bible-pane-action-buttons button { flex: 1 0 auto; white-space: nowrap; min-height: 36px; }
   .bible-pane-action-buttons.with-commentary button { flex-direction: column; gap: 2px; padding: 4px 3px; min-height: 42px; }
