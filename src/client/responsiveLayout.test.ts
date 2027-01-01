@@ -835,7 +835,7 @@ test("AppModal hosts the forward dialog and ConfirmDialog owns the channel confi
   assert.match(appModal, /aria-modal="true"/);
   assert.match(appModal, /class="modal-head"/);
   assert.match(appModal, /small-modal/);
-  assert.match(appModal, /@click\.self="requestClose"/);
+  assert.match(appModal, /v-backdrop-click="requestClose"/);
   assert.match(appModal, /sharedModalStack\(\)\.register/);
   assert.match(modalStack, /event\.key === "Escape"/);
   assert.match(modalStack, /event\.isComposing/);
@@ -1182,7 +1182,7 @@ test("mobile settings categories run horizontally across the top", () => {
 test("pinned editor is a compact single-column dialog without a visible title bar", () => {
   assert.match(app, /<PinnedMessageEditor\s+v-if="showPinnedEditor"[\s\S]*?@close="showPinnedEditor = false"[\s\S]*?@save="savePinnedEditor"[\s\S]*?@clear="clearPinned"/);
   assert.match(pinnedMessageEditor, /aria-label="编辑置顶消息"[\s\S]*?class="small-modal pinned-editor-modal"/);
-  assert.match(pinnedMessageEditor, /<section[\s\S]*?class="modal-shell"[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-label="编辑置顶消息"[\s\S]*?@click\.self="emit\('close'\)"/);
+  assert.match(pinnedMessageEditor, /<section[\s\S]*?class="modal-shell"[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-label="编辑置顶消息"[\s\S]*?v-backdrop-click="\(\) => \{ emit\('close'\); \}"/);
   assert.doesNotMatch(pinnedMessageEditor, /<strong>编辑置顶消息<\/strong>/);
   assert.match(pinnedMessageEditor, /class="pinned-editor-block-actions"/);
   assert.match(pinnedMessageEditor, /添加文字/);
@@ -1324,7 +1324,7 @@ test("score pages can be managed individually and paged in preview", () => {
 test("prayer update editor dialog lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<PrayerUpdateEditor\s+v-if="pendingPrayerUpdate"[\s\S]*?@close="closePrayerUpdateEditor"[\s\S]*?@submit="publishPrayerUpdate"/);
   assert.doesNotMatch(app, /prayer-update-modal/);
-  assert.match(prayerUpdateEditor, /<section class="modal-shell" @mousedown\.self="emit\('close'\)">/);
+  assert.match(prayerUpdateEditor, /<section class="modal-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(prayerUpdateEditor, /<form class="small-modal prayer-update-modal" @submit\.prevent="emit\('submit'\)">/);
   assert.match(prayerUpdateEditor, /closeLabel: "关闭最新动态编辑"/);
   assert.match(prayerUpdateEditor, /:aria-label="closeLabel"/);
@@ -1338,7 +1338,7 @@ test("prayer update editor dialog lives outside App.vue with the modal-shell con
 test("channel editor dialog lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<ChannelEditorDialog\s+v-if="showChannelEditor"[\s\S]*?@close="closeChannelEditor"[\s\S]*?@submit="saveChannelEditor"/);
   assert.doesNotMatch(app, /channel-editor-modal/);
-  assert.match(channelEditorDialog, /<section class="modal-shell" @click\.self="emit\('close'\)">/);
+  assert.match(channelEditorDialog, /<section class="modal-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(channelEditorDialog, /<form class="small-modal channel-editor-modal" @submit\.prevent="emit\('submit'\)">/);
   assert.match(channelEditorDialog, /aria-label="关闭频道设置"/);
   assert.match(channelEditorDialog, /channel-editor-icon-picker upload-icon-trigger/);
@@ -1350,7 +1350,7 @@ test("channel editor dialog lives outside App.vue with the modal-shell contract 
 test("member picker dialog lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<MemberPickerDialog\s+v-if="memberPickerOpen"[\s\S]*?@close="closeMemberPicker"[\s\S]*?@submit="addSelectedMembers"[\s\S]*?@toggle="toggleMemberPickerAccount"/);
   assert.doesNotMatch(app, /v-if="memberPickerOpen" class="modal-shell"/);
-  assert.match(memberPickerDialog, /<section class="modal-shell" @click\.self="emit\('close'\)">/);
+  assert.match(memberPickerDialog, /<section class="modal-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(memberPickerDialog, /<form class="small-modal member-picker-modal" @submit\.prevent="emit\('submit'\)">/);
   assert.match(memberPickerDialog, /aria-label="关闭添加成员"/);
   assert.match(memberPickerDialog, /class="member-picker-row"[\s\S]*?selected: selectedIds\.includes\(candidateKey\(candidate\)\)/);
@@ -1363,7 +1363,7 @@ test("owner transfer dialog lives outside App.vue with the modal-shell contract 
   assert.match(app, /<OwnerTransferDialog\s+v-if="ownerTransferOpen"[\s\S]*?@close="closeOwnerTransfer"[\s\S]*?@submit="transferOwnedChannelAndLeave"/);
   assert.doesNotMatch(app, /v-if="ownerTransferOpen" class="modal-shell"/);
   assert.doesNotMatch(app, /member-picker-modal/);
-  assert.match(ownerTransferDialog, /<section class="modal-shell" @click\.self="emit\('close'\)">/);
+  assert.match(ownerTransferDialog, /<section class="modal-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(ownerTransferDialog, /<form class="small-modal member-picker-modal" @submit\.prevent="emit\('submit'\)">/);
   assert.match(ownerTransferDialog, /aria-label="关闭负责人移交"/);
   assert.match(ownerTransferDialog, /class="owner-transfer-note"/);
@@ -1375,7 +1375,7 @@ test("owner transfer dialog lives outside App.vue with the modal-shell contract 
 test("notification prompt dialog lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<NotificationPromptDialog\s+v-if="notificationPromptOpen"[\s\S]*?@send-test="sendTestNotification"[\s\S]*?@enable="enableNotifications"/);
   assert.doesNotMatch(app, /notification-check-modal/);
-  assert.match(notificationPromptDialog, /<section class="modal-shell" @click\.self="emit\('close'\)">/);
+  assert.match(notificationPromptDialog, /<section class="modal-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(notificationPromptDialog, /aria-label="关闭通知体检"/);
   assert.match(notificationPromptDialog, /class="notification-check-bell"[\s\S]*?level-\$\{nudgeLevel\}/);
   assert.match(notificationPromptDialog, /发送测试通知/);
@@ -1386,7 +1386,7 @@ test("notification prompt dialog lives outside App.vue with the modal-shell cont
 test("appearance image picker dialog lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<AppearanceImagePicker\s+v-if="appearanceImagePicker"[\s\S]*?@close="closeAppearanceImagePicker"[\s\S]*?@select="selectAppearanceImage"/);
   assert.doesNotMatch(app, /appearance-picker-modal/);
-  assert.match(appearanceImagePicker, /<section class="modal-shell appearance-picker-shell" @click\.self="emit\('close'\)">/);
+  assert.match(appearanceImagePicker, /<section class="modal-shell appearance-picker-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(appearanceImagePicker, /aria-label="关闭图片选择"/);
   assert.match(appearanceImagePicker, /aria-label="图片显示方式"/);
   assert.match(appearanceImagePicker, /class="appearance-picker-current"/);
@@ -1397,7 +1397,7 @@ test("appearance image picker dialog lives outside App.vue with the modal-shell 
 test("forward action sheet lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<ForwardActionSheet\s+v-if="forwardActionSheetOpen"[\s\S]*?@close="forwardActionSheetOpen = false"[\s\S]*?@choose="chooseForwardMode"/);
   assert.doesNotMatch(app, /forward-action-sheet/);
-  assert.match(forwardActionSheet, /<section class="modal-shell forward-sheet-shell" @click\.self="emit\('close'\)">/);
+  assert.match(forwardActionSheet, /<section class="modal-shell forward-sheet-shell" v-backdrop-click="\(\) => \{ emit\('close'\); \}">/);
   assert.match(forwardActionSheet, /class="forward-action-sheet" role="dialog" aria-label="选择转发方式"/);
   assert.match(forwardActionSheet, /emit\('choose', 'separate'\)[\s\S]*?逐条转发/);
   assert.match(forwardActionSheet, /emit\('choose', 'merged'\)[\s\S]*?合并转发/);
@@ -1407,7 +1407,7 @@ test("forward action sheet lives outside App.vue with the modal-shell contract i
 test("media preview modal lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<MediaPreviewModal\s+v-if="previewMessage"[\s\S]*?@close="closePreviewMessage"[\s\S]*?@shift-score="shiftMusicScorePreview"/);
   assert.doesNotMatch(app, /media-preview-modal/);
-  assert.match(mediaPreviewModal, /<section[\s\S]*?class="modal-shell media-preview-shell"[\s\S]*?:class="\{ image: message\.type === 'image', video: isVideoMessage\(message\), score: pinnedImage\?\.score \}"[\s\S]*?@click\.self="emit\('close'\)"[\s\S]*?>/);
+  assert.match(mediaPreviewModal, /<section[\s\S]*?class="modal-shell media-preview-shell"[\s\S]*?:class="\{ image: message\.type === 'image', video: isVideoMessage\(message\), score: pinnedImage\?\.score \}"[\s\S]*?v-backdrop-click="\(\) => \{ emit\('close'\); \}"[\s\S]*?>/);
   assert.match(mediaPreviewModal, /aria-label="关闭预览"/);
   assert.match(mediaPreviewModal, /class="media-preview-video"[\s\S]*?controls[\s\S]*?autoplay[\s\S]*?playsinline/);
   assert.match(mediaPreviewModal, /<PdfViewer[\s\S]*?@close="emit\('close'\)"/);
@@ -1416,7 +1416,7 @@ test("media preview modal lives outside App.vue with the modal-shell contract in
 test("pinned message viewer lives outside App.vue with the modal-shell contract intact", () => {
   assert.match(app, /<PinnedMessageViewer\s+v-if="!showingFavoriteSurface && visiblePinned && pinnedExpanded"[\s\S]*?@close="pinnedExpanded = false"[\s\S]*?@ack="collapsePinned"[\s\S]*?@open-image="openPinnedImage"/);
   assert.doesNotMatch(app, /pinned-view-modal/);
-  assert.match(pinnedMessageViewer, /<section[\s\S]*?class="modal-shell pinned-view-shell"[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-label="置顶消息"[\s\S]*?@click\.self="emit\('close'\)"[\s\S]*?>/);
+  assert.match(pinnedMessageViewer, /<section[\s\S]*?class="modal-shell pinned-view-shell"[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"[\s\S]*?aria-label="置顶消息"[\s\S]*?v-backdrop-click="\(\) => \{ emit\('close'\); \}"[\s\S]*?>/);
   assert.match(pinnedMessageViewer, /class="pinned-view-head"[\s\S]*?\{\{ pinnedText \}\}[\s\S]*?\{\{ pinnedSummary \}\}/);
   assert.match(pinnedMessageViewer, /class="pin-card-body pinned-view-body"/);
   assert.match(pinnedMessageViewer, /class="primary-btn pinned-ack-btn"[\s\S]*?朕知道了/);

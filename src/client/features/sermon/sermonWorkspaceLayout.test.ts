@@ -125,7 +125,7 @@ test("stage hides text badges and puts centered scripture references after the b
 test("presenter preview and audience long press expose local scripture context", () => {
   assert.match(workspace, /sermon-context-preview[\s\S]*?<SermonContextPanel :verses="previewItem\?\.verses \|\| \[\]" compact/);
   assert.match(stage, /setTimeout\(\(\) => \{[\s\S]*?emit\("verse-hold", verse\)[\s\S]*?\}, 520\)/);
-  assert.match(overlay, /@click\.self="contextVerses = \[\]"[\s\S]*?enable-verse-hold[\s\S]*?@verse-hold="showContext"/);
+  assert.match(overlay, /v-backdrop-click="\(\) => \{ contextVerses = \[\]; \}"[\s\S]*?enable-verse-hold[\s\S]*?@verse-hold="showContext"/);
   assert.match(contextPanel, /\/api\/bible\/catalog/);
   assert.match(contextPanel, /\/api\/bible\/chapter\?book=/);
   assert.match(contextPanel, /@scroll\.passive="handleContextScroll"/);
