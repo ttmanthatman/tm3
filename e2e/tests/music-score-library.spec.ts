@@ -41,7 +41,7 @@ const scores: (MusicScoreDTO & { trackId: number | null; trackTitle: string })[]
     { id: 5012, scoreId: 501, pageIndex: 1, fileName: "平安第2页.png", fileSize: 1200, width: 800, height: 1120 }
   ] },
   { id: 502, title: "盼望 · 钢琴谱", kind: "pdf", trackId: null, trackTitle: "", pages: [
-    { id: 5021, scoreId: 502, pageIndex: 0, fileName: "盼望钢琴谱.pdf", fileSize: pdf.length, width: 0, height: 0 }
+    { id: 5021, scoreId: 502, pageIndex: 0, fileName: "盼望鋼琴譜原檔.pdf", fileSize: pdf.length, width: 0, height: 0 }
   ] },
   { id: 503, title: "恩典 · 单页简谱", kind: "image", trackId: 53, trackTitle: "奇异恩典", pages: [
     { id: 5031, scoreId: 503, pageIndex: 0, fileName: "恩典单页.png", fileSize: 1200, width: 800, height: 1120 }
@@ -256,10 +256,12 @@ test("score search filters locally, distinguishes no matches and recovers from l
   await expect(library(page).getByRole("button", { name: /平安之歌/ })).toBeVisible();
   const reads = state.listReads;
   const search = library(page).getByRole("searchbox", { name: "搜索歌谱", exact: true });
-  await search.fill("奇异恩典");
+  await search.fill("奇異恩典");
   await expect(library(page).getByRole("button", { name: /奇异恩典/ })).toBeVisible();
   await expect(library(page).getByRole("button", { name: /平安之歌/ })).toHaveCount(0);
-  await search.fill("钢琴");
+  await search.fill("鋼琴譜");
+  await expect(library(page).getByRole("button", { name: /盼望 · 钢琴谱/ })).toBeVisible();
+  await search.fill("钢琴譜原档");
   await expect(library(page).getByRole("button", { name: /盼望 · 钢琴谱/ })).toBeVisible();
   await search.fill("不存在的歌谱");
   await expect(library(page).getByText(/没有.*歌谱|未找到.*歌谱|暂无.*歌谱/)).toBeVisible();
@@ -423,7 +425,7 @@ test("edition search, projection, keyboard navigation and original preview stay 
   } }));
   await library(page).getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByText("打开测试歌谱").click();
-  await page.getByLabel("搜索歌谱").fill("测试词位");
+  await page.getByLabel("搜索歌谱").fill("測試詞位");
   await expect(library(page).locator("article")).toHaveCount(1);
   await page.getByLabel("搜索歌谱").fill("#503");
   await page.getByText("简谱与投影").click();

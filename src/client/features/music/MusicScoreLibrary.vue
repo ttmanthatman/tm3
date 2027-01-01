@@ -5,6 +5,7 @@ import type { ChannelDTO, MusicScoreLibraryEntryDTO } from "@shared/types";
 import { api, authHeaders, getToken } from "../../api";
 import AppModal from "../../components/ui/AppModal.vue";
 import { fetchBlobWithProgress, saveBlob } from "../files/transfer";
+import { createChineseSearchMatcher } from "./chineseSearch";
 
 const MusicScorePreview = defineAsyncComponent(() => import("./MusicScorePreview.vue"));
 const ScoreEditionViewer = defineAsyncComponent(() => import("./ScoreEditionViewer.vue"));
@@ -42,8 +43,9 @@ const previewScore = computed(() => selectedScore.value ? { ...selectedScore.val
 const lifetime = new AbortController();
 let downloadAbort: AbortController | null = null;
 const visibleScores = computed(() => {
-  const text = query.value.trim().toLocaleLowerCase();
+  const text = query.value.trim();
   const number = /^#?(\d+)$/.exec(text);
+  const matches = createChineseSearchMatcher(text);
   return scores.value.filter(score => {
     const edition = score.edition;
     if (filter.value === "melody" && !edition?.melody) return false;
@@ -53,7 +55,7 @@ const visibleScores = computed(() => {
     if (number && text.startsWith("#")) return score.id === Number(number[1]);
     if (number && score.id === Number(number[1])) return true;
     return !text || [score.title, score.trackTitle, edition?.search ?? "", ...score.pages.map(page => page.fileName)]
-      .some(value => value.toLocaleLowerCase().includes(text));
+      .some(matches);
   });
 });
 const shareableChannels = computed(() => channels.value.filter(channel =>

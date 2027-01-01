@@ -43,6 +43,7 @@ import { bookTextModel } from "../features/books/bookTextModel";
 import { useBookPanelGeometry } from "../features/books/useBookPanelGeometry";
 import { paginatedSpan, useBookActivity } from "../features/books/useBookActivity";
 import { useBookProgress } from "../features/books/useBookProgress";
+import { useBookShelfSort } from "../features/books/useBookShelfSort";
 import { useBookFileDownload } from "../features/books/useBookFileDownload";
 import BookAudiobookControls from "../features/books/BookAudiobookControls.vue";
 import { useAudiobook } from "../features/books/useAudiobook";
@@ -179,10 +180,9 @@ const emit = defineEmits<{
 
 const STYLE_KEY = "book-reader-style";
 const LOCAL_PROGRESS_PREFIX = "book-progress.";
-// 记录上次阅读的书，返回图书室时自动打开并恢复进度
-const LAST_READ_KEY = "book-last-read";
 
 const books = ref<BookDTO[]>([]);
+const { sort: shelfSort, sortedBooks, recordOpen, lastOpenedBookId } = useBookShelfSort(books, () => store.account?.id);
 const shelfLoading = ref(true);
 const shelfError = ref("");
 const downloadError = ref("");
@@ -427,7 +427,7 @@ function cachedProgress(book: BookDTO): number {
   return Number.isFinite(value) && value > 0.005 && value < 0.995 ? value : 0;
 }
 
-const sortedBooks = computed(() => {
+const narrationBooks = computed(() => {
   return [...books.value].sort((a, b) => {
     const pa = cachedProgress(a);
     const pb = cachedProgress(b);
@@ -680,7 +680,7 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
     readerOpen.value = true;
     invitation.value = null;
     invitationNotice.value = "";
-    localStorage.setItem(`${LAST_READ_KEY}.${store.account?.id ?? "guest"}`, String(book.id));
+    recordOpen(book.id);
     if (style.value.flow === "paginated") window.addEventListener("resize", onReaderResize);
   } catch (error) {
     if (disposed || request !== openSequence) return;
@@ -1219,9 +1219,7 @@ void loadShelf().then(() => {
   if (invitation.value) { void openInvitation(); return; }
   // 返回图书室自动打开上次读的书；进度恢复走既有 cachedProgress 逻辑。
   // 书被删除（不在书架）时留在书架页。
-  const raw = localStorage.getItem(`${LAST_READ_KEY}.${store.account?.id ?? "guest"}`);
-  const id = raw === null ? Number.NaN : Number(raw);
-  const book = Number.isFinite(id) ? books.value.find((b) => b.id === id) : undefined;
+  const book = books.value.find(b => b.id === lastOpenedBookId.value);
   if (book && bookDownloadState(book) === "ready") void openBook(book);
 });
 
@@ -1277,7 +1275,7 @@ defineExpose({ reload: loadShelf });
         {{ narrationError }} <button class="book-btn" type="button" @click="emit('refresh-narrations')">重试</button>
       </p>
       <BookNarrationManager v-if="shelfTab === 'narration' && store.account?.isAdmin && !shelfLoading && !shelfError"
-        :books="sortedBooks" :narrations="narrations" :upload-busy="narrationBusy"
+        :books="narrationBooks" :narrations="narrations" :upload-busy="narrationBusy"
         @upload="uploadNarration" @play="playNarration" @refresh="emit('refresh-narrations')" />
       <p v-if="downloadError || fileDownloadError" class="book-download-error" role="alert">{{ downloadError || fileDownloadError }}</p>
       <p v-if="invitationNotice" class="book-invitation-notice" role="status">{{ invitationNotice }}</p>
@@ -1298,17 +1296,27 @@ defineExpose({ reload: loadShelf });
           <p v-if="synthesisBusy || synthesisNotice" role="status">{{ synthesisBusy ? '正在保存语音合成设置…' : synthesisNotice }}</p>
         </template>
       </div>
-      <div v-if="shelfTab !== 'activity' && shelfTab !== 'narration' && !shelfLoading && !shelfError && books.length" class="book-shelf-grid">
-        <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
-          :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :notes-account-id="canSplitNotes ? store.account?.id : undefined"
-          :has-narration="narrations.has(book.id)" :can-upload-narration="!!store.account?.isAdmin" :narration-busy="narrationBusy"
-          @play-narration="playNarration(book)" @upload-narration="uploadNarration(book)"
-          :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
-          :selection-open="synthesisSelectionOpen" :selected="synthesisSelectedIds.has(book.id)"
-          :synthesis-busy="synthesisBusy" :selection-full="synthesisSelectionFull"
-          @select="shelfSynthesis.toggleSelected(book.id)" @synthesis="shelfSynthesis.save([book.id], $event)"
-          @open="handleBookClick(book)" @invite="inviteBook(book)" @cache="handleCacheClick(book)" @download="fileDownloads.download(book)" @remove="removeDownload(book)" @notes="shelfNotes(book)" @notes-imported="noteHighlights.reload(book.id)" />
-      </div>
+      <template v-if="shelfTab !== 'activity' && shelfTab !== 'narration' && !shelfLoading && !shelfError && books.length">
+        <label class="book-shelf-sort">
+          排序
+          <select v-model="shelfSort" aria-label="图书排序">
+            <option value="upload">上传顺序</option>
+            <option value="recent">阅读先后</option>
+            <option value="name">名称</option>
+          </select>
+        </label>
+        <div class="book-shelf-grid">
+          <BookShelfItem v-for="book in sortedBooks" :key="book.id" :book="book" :cover-url="coverUrl(book)" :progress="cachedProgress(book)"
+            :state="bookDownloadState(book)" :percent="bookDownloadPercent(book)" :notes-account-id="canSplitNotes ? store.account?.id : undefined"
+            :has-narration="narrations.has(book.id)" :can-upload-narration="!!store.account?.isAdmin" :narration-busy="narrationBusy"
+            @play-narration="playNarration(book)" @upload-narration="uploadNarration(book)"
+            :file-download-busy="fileDownloadBusyIds.has(book.id)" :synthesis-enabled="synthesisBooks.get(book.id)" :synthesis-paused="synthesisGlobalStatus !== 'enabled'"
+            :selection-open="synthesisSelectionOpen" :selected="synthesisSelectedIds.has(book.id)"
+            :synthesis-busy="synthesisBusy" :selection-full="synthesisSelectionFull"
+            @select="shelfSynthesis.toggleSelected(book.id)" @synthesis="shelfSynthesis.save([book.id], $event)"
+            @open="handleBookClick(book)" @invite="inviteBook(book)" @cache="handleCacheClick(book)" @download="fileDownloads.download(book)" @remove="removeDownload(book)" @notes="shelfNotes(book)" @notes-imported="noteHighlights.reload(book.id)" />
+        </div>
+      </template>
     </div>
 
     <!-- 阅读器 -->
@@ -1551,6 +1559,23 @@ defineExpose({ reload: loadShelf });
 .book-synthesis-tools [role="alert"] { flex-basis: 100%; }
 .book-synthesis-tools .book-btn { min-height: 44px; padding: 6px 10px; }
 .book-synthesis-tools .book-btn:disabled { opacity: .6; cursor: default; }
+.book-shelf-sort {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 6px max(16px, calc((100% - 980px) / 2)) 0;
+  font-size: 14px;
+}
+.book-shelf-sort select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--skin-header, #faf7f0);
+  color: var(--skin-header-text, inherit);
+  font: inherit;
+}
 .book-shelf-grid {
   flex: 1;
   min-height: 0;
@@ -1559,7 +1584,7 @@ defineExpose({ reload: loadShelf });
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 22px 14px;
-  padding: 22px max(16px, calc((100% - 980px) / 2)) calc(36px + var(--safe-bottom, 0px));
+  padding: 12px max(16px, calc((100% - 980px) / 2)) calc(36px + var(--safe-bottom, 0px));
   align-content: start;
 }
 .book-invitation-notice { padding: 12px; background: #f7efdf; color: #70583b; }

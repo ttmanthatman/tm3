@@ -1,7 +1,7 @@
-import { ConverterFactory, Locale } from "opencc-js/t2cn";
 import { computed, ref, watch, type Ref } from "vue";
 import type { MusicPlaylistDTO, MusicResourcePoolDTO, MusicTrackDTO } from "../../../shared/types.js";
 import { sortMusicTracks, type MusicPlaylistSort } from "../../musicPlayer.js";
+import { createChineseSearchMatcher } from "./chineseSearch.js";
 
 export type MusicLibraryNav = "library" | "favorites" | "playlist" | "resources";
 export type MusicManagerFocusKind = "track" | "playlist" | "resources";
@@ -21,30 +21,9 @@ export interface MusicResourceUploadAck {
   bindConflict?: string;
 }
 
-const SEARCH_VARIANT_MAP: Record<string, string> = {
-  祢: "你",
-  祂: "他"
-};
-
-const toSimplified = ConverterFactory(Locale.from.hk, Locale.from.tw, Locale.to.cn);
-
-export function normalizeChineseForSearch(text: string): string {
-  return text
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[祢祂]/g, (char) => SEARCH_VARIANT_MAP[char] || char);
-}
-
 export function filterMusicTracksByQuery<T extends Pick<MusicTrackDTO, "title" | "fileName">>(tracks: T[], query: string): T[] {
-  const normalized = normalizeChineseForSearch(query);
-  if (!normalized) return [...tracks];
-
-  const simplified = toSimplified(normalized);
-  return tracks.filter(({ title, fileName }) => [title, fileName].some((value) => {
-    const text = normalizeChineseForSearch(value);
-    // Keep literal matches when phrase conversion depends on the surrounding characters.
-    return text.includes(normalized) || toSimplified(text).includes(simplified);
-  }));
+  const matches = createChineseSearchMatcher(query);
+  return tracks.filter(({ title, fileName }) => matches(title) || matches(fileName));
 }
 
 export function resolveMusicManagerFocus(focus: MusicManagerFocus | null | undefined): {

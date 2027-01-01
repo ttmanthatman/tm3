@@ -67,6 +67,85 @@ async function login(page: Page) {
   await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
 }
 
+test("图书室按上传、书名和最近打开排序，并保留排序选择", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const auth = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const { token, account } = await auth.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  const titles = ["Alpha", "Charlie", "Bravo"].map(name => `${name} 排序回归`);
+  const ids: number[] = [];
+  try {
+    for (const title of titles) {
+      const upload = await request.post("/api/admin/books", { headers, multipart: {
+        file: { name: "sort.epub", mimeType: "application/epub+zip", buffer: await buildEpub(title) }
+      } });
+      expect(upload.ok()).toBe(true);
+      ids.push((await upload.json()).book.id);
+    }
+    await page.setViewportSize({ width: 360, height: 844 });
+    await login(page);
+    await page.evaluate(({ accountId, bookId }) => {
+      localStorage.setItem(`book-last-read.${accountId}`, String(bookId));
+      localStorage.setItem("book-reader-style", JSON.stringify({ flow: "paginated" }));
+    }, { accountId: account.id, bookId: ids[1] });
+
+    const openShelf = async () => {
+      await page.getByRole("button", { name: "打开图书室", exact: true }).click();
+      await page.getByRole("menuitem", { name: "书架", exact: true }).click();
+    };
+    const sort = page.getByRole("combobox", { name: "图书排序" });
+    const cards = page.locator(ids.map(id => `.book-shelf-item[data-book-id="${id}"] .book-card`).join(", "));
+    const expectOrder = async (indices: number[]) => {
+      await expect(cards).toHaveText(indices.map(index => new RegExp(titles[index]!)));
+    };
+    const read = async (index: number) => {
+      await page.getByRole("button", { name: `阅读《${titles[index]}》`, exact: true }).click();
+      await expect((await readingFrame(page)).locator("#tap-target")).toBeVisible();
+      await page.locator(".book-reader").getByRole("button", { name: /书架/ }).click();
+      await expect(sort).toHaveValue("recent");
+    };
+
+    await openShelf();
+    await expect(sort).toHaveValue("upload");
+    await expectOrder([2, 1, 0]);
+    await sort.selectOption("name");
+    await expectOrder([0, 2, 1]);
+    await sort.selectOption("recent");
+    await expectOrder([1, 2, 0]);
+    await read(0);
+    await expectOrder([0, 1, 2]);
+    await read(1);
+    await expectOrder([1, 0, 2]);
+    await read(0);
+    await expectOrder([0, 1, 2]);
+
+    const latest = page.getByRole("button", { name: `阅读《${titles[0]}》`, exact: true });
+    const badge = latest.locator(".book-download-badge");
+    if (await badge.getAttribute("aria-label") !== "已缓存到本机") {
+      await bookShelfAction(page, titles[0]!, "缓存到本机", ids[0]);
+      await expect(badge).toHaveAttribute("aria-label", "已缓存到本机");
+    }
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const box = (await sort.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.reload();
+    await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+    await openShelf();
+    await expect(page.locator(".book-reader-title strong")).toHaveText(titles[0]!);
+    await page.locator(".book-reader").getByRole("button", { name: /书架/ }).click();
+    await expect(sort).toHaveValue("recent");
+    await expectOrder([0, 1, 2]);
+    await sort.selectOption("upload");
+    await expectOrder([2, 1, 0]);
+  } finally {
+    for (const id of ids) await request.delete(`/api/admin/books/${id}`, { headers });
+  }
+});
+
 for (const engine of ["chromium", "webkit"] as const) {
   test(`retained book ignores hidden keyboard input and owns focused Escape (${engine})`, async ({ browser, request, baseURL }) => {
     test.setTimeout(60_000);
