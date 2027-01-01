@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Home, MoreHorizontal, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
+import { Home, MoreHorizontal, BookOpenText, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
 import type {
   BibleBookCatalogDTO,
   BibleCatalogDTO,
@@ -75,6 +75,7 @@ const emit = defineEmits<{
   "open-reference": [sourcePaneId: string, reference: string];
   "state-change": [paneId: string, state: BiblePaneState];
   toast: [message: string];
+  commentary: [verse: BibleFavoriteKeyDTO];
   "note-start": [selection: { translation: string; bookCode: string; verses: BibleVerseLineDTO[] }];
   "note-browse": [filter: { translation: string; bookCode: string; chapter: number; verse: number }];
   "copy-start": [selection: { translation: string; bookCode: string; verses: BibleVerseLineDTO[] }];
@@ -124,6 +125,11 @@ const visibleChapterVerseNumbers = computed(() => {
 });
 const orderedLoadedVerseKeys = computed(() => loadedVerses.value.map((verse) => bibleVerseKey(readerBook.value.code, verse)));
 const selectedVerses = computed(() => loadedVerses.value.filter((verse) => selectedVerseKeys.value.has(bibleVerseKey(readerBook.value.code, verse))));
+const singleVerse = computed(() => {
+  const [verse] = selectedVerses.value;
+  return selectedVerseKeys.value.size === 1 && selectedVerses.value.length === 1 && verse.verse === verse.endVerse
+    ? favoriteKey(verse) : null;
+});
 const favoriteVerseKeys = computed(() => new Set(props.favorites.map((favorite) => bibleVerseKey(favorite.bookCode, favorite.verseLine))));
 const favoriteVerseColors = computed(() => new Map(
   props.favorites.map((favorite) => [bibleVerseKey(favorite.bookCode, favorite.verseLine), normalizeBibleFavoriteColor(favorite.color)])
@@ -521,6 +527,19 @@ watch(() => props.playingVerseKey, (key) => {
   element.scrollIntoView({ block: "center", behavior: "smooth" });
 }, { flush: "post" });
 
+function revealSelectedVerse() {
+  const scroller = readerScroll.value;
+  const selected = scroller?.querySelector<HTMLElement>(".bible-reader-verse.selected");
+  if (!selected || !scroller) return;
+  const bounds = scroller.getBoundingClientRect();
+  const bottom = scroller.nextElementSibling?.getBoundingClientRect().top ?? bounds.bottom;
+  const rect = selected.getBoundingClientRect();
+  if (rect.top < bounds.top || rect.bottom > bottom) {
+    const space = Math.max(0, bottom - bounds.top - rect.height);
+    scroller.scrollTop += rect.top - bounds.top - space / 2;
+  }
+}
+
 function clearNavigationHighlight() {
   targetVerse.value = null;
   linkedTargetVerseKeys.value = new Set();
@@ -623,7 +642,7 @@ function selectedLookups(): BibleLookupDTO[] {
   return selectedPassageLookups.value;
 }
 
-defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goBack, applyTranslation, restoreReadingAnchor: restoreScrollAnchor, selectedLookups });
+defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openLookup, openLocation, snapshot, goBack, applyTranslation, restoreReadingAnchor: restoreScrollAnchor, selectedLookups });
 </script>
 
 <template>
@@ -727,7 +746,7 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
           ></button>
         </span>
       </div>
-      <div class="bible-pane-action-buttons">
+      <div class="bible-pane-action-buttons" :class="{ 'with-commentary': singleVerse }">
         <button
           v-if="audioEnabled"
           type="button"
@@ -743,6 +762,7 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
           @contextmenu.prevent
           @click="handlePlaySelectionClick"
         ><BiblePlayThroughIcon v-if="audioPlayThrough" :size="16" /><Play v-else :size="16" /><span>播放</span></button>
+        <button v-if="singleVerse" type="button" title="查看威尔斯比圣经注释" @click="emit('commentary', singleVerse)"><BookOpenText :size="16" /><span>注释</span></button>
         <button type="button" :disabled="selectedVerses.length !== 1 || selectedVerses[0].endVerse !== selectedVerses[0].verse" title="选中一节经文后写笔记" @click="emit('note-start', { translation, bookCode: readerBook.code, verses: selectedVerses })"><StickyNote :size="16" /><span>笔记</span></button>
         <button type="button" @click="emit('copy-start', { translation, bookCode: readerBook.code, verses: selectedVerses })"><Brush :size="16" /><span>抄写</span></button>
         <button type="button" @click="writeClipboard(formatBibleVersesForCopy(selectedVerses, translationName))"><ClipboardCopy :size="16" /><span>复制</span></button>
@@ -828,6 +848,8 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
   .bible-pane-selection-copy { display: none; }
   .bible-pane-action-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; }
   .bible-pane-action-buttons button { padding: 0 5px; }
+  .bible-pane-action-buttons.with-commentary { display: flex; flex-wrap: wrap; }
+  .bible-pane-action-buttons.with-commentary button { flex: 1 0 auto; white-space: nowrap; }
 }
 @container (max-width: 420px) {
   .bible-pane-toolbar, .bible-pane-toolbar.has-highlight { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(32px, auto); gap: 5px; }
@@ -841,6 +863,7 @@ defineExpose({ clearNavigationHighlight, openLookup, openLocation, snapshot, goB
   .bible-pane-icon { grid-row: auto; width: 100%; height: 32px; }
   .bible-pane-action-buttons { display: flex; flex-wrap: wrap; }
   .bible-pane-action-buttons button { flex: 1 0 auto; white-space: nowrap; min-height: 36px; }
+  .bible-pane-action-buttons.with-commentary button { flex-direction: column; gap: 2px; padding: 4px 3px; min-height: 42px; }
 }
 @media (prefers-reduced-motion: reduce) { .bible-pane-scroll { scroll-behavior: auto; } }
 .bible-pane-scroll { scrollbar-width: none; }

@@ -473,7 +473,7 @@ export class ContinuousBookReader {
     this.prefetchViewport();
   }
 
-  goToRange(doc: Document, range: Range): void {
+  goToRange(doc: Document, range: Range, topInset = this.element.clientHeight / 3): void {
     ++this.navigation;
     this.pendingNavigation = null;
     this.layoutAnchor = null;
@@ -481,7 +481,7 @@ export class ContinuousBookReader {
     const wrapper = this.wrappers[index];
     if (!wrapper || !this.loaded.has(index)) return;
     this.targetIndex = index;
-    this.scrollTo(Math.max(0, wrapper.offsetTop + range.getBoundingClientRect().top - this.element.clientHeight / 3));
+    this.scrollTo(Math.max(0, wrapper.offsetTop + range.getBoundingClientRect().top - topInset));
     this.lastAnchor = this.captureAnchor();
     this.reportLocation();
   }
