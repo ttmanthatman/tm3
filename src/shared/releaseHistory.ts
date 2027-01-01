@@ -1528,11 +1528,21 @@ const RELEASE_2_21_2_NOTES = [
   "歌谱库支持用简体、繁体或混合输入搜索歌谱标题、关联歌名、整理稿歌词和谱页文件名。"
 ] as const
 
+const RELEASE_2_22_0_NOTES = [
+  "在圣经中只选一节经文时，点「注释」可分屏查看威尔斯比新旧约注释中的对应段落。没有专门讲解时会显示提示。",
+  "图书正文和脚注中的经文链接改用蓝色文字，去掉下划线。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.22.1",
+    date: "2027-01-01",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.22.0",
     date: "2027-01-01",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_22_0_NOTES
   },
   {
     version: "2.21.2",
