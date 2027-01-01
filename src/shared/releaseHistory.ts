@@ -1523,11 +1523,21 @@ const RELEASE_2_21_1_NOTES = [
   "共享表情可从自己的面板隐藏并恢复，聊天附件卡片会显示文件名、类型和大小。"
 ] as const
 
+const RELEASE_2_21_2_NOTES = [
+  "图书室默认按上传顺序显示新书，可切换为按最近打开时间或书名排序，并记住当前浏览器的选择。",
+  "歌谱库支持用简体、繁体或混合输入搜索歌谱标题、关联歌名、整理稿歌词和谱页文件名。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.22.0",
+    date: "2027-01-01",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.21.2",
     date: "2027-01-01",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_21_2_NOTES
   },
   {
     version: "2.21.1",
