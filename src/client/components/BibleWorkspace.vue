@@ -18,6 +18,8 @@ import type {
 import type { BibleTopicDTO } from "@shared/bibleTopics";
 import type { BibleTopicActions } from "../bibleTopics";
 import { api } from "../api";
+import { findCommentary } from "../features/books/wiersbeCommentary";
+import type { BookLocation } from "../features/books/bookReading";
 import { bibleVerseKey } from "../bibleVerseActions";
 import { useChatStore } from "../store";
 import { createBibleSwipeNavigation } from "../features/bible/bibleSwipeNavigation";
@@ -95,9 +97,12 @@ const emit = defineEmits<{
   shrink: [];
   "reading-change": [activity: { active: boolean; bookName: string | null }];
   "audio-queue-ended": [];
+  commentary: [location: BookLocation];
 }>();
 
 type BibleReaderPaneExpose = {
+  singleVerse: BibleFavoriteKeyDTO | null;
+  revealSelectedVerse: () => void;
   clearNavigationHighlight: () => void;
   openLookup: (lookup: BibleLookupDTO, pushCurrent?: boolean) => Promise<void>;
   openLocation: (location: BiblePaneLocationState, pushCurrent?: boolean) => Promise<void>;
@@ -580,7 +585,7 @@ async function openBookInActivePane(book: BibleBookCatalogDTO, chapter: number, 
   const pane = panes.value.find(item => item.id === paneId);
   if (pane) {
     if (pane.view === "home" || pane.view === "chapters") rememberScreen(pane);
-    updatePaneState(paneId, { ...pane, book, visibleChapter: chapter, view: "reader", targetVerse: null, scrollAnchor: null, backStack: [] });
+    updatePaneState(paneId, { ...pane, book, visibleChapter: chapter, view: "reader", targetVerse: null, scrollAnchor: null, backStack: [], selectedVerseKeys: [], selectionAnchorKey: null });
   }
   view.value = "reader";
   await nextTick();
@@ -1123,6 +1128,35 @@ async function openSession(payload: BibleSessionPayloadDTO) {
   );
 }
 
+let commentaryRequest: AbortController | null = null;
+watch([() => props.open, () => props.accountId, activePaneId], () => commentaryRequest?.abort());
+onBeforeUnmount(() => commentaryRequest?.abort());
+
+async function openCommentary(paneId: string, verse: BibleFavoriteKeyDTO) {
+  commentaryRequest?.abort();
+  const request = new AbortController();
+  commentaryRequest = request;
+  const stillSelected = () => {
+    if (request.signal.aborted) return false;
+    const selected = paneRefs.get(paneId)?.singleVerse;
+    return selected && bibleVerseKey(selected.bookCode, selected) === bibleVerseKey(verse.bookCode, verse);
+  };
+  try {
+    const location = await findCommentary(verse, request.signal);
+    if (!stillSelected()) return;
+    emit("commentary", location);
+    // Opening the book may shrink the Bible pane below the selected verse.
+    await nextTick();
+    requestAnimationFrame(() => {
+      if (stillSelected()) paneRefs.get(paneId)?.revealSelectedVerse();
+    });
+  } catch (error) {
+    if (stillSelected()) showToast(error instanceof Error ? error.message : "注释加载失败，请重试");
+  } finally {
+    if (commentaryRequest === request) commentaryRequest = null;
+  }
+}
+
 function showToast(message: string) {
   toast.value = message;
   if (toastTimer) window.clearTimeout(toastTimer);
@@ -1239,6 +1273,7 @@ function showToast(message: string) {
           v-else
           :ref="(element) => setPaneRef(pane.id, element)"
           :copywork-revision="copyworkRevision"
+          @commentary="openCommentary(pane.id, $event)"
           @note-start="noteManager?.start($event)"
           @note-browse="noteManager?.browse($event)"
           @copy-start="copyworkManager?.start($event)"

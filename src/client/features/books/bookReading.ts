@@ -1,9 +1,10 @@
 import { BOOK_QUOTE_MAX } from "@shared/bookNotes";
 import { bookLocatorSchema } from "@shared/bookLocator";
 
+import type { CommentaryTarget } from "./wiersbeCommentary";
 import type { BookLocatorV1 } from "./bookLocator";
 
-export type BookLocation = { bookId: number; fraction: number; quote?: string; locator?: BookLocatorV1 };
+export type BookLocation = { bookId: number; fraction: number; quote?: string; locator?: BookLocatorV1; commentary?: CommentaryTarget };
 export type BookReadingContext = BookLocation & { title: string; chapter: string; quote: string };
 
 export function bookChapterLabel(chapter: string): string {

@@ -156,6 +156,7 @@ import {
 import { canOpenChannelSettings } from "./channelManagement";
 import { memberRoleLabel } from "./memberManagement";
 import { useComposerAutosize } from "./features/composer/useComposerAutosize";
+import type { BookLocation } from "./features/books/bookReading";
 import { useBookNavigation } from "./features/books/useBookNavigation";
 import { composerDraftAfterSend, isComposerSendKey, isTouchDevice, useMessageSender } from "./messageSending";
 import { wallpaperLabelTone, wallpaperLabelToneFromPixels, type WallpaperLabelTone } from "./wallpaperContrast";
@@ -1055,6 +1056,11 @@ function openFourPanels() {
   openBibleStudy();
 }
 const bookScriptureLookup = ref<BibleLookupDTO | null>(null);
+function showCommentary(location: BookLocation) {
+  bookLocation.value = location;
+  openBookWorkspace();
+  readingLayout.showScriptureSplit();
+}
 function showBookScripture(lookup: BibleLookupDTO) {
   if (!bibleOpen.value) openBibleWorkspace();
   readingLayout.showScriptureSplit();
@@ -1066,12 +1072,10 @@ function closeBibleWorkspace() {
   closeBaseBibleWorkspace();
 }
 function closeReadingPanel(panel: ReadingPanel) {
+  const wasScriptureSplit = readingLayout.scriptureSplit.value;
   if (panel === "book") closeBookWorkspace();
-  if (panel === "bible") {
-    const wasScriptureSplit = readingLayout.scriptureSplit.value;
-    closeBibleWorkspace();
-    if (wasScriptureSplit) return;
-  }
+  if (panel === "bible") closeBibleWorkspace();
+  if (wasScriptureSplit && (panel === "book" || panel === "bible")) return;
   readingLayout.close(panel);
 }
 function revealChatWorkspace() {
@@ -1649,6 +1653,10 @@ function closeTopmostOverlay(origin: EventTarget | null = null): boolean {
   if (androidShell && showChannels.value) { showChannels.value = false; return true; }
   if (androidShell && composerPanel.value) { composerPanel.value = null; return true; }
   if (androidShell && storyActorId.value) { storyActorId.value = null; return true; }
+  if (readingLayout.scriptureSplit.value && bookLocation.value?.commentary) {
+    closeBookWorkspace();
+    return true;
+  }
   if (readingLayout.scriptureSplit.value && !(origin instanceof Element && origin.closest(".book-workspace"))) {
     closeBibleWorkspace();
     return true;
@@ -3742,6 +3750,7 @@ function openBookWorkspace() {
 }
 
 function closeBookWorkspace() {
+  if (readingLayout.scriptureSplit.value) readingLayout.focus("bible");
   bookWorkspaceOpen.value = false;
   bookLocation.value = null;
   readingLayout.fullscreen.value = null;
@@ -5843,6 +5852,7 @@ const messageRowBindings = {
       :active-channel-id="bibleTargetChannelId"
       @close="closeBibleWorkspace"
       @reading-change="handleBibleReadingChange"
+      @commentary="showCommentary"
       @audio-queue-ended="listenSession.handleBibleQueueEnded"
     />
 

@@ -75,3 +75,14 @@ test("a superseded chapter lookup cannot fall back over a newer navigation", asy
   assert.equal(navigation.status.value, "approximate");
   assert.deepEqual(ranges, []);
 });
+
+test("an incompatible commentary cannot highlight a paragraph or fall back to the cover", async (t) => {
+  const { navigation, fractions, ranges } = setup(t);
+  await navigation.jump({
+    bookId: 17, fraction: 0,
+    commentary: { revision: "b".repeat(64), section: 2, paragraph: 3 }
+  });
+  assert.deepEqual(fractions, [0.7]);
+  assert.equal(navigation.status.value, "revision-mismatch");
+  assert.deepEqual(ranges, []);
+});

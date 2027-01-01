@@ -35,6 +35,7 @@ import {
   type ReaderStyle
 } from "../books/reader";
 
+import { commentaryFraction } from "../features/books/wiersbeCommentary";
 import { attachBookScriptureLinks, bookScriptureMatches } from "../features/books/bookScriptureLinks";
 import { applyBookTypography } from "../features/books/bookTypography";
 import { clearBookNeighborPreloads } from "../features/books/bookAdjacentPreload";
@@ -105,8 +106,8 @@ const quoteNavigation = useBookQuoteNavigation({
     if (continuousReader) await continuousReader.goToFraction(fraction);
     else await view?.goToFraction(fraction);
   },
-  navigateRange: async (doc, index, range) => {
-    if (continuousReader) continuousReader.goToRange(doc, range);
+  navigateRange: async (doc, index, range, topInset) => {
+    if (continuousReader) continuousReader.goToRange(doc, range, topInset);
     else await view?.renderer.goTo?.({ index, anchor: () => range });
   }
 });
@@ -160,7 +161,16 @@ async function openInvitation() {
   const book = books.value.find((item) => item.id === target.bookId);
   if (!book) { invitationNotice.value = "这本书已不在书架中"; return; }
   invitationNotice.value = "";
-  if (activeBook.value?.id === book.id && readerOpen.value) { jumpToLocation(target); invitation.value = null; }
+  if (activeBook.value?.id === book.id && readerOpen.value && !readerError.value) {
+    if (target.commentary) {
+      chromeVisible.value = true;
+      settingsOpen.value = false;
+      tocOpen.value = false;
+      closeFootnote();
+    }
+    jumpToLocation(target);
+    invitation.value = null;
+  }
   else await openBook(book);
 }
 watch(() => props.initialLocation, (value) => {
@@ -615,7 +625,8 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
 
     const starts = sectionFractions(bookObject.sections);
     const sharedLocation = restoreLocation ?? (invitation.value?.bookId === book.id ? invitation.value : null) ?? saved.location;
-    const restoreTarget = sharedLocation?.quote || sharedLocation?.locator ? sharedLocation.fraction
+    const restoreTarget = sharedLocation?.commentary ? commentaryFraction(starts, sharedLocation.commentary)
+      : sharedLocation?.quote || sharedLocation?.locator ? sharedLocation.fraction
       : nudgeFromSectionBoundaries(starts, sharedLocation ? sharedLocation.fraction : cachedProgress(book));
     const metadata = bookObject.metadata ?? {};
     activeBookTitle.value = formatLang(metadata.title) || book.title;
@@ -652,7 +663,7 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
       element.addEventListener("load", onViewLoad);
       element.addEventListener("link", onViewLink);
 
-      if (restoreTarget > 0.005) {
+      if (sharedLocation?.commentary || restoreTarget > 0.005) {
         // 等首帧 relocate（首节渲染完成）再跳转；过早 goToFraction 会被吞掉
         await new Promise<void>((resolve) => {
           const done = () => {
@@ -675,7 +686,7 @@ async function openBook(book: BookDTO, restoreLocation?: BookLocation) {
     if (sharedLocation?.locator) await quoteNavigation.jump(sharedLocation);
     else if (sharedLocation) await quoteNavigation.highlight(sharedLocation);
     if (disposed || request !== openSequence) return;
-    chromeVisible.value = settingsOpen.value || style.value.flow === "paginated";
+    chromeVisible.value = settingsOpen.value || !!sharedLocation?.commentary || style.value.flow === "paginated";
     tocOpen.value = false;
     readerOpen.value = true;
     invitation.value = null;
@@ -1358,7 +1369,8 @@ defineExpose({ reload: loadShelf });
           <button v-if="splitAvailable" class="book-bar-btn" type="button" :aria-label="fullscreenLabel" :title="fullscreenLabel" @click="emit('toggle-fullscreen')">
             <Maximize2 v-if="split" :size="19" /><Minimize2 v-else :size="19" />
           </button>
-          <button class="book-bar-btn" type="button" @click="emitClose"><MessagesSquare :size="17" /> 聊天室</button>
+          <button v-if="scriptureSplit && initialLocation?.commentary" class="book-bar-btn" type="button" aria-label="关闭注释" @click="emitClose"><X :size="17" /></button>
+          <button v-else class="book-bar-btn" type="button" @click="emitClose"><MessagesSquare :size="17" /> 聊天室</button>
         </div>
         </div>
         <BookReaderPresence v-if="activeBook" :book-title="activeBook.title" :readers="readers ?? []" />
