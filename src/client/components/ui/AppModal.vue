@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "./backdropClick";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import { sharedModalStack, type ModalRegistration } from "./modalStack";
@@ -55,7 +56,7 @@ onBeforeUnmount(releaseRegistration);
     role="dialog"
     aria-modal="true"
     :aria-label="ariaLabel || title || undefined"
-    @click.self="requestClose"
+    v-backdrop-click="requestClose"
   >
     <div ref="panel" :class="[size === 'small' ? 'small-modal' : 'app-modal-medium', contentClass]">
       <header v-if="title || $slots.header" class="modal-head">

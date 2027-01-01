@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { E2E_ADMIN, E2E_CHANNELS, E2E_PERF } from "./seed-data.js";
+import { calendarReadingDefaultKey } from "../src/server/services/calendarReadingPlan.js";
+import { defaultCalendarReadingPlan } from "../src/shared/calendarReadingPlan.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const databaseUrl = process.env.DATABASE_URL;
@@ -59,6 +61,13 @@ try {
     include: { actor: true }
   });
   if (!admin.actor) throw new Error("E2E admin actor was not created.");
+  // Timed dialogs would otherwise interrupt unrelated scenarios according to when the suite runs.
+  await prisma.setting.create({
+    data: {
+      key: calendarReadingDefaultKey,
+      value: JSON.stringify({ ...defaultCalendarReadingPlan("UTC"), remindersEnabled: false })
+    }
+  });
   await prisma.channel.createMany({
     data: [
       {

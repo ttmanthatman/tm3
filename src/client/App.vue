@@ -972,6 +972,7 @@ const {
   closeBibleWorkspace: closeBaseBibleWorkspace,
   openBibleFavoritePassage,
   openBiblePassage,
+  openCalendarPassage,
   openFavoriteMessage,
   openBibleSessionFromMessage,
   canPlayBibleAudioFromMessage,
@@ -7122,7 +7123,7 @@ const messageRowBindings = {
       @more-settings="openSettings('notifications'); notificationPromptOpen = false"
     />
 
-    <CalendarHost v-if="store.account" ref="calendarHost" />
+    <CalendarHost v-if="store.account" ref="calendarHost" :open-passage="openCalendarPassage" />
     <WallpaperStatus />
     <SettingsPanel v-if="showSettings" :settings="settingsPanelBindings" @deleted="handleOwnAccountDeleted" />
 

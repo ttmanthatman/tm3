@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import PollCard from "../social/PollCard.vue";
 import { pollPayload } from "@shared/social";
 import { CheckCircle2, FileUp, Pin } from "lucide-vue-next";
@@ -32,7 +33,7 @@ const emit = defineEmits<{
     role="dialog"
     aria-modal="true"
     aria-label="置顶消息"
-    @click.self="emit('close')"
+    v-backdrop-click="() => { emit('close'); }"
   >
     <div class="pinned-view-modal">
       <header class="pinned-view-head">

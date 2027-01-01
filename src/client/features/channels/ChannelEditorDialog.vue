@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { LockKeyhole, LogOut, Upload, Users, WandSparkles, X } from "lucide-vue-next";
 import type { ChannelDTO } from "@shared/types";
 import ChannelIcon from "../../components/ui/ChannelIcon.vue";
@@ -37,7 +38,7 @@ const draft = defineModel<ChannelDraft>("draft", { required: true });
 </script>
 
 <template>
-  <section class="modal-shell" @click.self="emit('close')">
+  <section class="modal-shell" v-backdrop-click="() => { emit('close'); }">
     <form class="small-modal channel-editor-modal" @submit.prevent="emit('submit')">
       <header class="modal-head">
         <div>

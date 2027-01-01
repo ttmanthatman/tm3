@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "./ui/backdropClick";
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Directive } from "vue";
 import {
   AlertTriangle,
@@ -403,7 +404,7 @@ function requestDelete(ids: string[]) {
       <button type="button" @click="cancelDownload">取消</button>
     </section>
 
-    <section v-if="previewItem" class="resource-preview-shell" role="dialog" aria-modal="true" aria-label="资源预览" @click.self="previewItem = null">
+    <section v-if="previewItem" class="resource-preview-shell" role="dialog" aria-modal="true" aria-label="资源预览" v-backdrop-click="() => { previewItem = null; }">
       <div class="resource-preview">
         <header>
           <div><strong>{{ previewItem.label || previewItem.fileName }}</strong><code>{{ previewItem.fileName }}</code></div>

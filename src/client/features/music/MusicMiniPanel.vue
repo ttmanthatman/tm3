@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { androidShell, nativeAction } from "../android/host";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
@@ -184,7 +185,7 @@ function playTrack(track: MusicTrackDTO) {
 
 <template>
   <Teleport to="body">
-    <div class="music-mini-backdrop" :class="{ 'narration-backdrop': bookMode }" aria-hidden="true" @click="emit('close')"></div>
+    <div class="music-mini-backdrop" :class="{ 'narration-backdrop': bookMode }" aria-hidden="true" v-backdrop-click="() => emit('close')"></div>
     <section class="music-mini-panel" :class="{ 'narration-panel': bookMode }" data-music-player role="dialog"
       :aria-label="bookMode ? '听本书' : '音乐播放器'" :style="panelStyle" @click.stop @keydown.esc="closeOnEscape">
       <button ref="closeButton" class="icon-btn music-mini-panel-close" type="button" aria-label="关闭播放器" @click="emit('close')"><X :size="18" /></button>

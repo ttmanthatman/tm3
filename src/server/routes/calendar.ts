@@ -7,6 +7,12 @@ import {
   occurrenceStarts,
   type CalendarInput
 } from "../../shared/calendar.js";
+import { calendarReadingPlanSchema, readingTimeZoneSchema } from "../../shared/calendarReadingPlan.js";
+import {
+  acknowledgeCalendarReading,
+  getCalendarReadingState,
+  saveCalendarReadingPlan
+} from "../services/calendarReadingPlan.js";
 import { calendarActor, calendarRoleKey } from "../services/calendar.js";
 import { virtualCharacterVisibleInChannel } from "../channelMembership.js";
 
@@ -406,13 +412,18 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
   );
   app.get("/api/calendar/notices", { preHandler: deps.requireAuth }, async (req) => {
     const auth = authFor(req);
-    if (auth.isGuest) return { notices: [] };
-    const rows = await prisma.calendarNotice.findMany({
-      where: { accountId: auth.accountId, readAt: null, delivery: { event: { paused: false } } },
-      include: { delivery: { include: { event: true } } },
-      orderBy: { id: "asc" },
-      take: 100
-    });
+    if (auth.isGuest) return { notices: [], reading: { plan: null, dueDate: null } };
+    const query = z.object({ timeZone: readingTimeZoneSchema.optional() }).safeParse(req.query);
+    const timeZone = query.data?.timeZone ?? "Asia/Shanghai";
+    const [rows, reading] = await Promise.all([
+      prisma.calendarNotice.findMany({
+        where: { accountId: auth.accountId, readAt: null, delivery: { event: { paused: false } } },
+        include: { delivery: { include: { event: true } } },
+        orderBy: { id: "asc" },
+        take: 100
+      }),
+      getCalendarReadingState(prisma, auth.accountId, timeZone)
+    ]);
     const notices = [];
     for (const row of rows) {
       const event = row.delivery.event;
@@ -432,7 +443,21 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
         timeZone: event.timeZone
       });
     }
-    return { notices };
+    return { notices, reading };
+  });
+  app.put("/api/calendar/reading-plan", { preHandler: deps.requireAuth }, async (req, reply) => {
+    const auth = authFor(req);
+    if (auth.isGuest) return reply.code(403).send({ message: "请登录后设置读经计划" });
+    const plan = calendarReadingPlanSchema.safeParse(req.body);
+    if (!plan.success) return reply.code(400).send({ message: "请检查开始日期、提醒时间和时区" });
+    return saveCalendarReadingPlan(prisma, auth.accountId, plan.data);
+  });
+  app.post("/api/calendar/reading-plan/read", { preHandler: deps.requireAuth }, async (req, reply) => {
+    const auth = authFor(req);
+    if (auth.isGuest) return reply.code(403).send({ message: "请登录后确认读经提醒" });
+    const parsed = z.object({ date: z.iso.date(), timeZone: readingTimeZoneSchema }).strict().safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ message: "读经日期无效" });
+    return acknowledgeCalendarReading(prisma, auth.accountId, parsed.data.date, parsed.data.timeZone);
   });
   app.post("/api/calendar/notices/read", { preHandler: deps.requireAuth }, async (req, reply) => {
     const body = z

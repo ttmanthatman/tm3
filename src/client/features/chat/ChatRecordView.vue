@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { X } from "lucide-vue-next";
 import type { ChatRecordItemDTO, ChatRecordPayloadDTO, MessageDTO } from "@shared/types";
@@ -80,7 +81,7 @@ onBeforeUnmount(cancelDownload);
 </script>
 
 <template>
-  <section class="modal-shell" role="dialog" aria-modal="true" :aria-label="payload?.title || '聊天记录'" @click.self="emit('close')">
+  <section class="modal-shell" role="dialog" aria-modal="true" :aria-label="payload?.title || '聊天记录'" v-backdrop-click="() => { emit('close'); }">
     <div class="small-modal chat-record-view">
       <header class="modal-head">
         <div class="chat-record-view-head">

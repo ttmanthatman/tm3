@@ -16,8 +16,16 @@ import {
   type CalendarEventDTO,
   type CalendarInput
 } from "../../../shared/calendar";
-const props = defineProps<{ channelId: number; date?: string }>();
-const emit = defineEmits<{ close: [] }>();
+import { calendarReadingForDate } from "./calendarReading";
+import { calendarReadingDay, READING_PLAN_TITLE, type CalendarReadingPlan } from "../../../shared/calendarReadingPlan";
+const props = defineProps<{
+  channelId: number;
+  date?: string;
+  readingPlan: CalendarReadingPlan | null;
+  readingBusy: boolean;
+  readingError: string;
+}>();
+const emit = defineEmits<{ close: []; configureReading: []; readPassage: [reference: string] }>();
 const store = useChatStore();
 const today = () => wallTime(new Date(), zone).slice(0, 10);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -113,6 +121,10 @@ const visibleEvents = computed(() => selectedCategories.value.includes("communit
 const holidays = computed(() => calendarHolidays(cells.value[0], cells.value[41]));
 const visibleHolidays = computed(() => holidays.value.filter((event) => selectedCategories.value.includes(event.category)));
 const dayHolidays = computed(() => visibleHolidays.value.filter((event) => event.date === selectedDate.value));
+const dayReading = computed(() => calendarReadingForDate(props.readingPlan, selectedDate.value));
+const readingDates = computed(() => new Set(cells.value.filter((day) =>
+  props.readingPlan && calendarReadingDay(props.readingPlan, day)
+)));
 const dayEvents = computed(() => visibleEvents.value.filter((e) => onDay(e, selectedDate.value)));
 function dayCategories(day: string) {
   return categories.filter((category) => category.id === "community"
@@ -370,7 +382,9 @@ async function polish() {
               <option value="mine">我创建的</option>
               <option v-if="manager" value="manage">管理全部</option>
             </select></label
-          ><small v-if="loading" role="status">正在读取…</small>
+          >
+          <button class="mini-btn secondary" type="button" @click="emit('configureReading')">读经计划</button>
+          <small v-if="loading" role="status">正在读取…</small>
         </div>
         <div class="calendar-categories" role="group" aria-label="日历分类">
           <button
@@ -402,17 +416,25 @@ async function polish() {
               outside: !day.startsWith(month),
               today: day === today()
             }"
-            :aria-label="`${day}${dayCategories(day).length ? ` 有${dayCategories(day).map((category) => category.label).join('、')}` : ''}`"
+            :aria-label="`${day}${dayCategories(day).length ? ` 有${dayCategories(day).map((category) => category.label).join('、')}` : ''}${readingDates.has(day) ? ' 有读经计划' : ''}`"
             :aria-pressed="day === selectedDate"
             @click="selectedDate = day"
           >
             <span class="calendar-solar-day">{{ Number(day.slice(-2)) }}</span><small class="calendar-lunar-day">{{ calendarLunar(day)?.short }}</small
-            ><span class="calendar-day-markers" aria-hidden="true"><i v-for="category in dayCategories(day)" :key="category.id" :class="`category-${category.id}`" /></span>
+            ><span class="calendar-day-markers" aria-hidden="true"><i v-for="category in dayCategories(day)" :key="category.id" :class="`category-${category.id}`" /><i v-if="readingDates.has(day)" class="category-reading" /></span>
           </button>
         </div>
         <h3>{{ selectedDate }} 的日程</h3>
         <p v-if="calendarLunar(selectedDate)" class="calendar-muted">{{ calendarLunar(selectedDate)?.full }}</p>
-        <p v-if="!dayEvents.length && !dayHolidays.length && !loading" class="calendar-muted">这一天还没有可见日程。</p>
+        <article v-if="dayReading" class="calendar-event calendar-reading">
+          <strong>{{ READING_PLAN_TITLE }}{{ dayReading.label }}</strong>
+          <div class="calendar-reading-links">
+            <button v-for="reference in dayReading.references" :key="reference" class="mini-btn secondary"
+              type="button" :disabled="readingBusy" @click="emit('readPassage', reference)">{{ reference }}</button>
+          </div>
+          <p v-if="readingError" class="error" role="alert">{{ readingError }}</p>
+        </article>
+        <p v-if="!dayReading && !dayEvents.length && !dayHolidays.length && !loading" class="calendar-muted">这一天还没有可见日程。</p>
         <button
           v-for="event in dayEvents"
           :key="`${event.id}-${event.occurrenceAt}`"
@@ -726,6 +748,7 @@ async function polish() {
 .category-community { --category-color: #a65038; --category-tint: #fbe6d9; }
 .category-church { --category-color: #7854a3; --category-tint: #eee6f6; }
 .category-hebrew { --category-color: #326b91; --category-tint: #e1edf7; }
+.category-reading { --category-color: #377452; }
 .category-china { --category-color: #a83e59; --category-tint: #fbe2e8; }
 .calendar-categories {
   display: flex;
@@ -779,6 +802,15 @@ async function polish() {
   background: #fff9f3;
   border-radius: 10px;
   cursor: pointer;
+}
+.calendar-event.calendar-reading {
+  display: grid;
+  cursor: default;
+}
+.calendar-reading-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .calendar-event span {
   min-width: 0;

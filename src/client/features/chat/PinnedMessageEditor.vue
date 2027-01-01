@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { ArrowDown, ArrowUp, FileUp, Save, Trash2 } from "lucide-vue-next";
 import type { PinnedContentBlockDTO } from "@shared/types";
 import type { PinnedMediaBlock } from "../messages/useMediaPreview";
@@ -41,7 +42,7 @@ function removePinnedBlock(index: number) {
     role="dialog"
     aria-modal="true"
     aria-label="编辑置顶消息"
-    @click.self="emit('close')"
+    v-backdrop-click="() => { emit('close'); }"
   >
     <div class="small-modal pinned-editor-modal">
       <div class="form-grid">

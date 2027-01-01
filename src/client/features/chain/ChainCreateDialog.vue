@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, ref, watch } from "vue";
 import { Plus, Trash2, X } from "lucide-vue-next";
 import type { ChainCreateFormValue } from "./useChain";
@@ -98,7 +99,7 @@ function submitForm() {
 </script>
 
 <template>
-  <section v-if="open" class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="chain-create-title" @click.self="emit('close')">
+  <section v-if="open" class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="chain-create-title" v-backdrop-click="() => { emit('close'); }">
     <form class="small-modal chain-create-modal" @submit.prevent="submitForm">
       <header class="modal-head">
         <strong id="chain-create-title">发起接龙</strong>

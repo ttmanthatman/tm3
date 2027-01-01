@@ -302,6 +302,18 @@ export function useBibleWorkspaceIntegration(options: UseBibleWorkspaceIntegrati
     await bibleWorkspace.value.openLookupContext(lookup);
   }
 
+  async function openCalendarPassage(reference: string) {
+    const account = store.account;
+    const query = new URLSearchParams({ reference });
+    const workspace = account?.biblePreferences.workspace;
+    const translation = workspace?.panes.find((pane) => pane.id === workspace.activePaneId)?.translation;
+    if (translation) query.set("translation", translation);
+    const { result, message } = await api<{ result?: BibleLookupDTO; message?: string }>(`/api/bible/lookup?${query}`);
+    if (store.account?.id !== account?.id) return;
+    if (!result?.verses.length) throw new Error(message || "暂时无法打开这处经文");
+    await openBiblePassage(result);
+  }
+
   async function openFavoriteMessage(favorite: FavoriteMessageDTO) {
     await options.jumpToMessageInChannel(favorite.channel.id, favorite.message.id);
   }
@@ -399,6 +411,7 @@ export function useBibleWorkspaceIntegration(options: UseBibleWorkspaceIntegrati
     closeBibleWorkspace,
     openBibleFavoritePassage,
     openBiblePassage,
+    openCalendarPassage,
     openFavoriteMessage,
     openBibleSessionFromMessage,
     canPlayBibleAudioFromMessage,

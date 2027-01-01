@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import {
   ChevronDown,
@@ -844,7 +845,7 @@ const SORT_OPTIONS: Array<{ value: MusicPlaylistSort; label: string }> = [
 <template>
   <div
     :class="embedded ? 'music-manager-root embedded' : 'music-manager-shell'"
-    @click.self="!embedded && emit('close')"
+    v-backdrop-click="() => { !embedded && emit('close'); }"
   >
     <section
       class="music-manager"
@@ -1270,7 +1271,7 @@ const SORT_OPTIONS: Array<{ value: MusicPlaylistSort; label: string }> = [
       <input v-if="selectedTrack" ref="trackScoreInput" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,.pdf" multiple hidden @change="handleTrackScorePicked" />
 
       <!-- 绑定选择器 -->
-      <section v-if="picker" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="选择绑定目标" @click.self="picker = null">
+      <section v-if="picker" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="选择绑定目标" v-backdrop-click="() => { picker = null; }">
         <div class="music-manager-modal">
           <header>
             <strong>{{ picker.mode === "track" ? "绑定到歌曲" : "选择待绑定歌词" }}</strong>
@@ -1302,7 +1303,7 @@ const SORT_OPTIONS: Array<{ value: MusicPlaylistSort; label: string }> = [
       </section>
 
       <!-- 歌单选曲 picker -->
-      <section v-if="pickerPlaylistId" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="从曲库添加歌曲" @click.self="pickerPlaylistId = null">
+      <section v-if="pickerPlaylistId" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="从曲库添加歌曲" v-backdrop-click="() => { pickerPlaylistId = null; }">
         <div class="music-manager-modal">
           <header>
             <strong>从曲库添加歌曲</strong>
@@ -1328,7 +1329,7 @@ const SORT_OPTIONS: Array<{ value: MusicPlaylistSort; label: string }> = [
       </section>
 
       <!-- 分享歌单 -->
-      <section v-if="shareTarget" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="分享歌单" @click.self="shareTargetId = null">
+      <section v-if="shareTarget" class="music-manager-modal-shell" role="dialog" aria-modal="true" aria-label="分享歌单" v-backdrop-click="() => { shareTargetId = null; }">
         <form class="music-manager-modal" @submit.prevent="sharePlaylist">
           <header>
             <div>
@@ -1359,7 +1360,7 @@ const SORT_OPTIONS: Array<{ value: MusicPlaylistSort; label: string }> = [
       </section>
 
       <!-- 谱页预览 -->
-      <section v-if="previewImage" class="music-manager-preview" role="dialog" aria-modal="true" aria-label="谱页预览" @click.self="previewImage = null">
+      <section v-if="previewImage" class="music-manager-preview" role="dialog" aria-modal="true" aria-label="谱页预览" v-backdrop-click="() => { previewImage = null; }">
         <header>
           <span>{{ previewImage.label }}</span>
           <button class="music-manager-icon-btn" aria-label="关闭预览" @click="previewImage = null"><X :size="20" /></button>

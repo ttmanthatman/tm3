@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { Upload, X } from "lucide-vue-next";
 import type { AdminAttachmentDTO } from "@shared/types";
 import { backgroundAttachmentLabel } from "./adminFormat";
@@ -30,7 +31,7 @@ const edit = defineModel<Record<AppearanceFitField, string>>("edit", { required:
 </script>
 
 <template>
-  <section class="modal-shell appearance-picker-shell" @click.self="emit('close')">
+  <section class="modal-shell appearance-picker-shell" v-backdrop-click="() => { emit('close'); }">
     <div class="small-modal appearance-picker-modal">
       <header class="modal-head">
         <strong>{{ picker.title }}</strong>

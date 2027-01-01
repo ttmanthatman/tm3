@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { androidShell } from "../android/host";
 import StoragePanel from "../android/storageManagement/StoragePanel.vue";
 import AndroidAccess from "../android/AndroidAccess.vue";
@@ -206,7 +207,7 @@ function deviceIcon(kind: string) {
 </script>
 
 <template>
-    <section class="modal-shell" role="dialog" aria-modal="true" aria-label="个人设置" @click.self="closeSettingsPanel">
+    <section class="modal-shell" role="dialog" aria-modal="true" aria-label="个人设置" v-backdrop-click="closeSettingsPanel">
       <div class="settings-modal">
         <aside class="settings-sidebar">
           <header class="settings-profile">

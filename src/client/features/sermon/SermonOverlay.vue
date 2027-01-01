@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, ref, watch } from "vue";
 import { Minus, MonitorPlay } from "lucide-vue-next";
 import type { BibleVerseLineDTO, SermonQueueItem } from "@shared/types";
@@ -52,7 +53,7 @@ const floatingStorageKey = computed(() =>
     aria-label="讲道经文展示"
     :style="sermonDisplayStyle(display)"
     v-bind="sermonDisplayAttrs(display)"
-    @click.self="contextVerses = []"
+    v-backdrop-click="() => { contextVerses = []; }"
   >
     <div class="sermon-overlay-card">
       <SermonContextPanel

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import AndroidMigration from "./AndroidMigration.vue";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
@@ -173,7 +174,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
 </script>
 
 <template>
-    <section class="modal-shell" role="dialog" aria-modal="true" aria-label="管理面板" @click.self="closeAdminPanel">
+    <section class="modal-shell" role="dialog" aria-modal="true" aria-label="管理面板" v-backdrop-click="closeAdminPanel">
       <div class="admin-modal" :class="{ 'studio-open': inAppearance }">
         <header class="modal-head admin-page-head">
           <button v-if="adminPage !== 'home'" class="icon-btn" @click="returnFromAdminPage" aria-label="返回上一级"><ChevronLeft :size="21" /></button>

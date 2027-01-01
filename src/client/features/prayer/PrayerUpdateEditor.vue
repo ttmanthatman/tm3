@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { ref } from "vue";
 import { Image as ImageIcon, X } from "lucide-vue-next";
 
@@ -36,7 +37,7 @@ function handlePhotoPick(event: Event) {
 </script>
 
 <template>
-  <section class="modal-shell" @mousedown.self="emit('close')">
+  <section class="modal-shell" v-backdrop-click="() => { emit('close'); }">
     <form class="small-modal prayer-update-modal" @submit.prevent="emit('submit')">
       <header class="modal-head">
         <strong>{{ title }}</strong>

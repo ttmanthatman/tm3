@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "./ui/backdropClick";
 // 图书室：书架 + EPUB 阅读器。
 // 懒加载编排：本组件由 App.vue defineAsyncComponent 分包，进入聊天室不下载；
 // 打开书架只加载书单；打开图书时并行准备 EPUB 视图与内容。
@@ -1398,7 +1399,7 @@ defineExpose({ reload: loadShelf });
         <ArrowLeft :size="18" aria-hidden="true" />返回原处
       </button>
 
-      <div v-if="footnoteOpen" class="book-footnote-backdrop" @click.self="closeFootnote">
+      <div v-if="footnoteOpen" class="book-footnote-backdrop" v-backdrop-click="closeFootnote">
         <section class="book-footnote" role="dialog" aria-modal="true" aria-label="脚注">
           <header class="book-footnote-head">
             <strong>脚注</strong>

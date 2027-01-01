@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import SermonReplayPlayer from "./SermonReplayPlayer.vue";
 import { api } from "../../api";
@@ -85,7 +86,7 @@ async function watchPresentation(presenterId: number) {
     role="dialog"
     aria-modal="true"
     aria-label="选择讲道台"
-    @click.self="emit('close')"
+    v-backdrop-click="() => { emit('close'); }"
   >
     <div class="sermon-entry-sheet">
       <SermonReplayPlayer v-if="selected" :replay="selected" @close="selected=null" />

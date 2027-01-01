@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { Bell, X } from "lucide-vue-next";
 
 defineProps<{
@@ -22,7 +23,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <section class="modal-shell" @click.self="emit('close')">
+  <section class="modal-shell" v-backdrop-click="() => { emit('close'); }">
     <div class="small-modal notification-check-modal">
       <header class="modal-head">
         <strong>通知体检</strong>

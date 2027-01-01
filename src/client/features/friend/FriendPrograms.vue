@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { onMounted, ref } from "vue";
 import { X, ChevronLeft, ChevronRight } from "lucide-vue-next";
 import type { FriendPlaybackDTO, FriendProgramDTO } from "../../../shared/types";
@@ -44,7 +45,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="modal-shell" role="dialog" aria-modal="true" aria-label="良友节目" @click.self="$emit('close')">
+  <section class="modal-shell" role="dialog" aria-modal="true" aria-label="良友节目" v-backdrop-click="() => { $emit('close'); }">
     <div class="small-modal friend-programs-modal">
       <header class="modal-head">
         <strong>良友节目</strong>

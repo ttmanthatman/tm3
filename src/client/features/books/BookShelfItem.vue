@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { Check, Cloud, Download, HardDrive, HardDriveDownload, Headphones, LoaderCircle, NotebookPen, Send, Trash2, Upload, Volume2, VolumeX } from "lucide-vue-next";
 import type { BookDTO } from "@shared/types";
@@ -94,7 +95,7 @@ onBeforeUnmount(() => { cancel(); document.removeEventListener("keydown", keyboa
     <NotesTransfer v-if="notesAccountId" ref="transfer" domain="books" :account-id="notesAccountId"
       :book-id="book.id" external-controls @imported="emit('notes-imported')" />
     <Teleport to="body">
-      <div v-if="position" class="book-shelf-menu-backdrop" @click.self="close" @contextmenu.prevent.self="close">
+      <div v-if="position" class="book-shelf-menu-backdrop" v-backdrop-click="close" @contextmenu.prevent.self="close">
         <div ref="menu" class="book-shelf-menu" :style="{ left: `${position.left}px`, top: `${position.top}px` }">
           <AppMenu :label="`《${book.title}》操作`">
             <p class="book-menu-title">{{ book.title }}</p>

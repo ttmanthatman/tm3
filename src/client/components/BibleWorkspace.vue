@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "./ui/backdropClick";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { Columns2, Maximize2, Minimize2, PanelsTopLeft, Play, Rows2, Settings2, Share2, X } from "lucide-vue-next";
 import type {
@@ -1335,7 +1336,7 @@ function showToast(message: string) {
     </AppModal>
     <NoteManager ref="noteManager" :key="accountId" :account-id="accountId" :active="open" />
     <CopyworkManager ref="copyworkManager" :account-id="accountId" @changed="copyworkRevision++" @chat="emit('close')" />
-    <div v-if="showShareDialog" class="bible-share-backdrop" @click.self="showShareDialog = false" @keydown.esc="showShareDialog = false">
+    <div v-if="showShareDialog" class="bible-share-backdrop" v-backdrop-click="() => { showShareDialog = false; }" @keydown.esc="showShareDialog = false">
       <div class="bible-share-dialog" role="dialog" aria-modal="true" aria-label="分享打开的圣经">
         <h2>分享打开的圣经</h2>
         <p class="bible-share-summary">把当前 {{ panes.length }} 个阅读窗格发送到聊天室，成员点击卡片即可一起阅读。</p>

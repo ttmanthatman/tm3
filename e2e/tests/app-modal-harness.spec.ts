@@ -26,7 +26,8 @@ function compileAppModal() {
     code
       .replace(/from ["']vue["']/g, 'from "/harness/vue.js"')
       .replace(/from ["']lucide-vue-next["']/g, 'from "/harness/lucide-stub.js"')
-      .replace(/from ["']\.\/modalStack["']/g, 'from "/harness/modalStack.js"');
+      .replace(/from ["']\.\/modalStack["']/g, 'from "/harness/modalStack.js"')
+      .replace(/from ["']\.\/backdropClick["']/g, 'from "/harness/backdropClick.js"');
   const scriptCode = rewrite(script.content);
   if (!scriptCode.includes("export default")) throw new Error("AppModal.vue 编译结果缺少默认导出");
   const scriptWithRender = scriptCode.replace("export default", "const _sfc_main =");
@@ -37,6 +38,10 @@ function compileAppModal() {
 
 const HARNESS_HTML = `<!doctype html>
 <html>
+  <head><style>
+    .modal-shell { position: fixed; inset: 0; display: grid; place-items: center; }
+    .small-modal { width: min(280px, 80vw); padding: 16px; background: white; }
+  </style></head>
   <body>
     <button id="trigger-a" type="button" onclick="window.harness.openA.value = true">open A</button>
     <div id="app"></div>
@@ -58,7 +63,10 @@ const HARNESS_HTML = `<!doctype html>
             h(
               AppModal,
               { open: openA.value, title: "Modal A", onClose: () => { window.harness.closes.a += 1; openA.value = false; } },
-              () => [h("button", { id: "open-b", type: "button", onClick: () => { openB.value = true; } }, "open B")]
+              () => [
+                h("button", { id: "open-b", type: "button", onClick: () => { openB.value = true; } }, "open B"),
+                h("textarea", { "aria-label": "Draft" })
+              ]
             ),
             h(
               AppModal,
@@ -93,6 +101,13 @@ async function serveHarness(page: Page) {
   );
   await page.route("**/harness/modalStack.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: modalStackModule })
+  );
+  const backdropModule = transformSync(
+    fs.readFileSync(path.join(ROOT, "src/client/components/ui/backdropClick.ts"), "utf8"),
+    { loader: "ts", format: "esm" }
+  ).code;
+  await page.route("**/harness/backdropClick.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: backdropModule })
   );
   await page.route("**/harness/lucide-stub.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: LUCIDE_STUB })
@@ -183,4 +198,26 @@ test("反复开关 20 次后行为保持一致", async ({ page }) => {
     await expect(modalA(page)).toHaveCount(0);
     expect((await closes(page)).a).toBe(round);
   }
+});
+
+test("拖选文字后在遮罩松手保留草稿，单击遮罩可以关闭", async ({ page }) => {
+  await serveHarness(page);
+  await page.locator("#trigger-a").click();
+  const draft = modalA(page).getByRole("textbox", { name: "Draft" });
+  const text = "This draft must survive selection.";
+  await draft.fill(text);
+  const box = (await draft.boundingBox())!;
+  const y = box.y + 9;
+
+  await page.mouse.move(box.x + 88, y);
+  await page.mouse.down();
+  await page.mouse.move(5, y, { steps: 12 });
+  await page.mouse.up();
+  await expect(draft).toHaveValue(text);
+  expect(await draft.evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBeGreaterThan(0);
+  expect((await closes(page)).a).toBe(0);
+
+  await page.mouse.click(5, y);
+  await expect(modalA(page)).toHaveCount(0);
+  expect((await closes(page)).a).toBe(1);
 });

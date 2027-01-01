@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-vue-next";
 import type { MessageDTO, MusicScoreDTO, MusicScorePageDTO } from "@shared/types";
@@ -59,7 +60,7 @@ const emit = defineEmits<{
     aria-modal="true"
     :aria-label="isVideoMessage(message) ? '视频预览' : '附件预览'"
     :class="{ image: message.type === 'image', video: isVideoMessage(message), score: pinnedImage?.score }"
-    @click.self="emit('close')"
+    v-backdrop-click="() => { emit('close'); }"
   >
     <div
       class="media-preview-modal"
@@ -115,7 +116,7 @@ const emit = defineEmits<{
         @pointerdown="message.type === 'image' && imagePointerDown($event)"
         @pointermove="message.type === 'image' && imagePointerMove($event)"
         @wheel="message.type === 'image' && imageWheel($event)"
-        @click.self="message.type === 'image' && emit('close')"
+        v-backdrop-click="() => { message.type === 'image' && emit('close'); }"
       >
         <div v-if="transfer || transferError" class="media-transfer-overlay" role="status">
           <TransferProgressBar

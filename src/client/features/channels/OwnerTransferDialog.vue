@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { CheckCircle2, X } from "lucide-vue-next";
 import AvatarImage from "../../components/ui/AvatarImage.vue";
 
@@ -27,7 +28,7 @@ const successorId = defineModel<number | null>("successorId", { required: true }
 </script>
 
 <template>
-  <section class="modal-shell" @click.self="emit('close')">
+  <section class="modal-shell" v-backdrop-click="() => { emit('close'); }">
     <form class="small-modal member-picker-modal" @submit.prevent="emit('submit')">
       <header class="modal-head">
         <div>

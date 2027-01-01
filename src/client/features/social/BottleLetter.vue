@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vBackdropClick } from "../../components/ui/backdropClick";
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { X } from "lucide-vue-next";
 import type { Bottle } from "@shared/social";
@@ -20,7 +21,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="bottle-reading-stage" role="region" aria-label="匿名瓶中信" @keydown.esc.stop="emit('close')" @click.self="emit('close')">
+  <section class="bottle-reading-stage" role="region" aria-label="匿名瓶中信" @keydown.esc.stop="emit('close')" v-backdrop-click="() => { emit('close'); }">
     <div ref="paper" class="bottle-paper-focus" tabindex="-1">
       <ReadingShareCard kind="bible" :paper-seed="bottle.id" :text="bottle.text" class="bottle-scroll">
         <div class="opened-bottle" aria-label="已打开的漂流瓶" role="img" :data-bottle-style="bottle.style"><span class="letter-bottle-sprite" :style="spriteStyle"></span><span class="letter-bottle-sprite bottle-cork" :style="{ backgroundPosition, clipPath: `inset(0 0 ${100 - opening}%)` }"></span></div>

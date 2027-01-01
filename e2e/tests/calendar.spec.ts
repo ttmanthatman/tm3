@@ -4,7 +4,7 @@ import { E2E_ADMIN } from "../seed-data.js";
 import { createCalendarScheduler } from "../../src/server/services/calendar.js";
 import { calendarInputSchema } from "../../src/shared/calendar.js";
 
-test.use({ serviceWorkers: "block" });
+test.use({ serviceWorkers: "block", timezoneId: "UTC" });
 test("group calendar permissions, private reminders, chain ownership and global split overlays", async ({
   page,
   request
@@ -166,7 +166,16 @@ test("group calendar permissions, private reminders, chain ownership and global 
   await calendar.getByRole("button", { name: "新建日程" }).click();
   const detail = page.getByRole("dialog", { name: /^(新建日程|日程详情)$/ });
   await expect(detail.getByLabel("提醒方式")).toHaveValue("private");
-  await detail.getByLabel("标题", { exact: true }).fill("界面创建日程");
+  const title = detail.getByLabel("标题", { exact: true });
+  await title.fill("界面创建日程");
+  const input = (await title.boundingBox())!;
+  const inputY = input.y + input.height / 2;
+  await page.mouse.move(input.x + 95, inputY);
+  await page.mouse.down();
+  await page.mouse.move(5, inputY, { steps: 12 });
+  await page.mouse.up();
+  await expect(title).toHaveValue("界面创建日程");
+  expect(await title.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!)).toBeGreaterThan(0);
   await detail.getByLabel("提醒单位").selectOption("days");
   await detail.getByLabel("提前提醒", { exact: true }).fill("0,1,3");
   await detail.getByRole("button", { name: "保存日程", exact: true }).click();
@@ -271,4 +280,69 @@ test("group calendar permissions, private reminders, chain ownership and global 
   ).toBeTruthy();
   await scheduler.stop();
   await prisma.$disconnect();
+});
+
+test("calendar reading plan opens both daily passages and remembers a dismissed reminder", async ({ page, request }) => {
+  const planTitle = "福音两年读经计划";
+  const today = new Date().toISOString().slice(0, 10);
+  const login = await request.post("/api/auth/login", { data: E2E_ADMIN });
+  const { token } = await login.json();
+  const noticesUrl = "/api/calendar/notices?timeZone=UTC";
+  const initial = await (await request.get(noticesUrl, { headers: { Authorization: `Bearer ${token}` } })).json();
+  expect(initial.reading.plan).toMatchObject({ startPart: "lower", startDate: "2027-01-01", reminderTime: "07:00" });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  const openCalendar = async () => {
+    await page.getByRole("button", { name: "聚", exact: true }).click();
+    await page.getByRole("menuitem", { name: "我们的日历" }).click();
+  };
+  await openCalendar();
+  const calendar = page.getByRole("dialog", { name: /· 日历/ });
+  await calendar.getByRole("button", { name: "读经计划", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: planTitle, exact: true });
+  await expect(settings.getByLabel("起始篇目")).toHaveValue("lower");
+  await expect(settings.getByLabel("起始篇目").getByRole("option", { name: "上篇（365 天）" })).toHaveCount(1);
+  await settings.getByLabel("开始日期").fill(today);
+  await settings.getByLabel("每天弹出读经提醒").check();
+  await settings.getByLabel("提醒时间").fill("00:00");
+  await settings.getByRole("button", { name: "保存计划" }).click();
+
+  const reminder = page.getByRole("dialog", { name: planTitle, exact: true });
+  await expect(reminder.getByText(/（下）第 1 天/)).toBeVisible();
+  await expect(reminder.getByRole("button", { name: "马太福音 1" })).toBeVisible();
+  for (const width of [360, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await reminder.locator(".calendar-notice-panel").evaluate((el) =>
+      el.scrollWidth <= el.clientWidth + 1
+    )).toBeTruthy();
+  }
+  await reminder.getByRole("button", { name: "马太福音 2" }).click();
+  await expect(reminder).toHaveCount(0);
+  await expect(calendar).toHaveCount(0);
+  const bible = page.locator(".bible-workspace");
+  await expect(bible.getByText(/当希律王的时候，耶稣生在犹太的伯利恒/).first()).toBeVisible();
+
+  const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
+  const afterReadResponse = await request.get(noticesUrl, { headers });
+  expect(afterReadResponse.ok()).toBeTruthy();
+  const afterRead = await afterReadResponse.json();
+  expect(afterRead.reading).toMatchObject({ plan: { startDate: today, remindersEnabled: true }, dueDate: null });
+  await page.reload();
+  const closeBible = bible.getByRole("button", { name: "关闭圣经", exact: true });
+  await expect(closeBible).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+  await closeBible.click();
+  await openCalendar();
+  await expect(calendar.getByText(`${planTitle}（下）第 1 天`)).toBeVisible();
+  await calendar.getByRole("button", { name: "马太福音 1" }).click();
+  await expect(calendar).toHaveCount(0);
+  await expect(bible.getByText(/亚伯拉罕的后裔，大卫的子孙/).first()).toBeVisible();
+
+  expect((await request.put("/api/calendar/reading-plan", {
+    headers, data: initial.reading.plan
+  })).ok()).toBeTruthy();
 });
