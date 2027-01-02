@@ -1,8 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import type { GuideLink } from "./guide/links";
 import AppModal from "../../components/ui/AppModal.vue";
 import { useChatStore } from "../../store";
 import { DOODLE_MAX_MARKS, DOODLE_MAX_POINTS, doodlePoint, drawDoodleSegment, parseDoodleDraft, renderDoodle, type DoodleDraft, type DoodleMark, type DoodleStroke } from "./doodleBoard";
+
+const UsageGuide = defineAsyncComponent(() => import("./guide/UsageGuide.vue"));
+const guide = ref<{ pause: () => void }>();
+const drawing = ref(false);
+defineProps<{ link?: GuideLink }>();
+function toggleDrawing() {
+  finish();
+  guide.value?.pause();
+  drawing.value = !drawing.value;
+}
 
 const emit = defineEmits<{ close: [] }>();
 const accountId = useChatStore().account?.id;
@@ -181,8 +192,13 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <AppModal :open="true" title="使用说明" size="medium" content-class="chat-usage-help" @close="close">
-      <div class="chat-usage-help-content" data-no-bible-swipe>
-        <p class="doodle-intro">还没写呢，你随便涂涂画画吧……</p>
+      <template #header>
+        <strong>使用说明</strong>
+        <button class="drawing-toggle" type="button" :aria-pressed="drawing" @click="toggleDrawing">{{ drawing ? "返回说明" : "随手画" }}</button>
+      </template>
+      <UsageGuide v-show="!drawing" ref="guide" :link="link" />
+      <div v-show="drawing" class="chat-usage-help-content" data-no-bible-swipe>
+        <p class="doodle-intro">画好后可以保存图片或分享给朋友。</p>
         <div class="doodle-toolbar" role="toolbar" aria-label="画板工具">
           <button v-for="item in ([['pen', '画笔'], ['eraser', '橡皮擦'], ['text', '文字']] as const)" :key="item[0]" type="button" :aria-pressed="tool === item[0]" @click="tool = item[0]">{{ item[1] }}</button>
           <span class="doodle-colors" role="group" aria-label="笔迹颜色">
@@ -216,6 +232,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.drawing-toggle { margin-left: auto; margin-right: 8px; min-height: 44px; padding: 0 10px; color: #146051; border: 0; background: transparent; font-size: 15px; }
 :deep(.chat-usage-help) {
   width: min(1100px, 100%);
   height: min(900px, calc(var(--app-height, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 24px));
@@ -224,7 +241,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(145deg, #fff1d7, #f5dce8 48%, #d6e4f5);
   grid-template-rows: auto minmax(0, 1fr);
 }
-:deep(.chat-usage-help .modal-head) { color: #40344e; background: #fff8ef66; border-bottom-color: #7c577b24; }
+:deep(.chat-usage-help .modal-head) { color: #40344e; background: #fcfbf7; border-bottom-color: #7c577b24; }
 .chat-usage-help-content { min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .doodle-intro { margin: 0; font-size: 14px; }
 .doodle-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -20,6 +20,7 @@ import ActivityTicker from "../../components/ActivityTicker.vue";
 import AppMenu from "../../components/AppMenu.vue";
 import AppMenuItem from "../../components/AppMenuItem.vue";
 import MessageSearchWindow from "./MessageSearchWindow.vue";
+import { parseGuideLink, type GuideLink } from "./guide/links";
 import ChatUsageHelp from "./ChatUsageHelp.vue";
 import BibleIcon from "../bible/BibleIcon.vue";
 import SermonHub from "../sermon/SermonHub.vue";
@@ -114,6 +115,20 @@ const props = defineProps<{
 const emit = defineEmits<{ openCalendar: [] }>();
 const messageSearchOpen = ref(false);
 const usageHelpOpen = ref(false);
+const guideLink = ref<GuideLink>();
+
+function openLinkedGuide() {
+  const link = parseGuideLink(window.location.hash);
+  if (!link) return;
+  guideLink.value = link;
+  usageHelpOpen.value = true;
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
+onMounted(() => {
+  openLinkedGuide();
+  window.addEventListener("hashchange", openLinkedGuide);
+});
+onBeforeUnmount(() => window.removeEventListener("hashchange", openLinkedGuide));
 const chatToolsTrigger = ref<HTMLButtonElement | null>(null);
 
 function showCurrentScore() {
@@ -127,6 +142,7 @@ function openMessageSearch() {
 }
 
 function openUsageHelp() {
+  guideLink.value = undefined;
   chatToolsTrigger.value?.focus({ preventScroll: true });
   props.toggleChatToolsMenu();
   usageHelpOpen.value = true;
@@ -276,7 +292,7 @@ onBeforeUnmount(clearStoryHold);
     @channel="openSearchChannel"
   />
 
-  <ChatUsageHelp v-if="usageHelpOpen" @close="usageHelpOpen = false" />
+  <ChatUsageHelp v-if="usageHelpOpen" :link="guideLink" @close="usageHelpOpen = false" />
 
   <section
     v-if="!showingFavoriteSurface && (visiblePinned || activityTickerText)"
