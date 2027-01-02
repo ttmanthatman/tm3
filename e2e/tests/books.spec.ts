@@ -587,7 +587,10 @@ for (const { engine, flow, width } of [
   });
 }
 
-test("圣经注释分屏的顶部菜单可恢复聊天并保留经文与注释", async ({ page, request }) => {
+// The fixture needs both catalog and progress routes to supply its test revision.
+// A controlling service worker can handle those requests before Playwright sees them.
+const commentaryTest = test.extend({ serviceWorkers: "block" });
+commentaryTest("圣经注释分屏的顶部菜单可恢复聊天并保留经文与注释", async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await blockPublicNetwork(page);
   const index = JSON.parse(fs.readFileSync(path.resolve("src/client/features/books/wiersbeIndex.json"), "utf8")) as
