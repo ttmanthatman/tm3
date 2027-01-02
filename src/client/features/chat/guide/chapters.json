@@ -3587,5 +3587,625 @@
         ]
       }
     ]
+  },
+  {
+    "id": "25",
+    "title": "宽屏特色与分屏操作",
+    "intro": "电脑上并排读书、查经和聊天",
+    "steps": [
+      {
+        "name": "三个面板一起用",
+        "at": 0.0,
+        "text": "在电脑宽屏上，可以一边读书，一边对照经文，同时保留小组对话。先把要用的内容打开，再调整各自的位置和大小。",
+        "pictures": [
+          {
+            "id": "25-sides",
+            "caption": "书架、圣经和聊天同时显示",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "书架、圣经和聊天同时显示",
+            "figure": "25-sides"
+          },
+          {
+            "offset": 7.3,
+            "label": "可以再加一个查经面板",
+            "figure": "25-four"
+          },
+          {
+            "offset": 11.3,
+            "label": "也可以只留两块",
+            "figure": "25-pair"
+          }
+        ]
+      },
+      {
+        "name": "展开频道与成员列表",
+        "at": 14.7,
+        "text": "点聊天左上角的图标展开频道。右上角的更多菜单里有「成员列表」。两边各有收起按钮，关掉侧栏可以把宽度留给消息。",
+        "pictures": [
+          {
+            "id": "25-both",
+            "caption": "左边选频道，右边看成员",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "展开频道",
+            "figure": "25-room",
+            "point": [
+              2,
+              4
+            ]
+          },
+          {
+            "offset": 1.9,
+            "label": "从右上角打开更多菜单",
+            "figure": "25-channels",
+            "point": [
+              98,
+              4
+            ]
+          },
+          {
+            "offset": 3.2,
+            "label": "选择成员列表",
+            "figure": "25-more",
+            "point": [
+              92,
+              23
+            ]
+          },
+          {
+            "offset": 4.2,
+            "label": "左边选频道，右边看成员",
+            "figure": "25-both"
+          },
+          {
+            "offset": 8.1,
+            "label": "收起成员栏",
+            "figure": "25-both",
+            "point": [
+              98,
+              4
+            ]
+          },
+          {
+            "offset": 8.9,
+            "label": "收起频道栏",
+            "figure": "25-nopeople",
+            "point": [
+              12,
+              4
+            ]
+          },
+          {
+            "offset": 10.0,
+            "label": "展开更多菜单",
+            "figure": "25-noone",
+            "point": [
+              98,
+              4
+            ]
+          },
+          {
+            "offset": 11.8,
+            "label": "再次打开成员列表",
+            "figure": "25-menu2",
+            "point": [
+              92,
+              23
+            ]
+          },
+          {
+            "offset": 13.1,
+            "label": "成员列表已展开",
+            "figure": "25-people"
+          }
+        ]
+      },
+      {
+        "name": "从聊天点开经文",
+        "at": 29.6,
+        "text": "点消息里的经文出处，如「诗篇 23:1」。宽屏能把对应经文和原来的聊天并排放，读的时候不用离开讨论。",
+        "pictures": [
+          {
+            "id": "25-psalm",
+            "caption": "左边读经，右边看讨论",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "点卡片上的出处",
+            "figure": "25-clean",
+            "point": [
+              21,
+              60
+            ]
+          },
+          {
+            "offset": 4.5,
+            "label": "左边读经，右边看讨论",
+            "figure": "25-psalm"
+          }
+        ]
+      },
+      {
+        "name": "拖动、双击复位与左右交换",
+        "at": 43.2,
+        "text": "按住圣经和聊天中间的分隔线拖动，可以调整宽度。双击分隔线回到各占一半。点分隔线最上端的色块，两边就会互换。",
+        "pictures": [
+          {
+            "id": "25-swap",
+            "caption": "圣经移到了右边",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "按住中线向右拉",
+            "figure": "25-equal",
+            "point": [
+              50,
+              43
+            ]
+          },
+          {
+            "offset": 3.6,
+            "label": "给经文多留一点位置",
+            "figure": "25-drag36",
+            "point": [
+              61,
+              43
+            ]
+          },
+          {
+            "offset": 7.9,
+            "label": "向左拉，让聊天区变宽",
+            "figure": "25-drag84",
+            "point": [
+              38,
+              43
+            ]
+          },
+          {
+            "offset": 9.7,
+            "label": "双击后回到中间",
+            "figure": "25-reset",
+            "point": [
+              50,
+              43
+            ]
+          },
+          {
+            "offset": 11.6,
+            "label": "点击顶端色块交换左右",
+            "figure": "25-reset",
+            "point": [
+              50,
+              4
+            ]
+          },
+          {
+            "offset": 13.1,
+            "label": "圣经移到了右边",
+            "figure": "25-swap"
+          }
+        ]
+      },
+      {
+        "name": "并排读两个译本",
+        "at": 57.633,
+        "text": "点圣经工具栏的全屏按钮，再点「添加圣经阅读窗格」。打开新窗格的译本菜单，选另一个译本，核对两边的章节和节数。",
+        "pictures": [
+          {
+            "id": "25-translated",
+            "caption": "并排看同一节的两种译法",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "放大圣经",
+            "figure": "25-swap",
+            "point": [
+              98,
+              4
+            ]
+          },
+          {
+            "offset": 1.9,
+            "label": "添加阅读窗格",
+            "figure": "25-big",
+            "point": [
+              92,
+              4
+            ]
+          },
+          {
+            "offset": 3.6,
+            "label": "打开右边的译本菜单",
+            "figure": "25-two",
+            "point": [
+              60,
+              11
+            ]
+          },
+          {
+            "offset": 5.5,
+            "label": "选择当代译本",
+            "figure": "25-choices",
+            "point": [
+              62,
+              23
+            ]
+          },
+          {
+            "offset": 6.7,
+            "label": "并排看同一节的两种译法",
+            "figure": "25-translated"
+          }
+        ]
+      },
+      {
+        "name": "指定经文链接的接收窗格",
+        "at": 73.2,
+        "text": "点目标窗格工具栏里的链条图标。图标亮起后，新点开的经文链接就会送到这里，另一个窗格可以保留原来的阅读位置。",
+        "pictures": [
+          {
+            "id": "25-target",
+            "caption": "橙色链条表示接收经文链接",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "找到窗格上方的链条图标",
+            "figure": "25-translated",
+            "point": [
+              40,
+              11
+            ]
+          },
+          {
+            "offset": 2.1,
+            "label": "指定右侧窗格",
+            "figure": "25-translated",
+            "point": [
+              93,
+              11
+            ]
+          },
+          {
+            "offset": 3.6,
+            "label": "橙色链条表示接收经文链接",
+            "figure": "25-target",
+            "point": [
+              93,
+              11
+            ]
+          }
+        ]
+      },
+      {
+        "name": "上下对照与关闭窗格",
+        "at": 86.4,
+        "text": "用上方工具栏切换左右分屏或上下分屏。读完后，点某个窗格自身的关闭按钮，其他窗格会保留。",
+        "pictures": [
+          {
+            "id": "25-stacked",
+            "caption": "上下两个译本",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "切换成上下分屏",
+            "figure": "25-target",
+            "point": [
+              90,
+              4
+            ]
+          },
+          {
+            "offset": 2.6,
+            "label": "上下两个译本",
+            "figure": "25-stacked",
+            "point": [
+              92,
+              4
+            ]
+          },
+          {
+            "offset": 7.3,
+            "label": "切回左右分屏",
+            "figure": "25-columns"
+          },
+          {
+            "offset": 9.5,
+            "label": "关闭右侧窗格",
+            "figure": "25-columns",
+            "point": [
+              96,
+              11
+            ]
+          },
+          {
+            "offset": 11.1,
+            "label": "回到单页",
+            "figure": "25-single"
+          }
+        ]
+      },
+      {
+        "name": "从书中查经文",
+        "at": 99.967,
+        "text": "阅读图书时，点书里的蓝色经文出处。例如点「以弗所书 1:15–19」，旁边就能对照相应的经文，书页仍留在原处。",
+        "pictures": [
+          {
+            "id": "25-reference",
+            "caption": "对照原书与经文",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "读到书中引用的经文",
+            "figure": "25-read"
+          },
+          {
+            "offset": 5.2,
+            "label": "点蓝色出处",
+            "figure": "25-read",
+            "point": [
+              5,
+              43
+            ]
+          },
+          {
+            "offset": 8.1,
+            "label": "对照原书与经文",
+            "figure": "25-reference"
+          }
+        ]
+      },
+      {
+        "name": "三分屏与一左两右",
+        "at": 115.067,
+        "text": "把鼠标移到屏幕最上沿，显示阅读工具栏。点「聊天」加入第三块面板，用小箭头把书架移到第一位。再从右上角的排列菜单选「一左两右」。",
+        "pictures": [
+          {
+            "id": "25-side",
+            "caption": "选择一左两右",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "移到屏幕上沿",
+            "figure": "25-reference",
+            "point": [
+              45,
+              1
+            ]
+          },
+          {
+            "offset": 2.0,
+            "label": "打开聊天面板",
+            "figure": "25-bartop",
+            "point": [
+              24,
+              3
+            ]
+          },
+          {
+            "offset": 4.7,
+            "label": "把书架往前移",
+            "figure": "25-three",
+            "point": [
+              11,
+              3
+            ]
+          },
+          {
+            "offset": 7.0,
+            "label": "选择排列方式",
+            "figure": "25-booksfirst",
+            "point": [
+              96,
+              3
+            ]
+          },
+          {
+            "offset": 9.8,
+            "label": "选择一左两右",
+            "figure": "25-side"
+          },
+          {
+            "offset": 10.9,
+            "label": "左边读书，右边读经和聊天",
+            "figure": "25-sides"
+          }
+        ]
+      },
+      {
+        "name": "面板移位、全屏与恢复",
+        "at": 130.233,
+        "text": "在顶部工具栏，点面板名旁的小箭头把它往前或往后移。也可以拖动面板名交换位置。点放大按钮专心读书，再点恢复，回到之前的排列。",
+        "pictures": [
+          {
+            "id": "25-shift",
+            "caption": "圣经与书架交换位置",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "显示顶部工具栏",
+            "figure": "25-sides"
+          },
+          {
+            "offset": 2.55,
+            "label": "点小箭头把圣经往前移",
+            "figure": "25-side",
+            "point": [
+              11,
+              3
+            ]
+          },
+          {
+            "offset": 5.2,
+            "label": "圣经与书架交换位置",
+            "figure": "25-shift"
+          },
+          {
+            "offset": 8.0,
+            "label": "全屏阅读书架",
+            "figure": "25-shift",
+            "point": [
+              18,
+              3
+            ]
+          },
+          {
+            "offset": 9.7,
+            "label": "单独读书",
+            "figure": "25-large"
+          },
+          {
+            "offset": 12.0,
+            "label": "恢复原布局",
+            "figure": "25-large",
+            "point": [
+              4,
+              3
+            ]
+          },
+          {
+            "offset": 13.1,
+            "label": "回到三个面板",
+            "figure": "25-restore"
+          }
+        ]
+      },
+      {
+        "name": "四分屏、田字形和关闭面板",
+        "at": 145.333,
+        "text": "点「四分屏」同时打开书架、圣经、查经和聊天。用排列菜单选择「田字形」。点面板名旁的叉可以单独关闭它。",
+        "pictures": [
+          {
+            "id": "25-grid",
+            "caption": "单独关闭查经面板",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "点四分屏",
+            "figure": "25-restore",
+            "point": [
+              37,
+              3
+            ]
+          },
+          {
+            "offset": 3.2,
+            "label": "四个面板一起打开",
+            "figure": "25-quad"
+          },
+          {
+            "offset": 7.6,
+            "label": "在排列菜单选田字形",
+            "figure": "25-quad",
+            "point": [
+              96,
+              3
+            ]
+          },
+          {
+            "offset": 10.0,
+            "label": "四个面板各占一角",
+            "figure": "25-four"
+          },
+          {
+            "offset": 13.0,
+            "label": "单独关闭查经面板",
+            "figure": "25-grid",
+            "point": [
+              20,
+              3
+            ]
+          },
+          {
+            "offset": 14.8,
+            "label": "留下需要的三块",
+            "figure": "25-minus"
+          }
+        ]
+      },
+      {
+        "name": "边读边聊",
+        "at": 162.333,
+        "text": "只需要读经和聊天时，把书架也收起来。对着经文在旁边输入想分享的话，确认好内容再发送。",
+        "pictures": [
+          {
+            "id": "25-finish",
+            "caption": "确认好再发送",
+            "height": 439
+          }
+        ],
+        "scenes": [
+          {
+            "offset": 0.0,
+            "label": "按需保留面板",
+            "figure": "25-minus"
+          },
+          {
+            "offset": 6.1,
+            "label": "收起书架",
+            "figure": "25-minus",
+            "point": [
+              20,
+              3
+            ]
+          },
+          {
+            "offset": 8.5,
+            "label": "圣经和聊天并排",
+            "figure": "25-left2"
+          },
+          {
+            "offset": 10.0,
+            "label": "边读边写",
+            "figure": "25-type6"
+          },
+          {
+            "offset": 11.4,
+            "label": "对照经文整理想法",
+            "figure": "25-type16"
+          },
+          {
+            "offset": 12.7,
+            "label": "确认好再发送",
+            "figure": "25-finish"
+          }
+        ]
+      }
+    ]
   }
 ]

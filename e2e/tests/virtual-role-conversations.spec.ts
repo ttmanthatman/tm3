@@ -149,6 +149,10 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
       await expect(helpIntro).toBeVisible();
       await expect(help.getByRole("link", { name: "图文版" })).toHaveAttribute("href", "#help/text");
       await expect(help.getByRole("link", { name: "视频版" })).toHaveAttribute("href", "#help/video");
+      await help.getByRole("button", { name: "宽屏分屏" }).click();
+      await expect(help.getByRole("heading", { name: /宽屏特色与分屏操作/ })).toBeVisible();
+      await expect(help.getByRole("link", { name: "视频版" })).toHaveAttribute("href", "#help/video/25/1");
+      await help.getByRole("button", { name: "目录", exact: true }).click();
       await helpIntro.fill("光晕");
       await help.getByRole("button", { name: /调色盘/ }).click();
       await expect(help.getByRole("heading", { name: "调色盘、纸张、光晕与预览" })).toBeVisible();

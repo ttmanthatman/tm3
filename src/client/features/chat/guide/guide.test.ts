@@ -6,7 +6,7 @@ import { chapters, findSteps, groups, stepAtTime } from "./guide.js";
 
 test("each guide chapter has ordered local cue points and illustrations", () => {
   assert.deepEqual(groups.flatMap(g => chapters.slice(g.start - 1, g.end)), chapters);
-  assert.equal(chapters.length, 24);
+  assert.equal(chapters.length, 25);
   for (const [i, chapter] of chapters.entries()) {
     assert.equal(chapter.id, String(i + 1).padStart(2, "0"));
     assert.equal(chapter.steps[0].at, 0);
@@ -27,6 +27,8 @@ test("search ranks specific actions before chapter matches and supports common i
   assert.equal(findSteps("ＡＩ 查经")[0].chapter.id, "11");
   assert.equal(findSteps("笔记 导出")[0].chapter.id, "12");
   assert.equal(findSteps("曲谱")[0].chapter.id, "18");
+  assert.equal(findSteps("田字形")[0].chapter.id, "25");
+  assert.equal(findSteps("指定 接收窗格")[0].chapter.id, "25");
   assert.deepEqual(findSteps("不存在的操作"), []);
 });
 

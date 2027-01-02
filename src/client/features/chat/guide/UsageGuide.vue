@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import {
   BookOpen, Check, ChevronLeft, ChevronRight, CirclePlay, FileText, HeartHandshake,
-  Library, MessageCircle, Music, PenLine, Search, Sparkles, Users, X, ZoomIn, ZoomOut
+  Library, MessageCircle, Monitor, Music, PenLine, Search, Sparkles, Users, X, ZoomIn, ZoomOut
 } from "lucide-vue-next";
 import { chapters, findSteps, groups, type Chapter } from "./guide";
 
@@ -11,7 +11,7 @@ import { guideLink, type GuideLink } from "./links";
 
 const props = defineProps<{ link?: GuideLink }>();
 const figures = import.meta.glob<string>("./figures/*.webp", { eager: true, query: "?url", import: "default" });
-const icons = [MessageCircle, PenLine, HeartHandshake, BookOpen, Library, Music, Users, Sparkles];
+const icons = [MessageCircle, PenLine, HeartHandshake, BookOpen, Library, Music, Users, Sparkles, Monitor];
 const query = ref("");
 const category = ref<number | null>(null);
 const current = ref<Chapter>();
@@ -30,7 +30,11 @@ const subset = computed(() => {
 });
 let trigger: HTMLElement | null = null;
 
-function choose(index: number | null) {
+function choose(index: number | null, event: MouseEvent) {
+  if (index !== null && groups[index].start === groups[index].end) {
+    void open(chapters[groups[index].start - 1], 0, event);
+    return;
+  }
   category.value = index === category.value ? null : index;
   list.value?.scrollTo(0, 0);
 }
@@ -136,14 +140,14 @@ defineExpose({ pause: () => player.value?.pause() });
       <div ref="list" class="scroll-area">
         <template v-if="!query.trim()">
           <div class="groups" role="group" aria-label="按主题筛选">
-            <button v-for="(group, i) in groups" :key="group.label" type="button" :aria-pressed="category === i" @click="choose(i)">
+            <button v-for="(group, i) in groups" :key="group.label" type="button" :aria-pressed="category === i" @click="choose(i, $event)">
               <span><component :is="icons[i]" :size="22" :stroke-width="1.8" /></span>{{ group.label }}
             </button>
           </div>
           <div class="list-title">
             <strong>{{ category === null ? "全部章节" : groups[category].label }}</strong>
-            <button v-if="category !== null" type="button" @click="choose(null)">全部章节</button>
-            <small v-else>{{ videoMode ? "语音同步演示" : "24 节" }}</small>
+            <button v-if="category !== null" type="button" @click="choose(null, $event)">全部章节</button>
+            <small v-else>{{ videoMode ? "语音同步演示" : chapters.length + " 节" }}</small>
           </div>
           <div class="rows">
             <button v-for="c in subset" :key="c.id" type="button" class="row" @click="open(c, 0, $event)">
@@ -166,7 +170,7 @@ defineExpose({ pause: () => player.value?.pause() });
         </template>
       </div>
     </div>
-    <div v-if="current" :key="current.id" class="chapter" :class="{ watching: videoMode }">
+    <div v-if="current" :key="current.id" class="chapter" :class="{ watching: videoMode, landscape: current.id === '25' }">
       <GuideDemo v-if="videoMode" ref="player" class="screen" :chapter="current" :index="stepIndex" :figures="figures" @step="follow" @read="switchMode(false)" />
       <div ref="reader" class="scroll-area" @scroll="followReading">
         <article>
@@ -238,6 +242,8 @@ input::-webkit-search-cancel-button { display: none; }
 .groups button:nth-child(3n + 2) span { color: #985520; background: #faebd9; }
 .groups button:nth-child(3n) span { color: #88526d; background: #f5e5ea; }
 .groups button:nth-child(4n) span { color: #426188; background: #e4ecfa; }
+.groups button:last-child { grid-column: 1 / -1; flex-direction: row; background: #e4f1eb; color: var(--pine); gap: 8px; }
+.groups button:last-child span { background: transparent; color: inherit; height: 30px; width: 30px; }
 .groups button[aria-pressed=true] { background: var(--pine); color: white; }
 .groups button[aria-pressed=true] span { color: white; background: transparent; }
 .list-title { min-height: 44px; }
@@ -265,6 +271,9 @@ figcaption { display: flex; align-items: center; justify-content: center; gap: 6
 footer { border-top: 1px solid var(--edge); padding-top: 8px; }
 footer button:last-child { margin-left: auto; }
 .screen { height: 62%; flex: none; }
+.landscape figure { max-width: 100%; }
+.landscape .shot[aria-expanded=true] { width: min(290%,1152px); }
+.landscape .screen { height: min(64%, calc(56.25vw + 112px)); }
 .watching h2 { font-size: 17px; margin: 12px 0 8px; }
 .watching h2 span { display: inline; margin-right: 8px; }
 .cue { width: 100%; text-align: left; padding: 10px 8px; gap: 10px; justify-content: start; font-size: 15px; border-radius: 8px; }
@@ -279,6 +288,7 @@ footer button:last-child { margin-left: auto; }
   .search-bar { margin-inline: 26px; }
   .watching { flex-direction: row; }
   .screen { width: 46%; height: 100%; }
+  .landscape .screen { width: 63%; height: 100%; }
 }
 @container (max-width: 335px) {
   .groups button { font-size: 13px; }

@@ -11,7 +11,8 @@ export const groups = [
   { label: "图书室", start: 14, end: 16 },
   { label: "诗歌曲谱", start: 17, end: 19 },
   { label: "聚会分享", start: 20, end: 21 },
-  { label: "AI 与设置", start: 22, end: 24 }
+  { label: "AI 与设置", start: 22, end: 24 },
+  { label: "宽屏分屏", start: 25, end: 25 }
 ];
 
 function normalize(text: string) {
