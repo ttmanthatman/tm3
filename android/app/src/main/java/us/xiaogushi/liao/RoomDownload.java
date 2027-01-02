@@ -15,7 +15,7 @@ final class RoomDownload {
     private RoomDownload() {}
 
     static boolean allowed(String path) {
-        return path != null && path.matches("/api/(files/[0-9]+|music/scores/[0-9]+/pages/[0-9]+|channels/[0-9]+/pinned/files/[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+)");
+        return path != null && path.matches("/api/(android/apk/download|files/[0-9]+|music/scores/[0-9]+/pages/[0-9]+|channels/[0-9]+/pinned/files/[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+)");
     }
 
     static void save(ContentResolver resolver, String origin, String path, String token, String name) throws IOException {

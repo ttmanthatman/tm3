@@ -89,6 +89,7 @@ import { registerEngineRoutes, defaultVirtualCharacterConfig } from "./routes/en
 import { registerNotificationsRoutes } from "./routes/notifications.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerAndroidRoutes } from "./routes/android.js";
+import { registerAndroidApkRoutes } from "./routes/androidApk.js";
 import { registerWhyTopicsRoutes } from "./routes/whyTopics.js";
 import {
   AI_RELATED_VERSES_KIND,
@@ -4433,6 +4434,7 @@ registerWeChatRelayRoutes(app, {
 
 registerSystemRoutes(app);
 registerAndroidRoutes(app, { prisma, requireAuth, requireAdmin, channelListWhere, authFor: request => (request as AuthedRequest).auth });
+registerAndroidApkRoutes(app, { requireAuth, requireAdmin });
 
 registerAdminUpdateRoutes(app, { requireAdmin });
 registerThemePackRoutes(app, requireAdmin);

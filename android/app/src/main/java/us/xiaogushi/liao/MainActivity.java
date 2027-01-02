@@ -271,7 +271,7 @@ public class MainActivity extends AppCompatActivity implements ConnectionScreen.
         settings.setAllowContentAccess(false);
         settings.setGeolocationEnabled(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " ChangLiao/" + BuildConfig.VERSION_NAME);
+        settings.setUserAgentString(settings.getUserAgentString() + " ChangLiao/" + BuildConfig.VERSION_NAME + " ApkDownload/1");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND,true);
         return web;

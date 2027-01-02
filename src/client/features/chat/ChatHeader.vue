@@ -31,6 +31,7 @@ import type { HeaderPlayback } from "../listen/useHeaderPlayback";
 import GatherControl from "./GatherControl.vue";
 import BookHeaderMenu from "./BookHeaderMenu.vue";
 import { androidShell, nativeAction } from "../android/host";
+import AndroidApkMenuItem from "../android/AndroidApkMenuItem.vue";
 
 // Presentation-only home of the chat header and the pinned/activity notice
 // stack, moved verbatim from App.vue. Interactive state stays in App.vue and
@@ -263,6 +264,7 @@ onBeforeUnmount(clearStoryHold);
         <AppMenuItem v-if="androidShell" @click="openAndroidSettings"><Settings :size="17" /><span>畅聊吧设置</span></AppMenuItem>
         <AppMenuItem v-if="isAdmin" @click="loadAdmin"><Settings :size="17" /><span>系统设置</span></AppMenuItem>
         <AppMenuItem @click="openUsageHelp"><HelpCircle :size="17" /><span>使用说明</span></AppMenuItem>
+        <AndroidApkMenuItem @download="toggleChatToolsMenu" />
       </AppMenu>
     </div>
   </header>

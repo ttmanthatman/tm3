@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vBackdropClick } from "../../components/ui/backdropClick";
+import AndroidApkUpload from "./AndroidApkUpload.vue";
 import AndroidMigration from "./AndroidMigration.vue";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
@@ -415,6 +416,7 @@ watch([adminPage, appearancePreviewOpen], () => { adminBody.value?.scrollTo(0, 0
               </ol>
             </div>
             <ThemeStyleUpdate :branch="selectedUpdateBranch" :commit="selectedUpdateCommit" :disabled="updateBusy || updateStatus?.state === 'running'" />
+            <AndroidApkUpload />
             <AndroidMigration />
             <div class="release-current">
               <b>本次更新</b>

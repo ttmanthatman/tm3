@@ -7,8 +7,8 @@ android {
         applicationId "us.xiaogushi.liao"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode providers.gradleProperty("apkCode").getOrElse("1").toInteger()
-        versionName providers.gradleProperty("apkName").getOrElse("1.0.0")
+        versionCode providers.gradleProperty("apkCode").getOrElse("7").toInteger()
+        versionName providers.gradleProperty("apkName").getOrElse("1.0.6")
         ["UPDATE_URL", "UPDATE_KEY"].each { field ->
             buildConfigField "String", field, groovy.json.JsonOutput.toJson(providers.environmentVariable(field).getOrElse(""))
         }

@@ -90,6 +90,10 @@
   right: 0;
   z-index: 44;
   width: 196px;
+  max-height: calc(100vh - 90px);
+  max-height: calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .chat-tools-font-row {

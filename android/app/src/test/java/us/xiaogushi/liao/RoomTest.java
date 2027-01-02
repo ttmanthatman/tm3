@@ -10,7 +10,9 @@ public class RoomTest {
     @Test public void restrictDownloadsToKnownEndpoints() {
         assertTrue(RoomDownload.allowed("/api/files/300"));
         assertTrue(RoomDownload.allowed("/api/channels/1/pinned/files/a-9.webp"));
-        for (String path : new String[] {"//foreign.example/api/files/300", "/api/files/3?token=x", "/api/files/../../admin", "/api/auth/me"})
+        assertTrue(RoomDownload.allowed("/api/android/apk/download"));
+        for (String path : new String[] {"/api/android/apk/download?token=x", "/api/admin/android/apk",
+                "/api/android/apk/download/extra", "//foreign.example/api/files/300", "/api/files/3?token=x", "/api/files/../../admin", "/api/auth/me"})
             assertFalse(RoomDownload.allowed(path));
     }
     @Test public void normalizeAddresses() {
