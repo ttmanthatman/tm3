@@ -1538,11 +1538,21 @@ const RELEASE_2_22_1_NOTES = [
   "修复在弹窗内拖选文字、移到遮罩后松手时弹窗意外关闭并丢失草稿的问题。"
 ] as const
 
+const RELEASE_2_22_2_NOTES = [
+  "聊天室顶部的分屏管理合为一行，可拖动窗格名称或点箭头换位。打开圣经注释后，可从顶部重新打开聊天，保留经文和注释。",
+  "圣经阅读工具并入章节栏，按各窗格的可用宽度显示译本、书卷、章和节。手机上点顶部短横条即可切换阅读面板。"
+] as const
+
 export const RELEASE_HISTORY = [
+  {
+    version: "2.22.3",
+    date: "2027-01-02",
+    notes: RELEASE_NOTES
+  },
   {
     version: "2.22.2",
     date: "2027-01-01",
-    notes: RELEASE_NOTES
+    notes: RELEASE_2_22_2_NOTES
   },
   {
     version: "2.22.1",

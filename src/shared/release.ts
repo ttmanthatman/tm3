@@ -1,10 +1,10 @@
-export const APP_VERSION = "2.22.2";
+export const APP_VERSION = "2.22.3";
 
-export const RELEASE_DATE = "2027-01-01";
+export const RELEASE_DATE = "2027-01-02";
 
 export const RELEASE_DEVELOPER = "Team Chat";
 
 export const RELEASE_NOTES = [
-  "聊天室顶部的分屏管理合为一行，可拖动窗格名称或点箭头换位。打开圣经注释后，可从顶部重新打开聊天，保留经文和注释。",
-  "圣经阅读工具并入章节栏，按各窗格的可用宽度显示译本、书卷、章和节。手机上点顶部短横条即可切换阅读面板。"
+  "圣经选中单节后，点「注释」默认分屏打开威尔斯比，长按可切换到《新圣经注释（21世纪版）》或《新约圣经生活应用注释》。按钮改用经文加旁注图标，随选书变色，并在本机按账号记住选择。",
+  "分页查看注释时为上下工具栏留出空间，避免遮住定位到的经文讲解。"
 ] as const;
