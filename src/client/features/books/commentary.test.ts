@@ -52,6 +52,9 @@ test("new editions resolve actual spine paths, embedded headings and New Testame
   assert.equal(light?.paragraph, 459);
   assert.deepEqual(await commentaryTarget({ ...creation, verse: 5 }, "newBible"), light);
   assert.equal(await commentaryTarget(creation, "lifeApplication"), null);
+  const burial = await commentaryTarget({ bookCode: "GEN", chapter: 50, verse: 3 }, "newBible");
+  assert.equal(burial?.section, 3);
+  assert.equal(burial?.paragraph, 34);
   const call = await commentaryTarget({ bookCode: "REV", chapter: 1, verse: 9 }, "newBible");
   assert.equal(call?.sectionHref, "index_split_049.html");
   assert.equal(call?.heading, 1);
@@ -71,7 +74,9 @@ test("new commentary indexes have contiguous verse ranges with valid addresses t
     assert.match(edition.revision, /^[a-f0-9]{64}$/);
     assert.equal(Object.keys(edition.books).length, count);
     let verses = 0;
+    let previousBookEnd = [0, 0];
     for (const [book, chapters] of Object.entries(edition.books)) {
+      let bookEnd = [0, 0];
       let previousChapter = 0;
       for (const [chapter, ranges] of Object.entries<number[][]>(chapters)) {
         assert.equal(Number(chapter), ++previousChapter);
@@ -80,10 +85,14 @@ test("new commentary indexes have contiguous verse ranges with valid addresses t
           assert.equal(first, previous + 1, `${book} ${chapter}:${first}`);
           assert.ok(last >= first && section >= 2 && section <= sections && paragraph >= 0);
           assert.ok(heading === undefined || heading > 0);
+          // A numeric outline in the next book must never be used for the last chapter.
+          assert.ok(section > previousBookEnd[0] || (section === previousBookEnd[0] && paragraph > previousBookEnd[1]), book);
+          if (section > bookEnd[0] || (section === bookEnd[0] && paragraph > bookEnd[1])) bookEnd = [section, paragraph];
           previous = last;
         }
         verses += previous;
       }
+      previousBookEnd = bookEnd;
     }
     assert.equal(verses, verseCount);
   }
