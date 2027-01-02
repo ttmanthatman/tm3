@@ -5,7 +5,8 @@ import type { BookLocation } from "./bookReading";
 export const commentaries = [
   { id: "wiersbe", title: "威尔斯比圣经注释", scope: "新旧约", color: "#80613f" },
   { id: "newBible", title: "新圣经注释（21世纪版）", scope: "新旧约", color: "#09565b" },
-  { id: "lifeApplication", title: "新约圣经生活应用注释", scope: "仅新约", color: "#9c3526" }
+  { id: "lifeApplication", title: "新约圣经生活应用注释", scope: "仅新约", color: "#9c3526" },
+  { id: "background", title: "圣经背景注释", scope: "新旧约", color: "#514974" }
 ] as const;
 
 export type Commentary = typeof commentaries[number];
@@ -16,9 +17,10 @@ export function commentaryPreference(id: string | null) {
 
 // Each edition is keyed by the SHA-256 of the EPUB. Rows contain inclusive
 // verse bounds, one-based spine position, zero-based paragraph and, for a
-// heading embedded in a paragraph, one-based <b> position. No book text.
+// heading embedded in a paragraph, its one-based position among matching elements.
 type Edition = {
   revision: string;
+  sections?: string[];
   books: Partial<Record<string, Record<number, number[][]>>>;
 };
 
@@ -28,6 +30,7 @@ export type CommentaryTarget = {
   sectionHref: string;
   paragraph: number;
   heading?: number;
+  headingSelector?: "span.bold";
 };
 
 async function editions(id: Commentary["id"]): Promise<Edition[]> {
@@ -35,6 +38,7 @@ async function editions(id: Commentary["id"]): Promise<Edition[]> {
     case "wiersbe": return (await import("./wiersbeIndex.json")).default;
     case "newBible": return [(await import("./newBibleCommentaryIndex.json")).default];
     case "lifeApplication": return [(await import("./lifeApplicationIndex.json")).default];
+    case "background": return (await import("./backgroundCommentaryIndex.json")).default;
   }
 }
 
@@ -47,9 +51,12 @@ export async function commentaryTarget(
     const row = rows?.find(([first, last]) => first <= verse && verse <= last);
     if (!row) continue;
     const [, , section, paragraph, heading] = row;
-    const sectionHref = id === "wiersbe"
+    const sectionHref = edition.sections?.[section - 1] ?? (id === "wiersbe"
       ? `OEBPS/f${section}.xhtml`
-      : `index_split_${String(section - 2).padStart(3, "0")}.html`;
+      : `index_split_${String(section - 2).padStart(3, "0")}.html`);
+    if (id === "background" && heading) {
+      return { revision: edition.revision, section, sectionHref, paragraph, heading, headingSelector: "span.bold" };
+    }
     return { revision: edition.revision, section, sectionHref, paragraph, heading };
   }
   return null;
@@ -76,7 +83,7 @@ export function commentaryFraction(starts: number[], target: CommentaryTarget) {
 export function commentaryRange(doc: Document, target: CommentaryTarget): Range | null {
   const paragraph = doc.body.getElementsByTagName("p")[target.paragraph];
   if (!paragraph) return null;
-  const anchor = target.heading ? paragraph.getElementsByTagName("b")[target.heading - 1] : paragraph;
+  const anchor = target.heading ? paragraph.querySelectorAll(target.headingSelector ?? "b")[target.heading - 1] : paragraph;
   if (!anchor) return null;
   // Anchor to the first line even when the heading runs into a long paragraph.
   const walker = doc.createTreeWalker(anchor, NodeFilter.SHOW_TEXT);

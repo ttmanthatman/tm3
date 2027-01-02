@@ -97,3 +97,55 @@ test("new commentary indexes have contiguous verse ranges with valid addresses t
     assert.equal(verses, verseCount);
   }
 });
+
+test("background commentary chooses the matching volume and resolves its EPUB spine path", async () => {
+  assert.equal(commentaryPreference("background").scope, "新旧约");
+  const at = (bookCode: string, chapter: number, verse: number) =>
+    commentaryTarget({ bookCode, chapter, verse }, "background");
+
+  const creation = await at("GEN", 1, 3);
+  assert.ok(creation);
+  assert.equal(creation.sectionHref, "EPUB/text00008.html");
+  assert.equal(creation.paragraph, 18);
+  assert.deepEqual(await at("GEN", 1, 5), creation);
+  assert.equal((await at("GEN", 2, 2))?.paragraph, 29);
+  const john = await at("JHN", 3, 16);
+  assert.ok(john);
+  assert.equal(john.sectionHref, "EPUB/text00051.html");
+  assert.equal(john.paragraph, 104);
+  assert.notEqual(john.revision, creation.revision);
+
+  const prayer = await at("MAT", 6, 13);
+  assert.equal(prayer?.paragraph, (await at("MAT", 6, 12))?.paragraph);
+  assert.equal(prayer?.heading, 2);
+  assert.equal(prayer?.headingSelector, "span.bold");
+  assert.equal((await at("PHM", 1, 9))?.paragraph, 206);
+  assert.equal(await at("ISA", 39, 1), null);
+});
+
+test("both background indexes contain distinct books and ordered ranges with valid spine entries", async () => {
+  const editions = (await import("./backgroundCommentaryIndex.json")).default;
+  const bookCodes = new Set<string>();
+  for (const [edition, expectedBooks, expectedVerses] of [
+    [editions[0], 39, 22744], [editions[1], 27, 7956]
+  ] as const) {
+    assert.match(edition.revision, /^[a-f0-9]{64}$/);
+    assert.equal(Object.keys(edition.books).length, expectedBooks);
+    let verseCount = 0;
+    for (const [code, chapters] of Object.entries(edition.books)) {
+      assert.ok(!bookCodes.has(code));
+      bookCodes.add(code);
+      for (const ranges of Object.values<number[][]>(chapters)) {
+        let previousEnd = 0;
+        for (const [first, last, section, paragraph, heading] of ranges) {
+          assert.ok(first > previousEnd && last >= first, code);
+          assert.match(edition.sections[section - 1], /^EPUB\/text\d+\.html$/);
+          assert.ok(paragraph >= 0 && (heading === undefined || heading > 0), code);
+          previousEnd = last;
+          verseCount += last - first + 1;
+        }
+      }
+    }
+    assert.equal(verseCount, expectedVerses);
+  }
+});
