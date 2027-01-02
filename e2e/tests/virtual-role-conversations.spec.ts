@@ -136,16 +136,37 @@ test("editable base prompts, activation expiry, private replies, stop stamps and
     expect(await toolsSettings.json() as AssistantToolsSettingsDTO).toMatchObject({ enabled: true, maxCalls: 3,
       functions: expect.arrayContaining([expect.objectContaining({ name: "open_feature", kind: "present" })]) });
 
-    // The ordinary chat menu exposes the same sunset help window on phones and desktop.
+    // The ordinary chat menu exposes the same illustrated help window on phones and desktop.
     await page.goto("/");
     await focusChat(page);
     const toolsTrigger = page.getByRole("button", { name: "更多管理功能", exact: true });
     const help = page.getByRole("dialog", { name: "使用说明", exact: true });
-    const helpIntro = help.getByText("还没写呢，你随便涂涂画画吧……", { exact: true });
+    const helpIntro = help.getByRole("searchbox", { name: "搜索使用说明" });
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await toolsTrigger.click();
       await page.getByRole("menuitem", { name: "使用说明", exact: true }).click();
+      await expect(helpIntro).toBeVisible();
+      await expect(help.getByRole("link", { name: "图文版" })).toHaveAttribute("href", "#help/text");
+      await expect(help.getByRole("link", { name: "视频版" })).toHaveAttribute("href", "#help/video");
+      await helpIntro.fill("光晕");
+      await help.getByRole("button", { name: /调色盘/ }).click();
+      await expect(help.getByRole("heading", { name: "调色盘、纸张、光晕与预览" })).toBeVisible();
+      await expect(help.locator("audio, video")).toHaveCount(0);
+      if (width === 390) {
+        const videoLink = help.getByRole("link", { name: "视频版" });
+        await expect(videoLink).toHaveAttribute("href", "#help/video/06/4");
+        await videoLink.click();
+        await expect(help.locator("audio")).toHaveAttribute("src", /06\.mp3/);
+        await expect(help.locator('[aria-current="step"]')).toContainText("光晕");
+        await help.getByRole("link", { name: "图文版" }).click();
+        await expect(help.locator("audio")).toHaveCount(0);
+      }
+      await help.getByRole("button", { name: "搜索结果" }).click();
+      await expect(helpIntro).toHaveValue("光晕");
+      await help.getByRole("button", { name: "随手画" }).click();
+      await expect(help.locator("canvas")).toBeVisible();
+      await help.getByRole("button", { name: "返回说明" }).click();
       await expect(helpIntro).toBeVisible();
       await expect(page.getByRole("menu", { name: "聊天管理功能" })).toHaveCount(0);
       const window = help.locator(".chat-usage-help");
