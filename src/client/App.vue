@@ -1032,7 +1032,11 @@ const readingToolbarPanels = computed<ReadingPanel[]>(() => {
 const readingToolbarSelected = computed(() => readingFullscreen.value ?? (bibleFullscreen.value ? "bible" : null));
 
 function focusReadingPanel(panel: ReadingPanel) {
-  if (readingToolbarPanels.value.includes(panel)) return;
+  if (readingToolbarPanels.value.includes(panel)) {
+    // A visible tab can still be the user's choice for the next narrow layout.
+    if (readingMultiple.value && !readingLayout.scriptureSplit.value) readingLayout.mobilePanel.value = panel;
+    return;
+  }
   if (!readingLayoutActive.value && panel === "chat" && legacyBibleFullscreen.value) {
     if (bibleSplitAvailable.value) shrinkLegacyBible();
     else readingLayout.toggleFullscreen("chat");
@@ -5228,9 +5232,7 @@ async function toggleBibleReference(scope: string | number, reference: string) {
 async function openBibleReferenceInWorkspace(scope: string | number, reference: string) {
   const lookup = bibleReferenceLookup(scope, reference);
   if (!lookup?.verses.length) return;
-  openBibleWorkspace();
-  await nextTick();
-  await bibleWorkspace.value?.openLookupContext(lookup);
+  await openBiblePassage(lookup);
 }
 
 function isMine(message: MessageDTO) {

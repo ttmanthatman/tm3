@@ -783,6 +783,9 @@ async function chooseContextPane(targetId: string) {
 }
 
 async function openLookupContext(lookup: BibleLookupDTO) {
+  const accountId = props.accountId;
+  await workspaceRestorePromise;
+  if (!props.open || accountId !== props.accountId) throw new Error("圣经阅读器已关闭，请重试");
   await routeLookup(lookup, activePaneId.value, [], lookup.sourceId);
 }
 

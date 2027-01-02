@@ -296,9 +296,27 @@ export function useBibleWorkspaceIntegration(options: UseBibleWorkspaceIntegrati
   }
 
   async function openBiblePassage(lookup: BibleLookupDTO) {
+    const accountId = store.account?.id;
     openBibleWorkspace();
+    // A Vue update alone does not wait for the lazy reader chunk to mount.
+    if (!bibleWorkspace.value) {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => {
+          stop();
+          reject(new Error("圣经阅读器未能打开，请重试"));
+        }, 15_000);
+        const stop = watch([bibleWorkspace, bibleOpen, () => store.account?.id], ([workspace, open, id]) => {
+          if (!workspace && open && accountId === id) return;
+          window.clearTimeout(timeout);
+          stop();
+          resolve();
+        }, { flush: "post" });
+      });
+    }
     await nextTick();
-    if (!bibleWorkspace.value) throw new Error("圣经阅读器未能打开，请重试");
+    if (!bibleOpen.value || store.account?.id !== accountId || !bibleWorkspace.value) {
+      throw new Error("圣经阅读器已关闭，请重试");
+    }
     await bibleWorkspace.value.openLookupContext(lookup);
   }
 

@@ -291,6 +291,13 @@ test("calendar reading plan opens both daily passages and remembers a dismissed 
   const initial = await (await request.get(noticesUrl, { headers: { Authorization: `Bearer ${token}` } })).json();
   expect(initial.reading.plan).toMatchObject({ startPart: "lower", startDate: "2027-01-01", reminderTime: "07:00" });
 
+  // Reproduce cold starts where the lookup returns before the lazy reader has mounted.
+  let releaseReader!: () => void;
+  const readerGate = new Promise<void>(resolve => { releaseReader = resolve; });
+  await page.route("**/src/client/components/BibleWorkspace.vue", async route => {
+    await readerGate;
+    await route.continue();
+  }, { times: 1 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -309,40 +316,45 @@ test("calendar reading plan opens both daily passages and remembers a dismissed 
   await settings.getByLabel("开始日期").fill(today);
   await settings.getByLabel("每天弹出读经提醒").check();
   await settings.getByLabel("提醒时间").fill("00:00");
-  await settings.getByRole("button", { name: "保存计划" }).click();
-
-  const reminder = page.getByRole("dialog", { name: planTitle, exact: true });
-  await expect(reminder.getByText(/（下）第 1 天/)).toBeVisible();
-  await expect(reminder.getByRole("button", { name: "马太福音 1" })).toBeVisible();
-  for (const width of [360, 1280, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await reminder.locator(".calendar-notice-panel").evaluate((el) =>
-      el.scrollWidth <= el.clientWidth + 1
-    )).toBeTruthy();
-  }
-  await reminder.getByRole("button", { name: "马太福音 2" }).click();
-  await expect(reminder).toHaveCount(0);
-  await expect(calendar).toHaveCount(0);
-  const bible = page.locator(".bible-workspace");
-  await expect(bible.getByText(/当希律王的时候，耶稣生在犹太的伯利恒/).first()).toBeVisible();
-
   const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
-  const afterReadResponse = await request.get(noticesUrl, { headers });
-  expect(afterReadResponse.ok()).toBeTruthy();
-  const afterRead = await afterReadResponse.json();
-  expect(afterRead.reading).toMatchObject({ plan: { startDate: today, remindersEnabled: true }, dueDate: null });
-  await page.reload();
-  const closeBible = bible.getByRole("button", { name: "关闭圣经", exact: true });
-  await expect(closeBible).toBeVisible();
-  await expect(reminder).toHaveCount(0);
-  await closeBible.click();
-  await openCalendar();
-  await expect(calendar.getByText(`${planTitle}（下）第 1 天`)).toBeVisible();
-  await calendar.getByRole("button", { name: "马太福音 1" }).click();
-  await expect(calendar).toHaveCount(0);
-  await expect(bible.getByText(/亚伯拉罕的后裔，大卫的子孙/).first()).toBeVisible();
+  try {
+    await settings.getByRole("button", { name: "保存计划" }).click();
 
-  expect((await request.put("/api/calendar/reading-plan", {
-    headers, data: initial.reading.plan
-  })).ok()).toBeTruthy();
+    const reminder = page.getByRole("dialog", { name: planTitle, exact: true });
+    await expect(reminder.getByText(/（下）第 1 天/)).toBeVisible();
+    await expect(reminder.getByRole("button", { name: "马太福音 1" })).toBeVisible();
+    for (const width of [360, 1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await reminder.locator(".calendar-notice-panel").evaluate((el) =>
+        el.scrollWidth <= el.clientWidth + 1
+      )).toBeTruthy();
+    }
+    const lookup = page.waitForResponse("**/api/bible/lookup?**");
+    await reminder.getByRole("button", { name: "马太福音 2" }).click();
+    await (await lookup).finished();
+    releaseReader();
+    await expect(reminder).toHaveCount(0);
+    await expect(calendar).toHaveCount(0);
+    const bible = page.locator(".bible-workspace");
+    await expect(bible.getByText(/当希律王的时候，耶稣生在犹太的伯利恒/).first()).toBeVisible();
+
+    const afterReadResponse = await request.get(noticesUrl, { headers });
+    expect(afterReadResponse.ok()).toBeTruthy();
+    const afterRead = await afterReadResponse.json();
+    expect(afterRead.reading).toMatchObject({ plan: { startDate: today, remindersEnabled: true }, dueDate: null });
+    await page.reload();
+    const closeBible = bible.getByRole("button", { name: "关闭圣经", exact: true });
+    await expect(closeBible).toBeVisible();
+    await expect(reminder).toHaveCount(0);
+    await closeBible.click();
+    await openCalendar();
+    await expect(calendar.getByText(`${planTitle}（下）第 1 天`)).toBeVisible();
+    await calendar.getByRole("button", { name: "马太福音 1" }).click();
+    await expect(calendar).toHaveCount(0);
+    await expect(bible.getByText(/亚伯拉罕的后裔，大卫的子孙/).first()).toBeVisible();
+  } finally {
+    releaseReader();
+    const restored = await request.put("/api/calendar/reading-plan", { headers, data: initial.reading.plan });
+    await expect(restored).toBeOK();
+  }
 });
