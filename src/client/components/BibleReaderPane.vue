@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Home, ChevronDown, BookOpenText, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
+import { Home, ChevronDown, Brush, StickyNote, ArrowLeft, Bookmark, BookmarkCheck, ClipboardCopy, Link2, Play, Send, Eraser, X } from "lucide-vue-next";
 import type {
   BibleBookCatalogDTO,
   BibleCatalogDTO,
@@ -24,6 +24,7 @@ import BiblePassageShareDialog from "../features/bible/BiblePassageShareDialog.v
 import type { BibleShareTextSender } from "../features/bible/biblePassageSharing";
 import { createReaderInsertionGate } from "../features/bible/readerInsertionGate";
 import BiblePlayThroughIcon from "../features/bible/BiblePlayThroughIcon.vue";
+import type { Commentary } from "../features/books/commentary";
 import { useLongPressAction } from "../features/bible/useLongPressAction";
 import { nearbyBibleChapterPreloadOrder, preservedScrollTop } from "../bibleReaderLoading";
 import { bibleParallelReferenceSegments } from "../bibleParallelReferences";
@@ -52,6 +53,7 @@ const props = defineProps<{
   sendUnavailableReason: string;
   sendText: BibleShareTextSender;
   canGoBack: boolean;
+  commentaryBook: Commentary;
   favorites: BibleFavoriteDTO[];
   favoritesBusy: boolean;
   updateFavorites: (verses: BibleFavoriteKeyDTO[], favorited: boolean, color?: string) => Promise<void>;
@@ -75,6 +77,7 @@ const emit = defineEmits<{
   "open-reference": [sourcePaneId: string, reference: string];
   "state-change": [paneId: string, state: BiblePaneState];
   toast: [message: string];
+  chooseCommentary: [verse: BibleFavoriteKeyDTO];
   commentary: [verse: BibleFavoriteKeyDTO];
   "note-start": [selection: { translation: string; bookCode: string; verses: BibleVerseLineDTO[] }];
   "note-browse": [filter: { translation: string; bookCode: string; chapter: number; verse: number }];
@@ -596,6 +599,16 @@ async function writeClipboard(text: string) {
 }
 
 // footer「播放」键：短按朗读选中经文，长按切换「连播到底」（按钮变绿 + 三角带箭头图标）
+const commentaryPress = useLongPressAction(chooseCommentary);
+function chooseCommentary() {
+  if (singleVerse.value) emit("chooseCommentary", singleVerse.value);
+}
+function handleCommentaryClick(event: MouseEvent) {
+  if (commentaryPress.consumeClick() && event.detail !== 0) return;
+  if (singleVerse.value) emit("commentary", singleVerse.value);
+}
+watch(singleVerse, commentaryPress.clear);
+
 const playThroughPress = useLongPressAction(() => emit("toggle-play-through", props.paneId));
 
 function handlePlaySelectionClick() {
@@ -766,7 +779,21 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
           @contextmenu.prevent
           @click="handlePlaySelectionClick"
         ><BiblePlayThroughIcon v-if="audioPlayThrough" :size="16" /><Play v-else :size="16" /><span>播放</span></button>
-        <button v-if="singleVerse" type="button" title="查看威尔斯比圣经注释" @click="emit('commentary', singleVerse)"><BookOpenText :size="16" /><span>注释</span></button>
+        <button
+          v-if="singleVerse" type="button" class="bible-commentary-button"
+          :style="{ backgroundColor: commentaryBook.color }" :title="`查看${commentaryBook.title}（长按或按 ↓ 选书）`"
+          aria-haspopup="dialog" aria-keyshortcuts="ArrowDown Shift+F10"
+          @pointerdown="commentaryPress.down" @pointermove="commentaryPress.move"
+          @pointerup="commentaryPress.clear" @pointercancel="commentaryPress.clear" @pointerleave="commentaryPress.clear"
+          @contextmenu.prevent="chooseCommentary" @keydown.down.prevent="chooseCommentary"
+          @keydown.shift.f10.prevent="chooseCommentary" @click="handleCommentaryClick"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 5.5h7m-7 5h7m-7 5h19m-19 5h13" />
+            <path d="M13.5 12V5a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 21.5 5v3.5A1.5 1.5 0 0 1 20 10h-3.5z" />
+          </svg>
+          <span>注释</span>
+        </button>
         <button type="button" :disabled="selectedVerses.length !== 1 || selectedVerses[0].endVerse !== selectedVerses[0].verse" title="选中一节经文后写笔记" @click="emit('note-start', { translation, bookCode: readerBook.code, verses: selectedVerses })"><StickyNote :size="16" /><span>笔记</span></button>
         <button type="button" @click="emit('copy-start', { translation, bookCode: readerBook.code, verses: selectedVerses })"><Brush :size="16" /><span>抄写</span></button>
         <button type="button" @click="writeClipboard(formatBibleVersesForCopy(selectedVerses, translationName))"><ClipboardCopy :size="16" /><span>复制</span></button>
@@ -841,6 +868,7 @@ defineExpose({ singleVerse, revealSelectedVerse, clearNavigationHighlight, openL
 .bible-favorite-color-swatch { width: 17px; height: 17px; border: 2px solid #fff; border-radius: 999px; padding: 0; background: var(--swatch-color); box-shadow: 0 0 0 1px rgba(84, 57, 31, .2); }
 .bible-favorite-color-swatch.active { outline: 2px solid #6f5133; outline-offset: 1px; }
 .bible-pane-action-buttons button { min-height: 34px; border: 0; border-radius: 8px; padding: 0 8px; color: white; background: #80613f; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 12px; font-weight: 700; }
+.bible-commentary-button { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; cursor: pointer; }
 .bible-pane-action-buttons button.secondary { color: #74583b; background: #eee3d2; }
 .bible-pane-action-buttons button:disabled { opacity: .45; }
 /* 有声圣经「播放」：动作按钮行的第一个动作，与笔记/抄写/复制同行同尺寸；连播到底时变绿 */

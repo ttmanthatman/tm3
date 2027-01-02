@@ -36,7 +36,7 @@ import {
   type ReaderStyle
 } from "../books/reader";
 
-import { commentaryFraction } from "../features/books/wiersbeCommentary";
+import { commentaryFraction } from "../features/books/commentary";
 import { attachBookScriptureLinks, bookScriptureMatches } from "../features/books/bookScriptureLinks";
 import { applyBookTypography } from "../features/books/bookTypography";
 import { clearBookNeighborPreloads } from "../features/books/bookAdjacentPreload";
@@ -168,6 +168,7 @@ async function openInvitation() {
       settingsOpen.value = false;
       tocOpen.value = false;
       closeFootnote();
+      if (view) applyLayout();
     }
     jumpToLocation(target);
     invitation.value = null;
@@ -894,8 +895,12 @@ function applyLayout() {
   const metrics = readerLayoutMetrics(style.value, stage?.clientWidth ?? 0, stage?.clientHeight ?? 0, singleColumn);
   view.renderer.setAttribute("max-column-count", singleColumn ? "1" : "2");
   // A paginated page cannot be scrolled out from under the toolbar.
-  const toolbar = singleColumn && stage && topBarElement.value
-    ? Math.min(stage.clientHeight / 5, topBarElement.value.offsetHeight - stage.offsetTop) : 0;
+  const commentary = props.initialLocation?.commentary && props.initialLocation.bookId === activeBook.value?.id;
+  const toolbar = (singleColumn || commentary) && stage && topBarElement.value
+    ? Math.min(stage.clientHeight / 5, Math.max(
+      topBarElement.value.offsetHeight - stage.offsetTop,
+      commentary && bottomBarElement.value ? stage.offsetTop + stage.clientHeight - bottomBarElement.value.offsetTop : 0
+    )) : 0;
   view.renderer.setAttribute("margin", `${Math.max(metrics.margin, toolbar)}px`);
   view.renderer.setAttribute("max-inline-size", `${metrics.maxInlineSize}px`);
   view.renderer.setAttribute("gap", `${metrics.gapPct}%`);

@@ -20,7 +20,8 @@ import type {
 import type { BibleTopicDTO } from "@shared/bibleTopics";
 import type { BibleTopicActions } from "../bibleTopics";
 import { api } from "../api";
-import { findCommentary } from "../features/books/wiersbeCommentary";
+import BibleCommentaryPicker from "../features/bible/BibleCommentaryPicker.vue";
+import { commentaryPreference, findCommentary, type Commentary } from "../features/books/commentary";
 import type { BookLocation } from "../features/books/bookReading";
 import { bibleVerseKey } from "../bibleVerseActions";
 import { useChatStore } from "../store";
@@ -1158,7 +1159,35 @@ async function openSession(payload: BibleSessionPayloadDTO) {
 }
 
 let commentaryRequest: AbortController | null = null;
-watch([() => props.open, () => props.accountId, activePaneId], () => commentaryRequest?.abort());
+const commentaryBook = ref<Commentary>(commentaryPreference(null));
+const commentaryPicker = ref<{ paneId: string; verse: BibleFavoriteKeyDTO } | null>(null);
+const commentaryKey = computed(() => `team-chat-bible-commentary:${props.accountId}`);
+watch(commentaryKey, key => {
+  commentaryBook.value = commentaryPreference(localStorage.getItem(key));
+}, { immediate: true });
+watch([() => props.open, () => props.accountId, activePaneId], () => {
+  commentaryRequest?.abort();
+  commentaryPicker.value = null;
+});
+
+function chooseCommentary(paneId: string, verse: BibleFavoriteKeyDTO) {
+  commentaryRequest?.abort();
+  commentaryPicker.value = { paneId, verse };
+}
+
+function selectCommentary(book: Commentary) {
+  const selection = commentaryPicker.value;
+  if (!selection) return;
+  commentaryPicker.value = null;
+  commentaryBook.value = book;
+  try {
+    localStorage.setItem(commentaryKey.value, book.id);
+  } catch {
+    showToast("无法保存注释书选择，本次阅读仍可使用");
+  }
+  void openCommentary(selection.paneId, selection.verse);
+}
+
 onBeforeUnmount(() => commentaryRequest?.abort());
 
 async function openCommentary(paneId: string, verse: BibleFavoriteKeyDTO) {
@@ -1171,7 +1200,7 @@ async function openCommentary(paneId: string, verse: BibleFavoriteKeyDTO) {
     return selected && bibleVerseKey(selected.bookCode, selected) === bibleVerseKey(verse.bookCode, verse);
   };
   try {
-    const location = await findCommentary(verse, request.signal);
+    const location = await findCommentary(verse, commentaryBook.value, request.signal);
     if (!stillSelected()) return;
     emit("commentary", location);
     // Opening the book may shrink the Bible pane below the selected verse.
@@ -1267,6 +1296,8 @@ function showToast(message: string) {
           v-else
           :ref="(element) => setPaneRef(pane.id, element)"
           :copywork-revision="copyworkRevision"
+          :commentary-book="commentaryBook"
+          @choose-commentary="chooseCommentary(pane.id, $event)"
           @commentary="openCommentary(pane.id, $event)"
           @note-start="noteManager?.start($event)"
           @note-browse="noteManager?.browse($event)"
@@ -1331,6 +1362,7 @@ function showToast(message: string) {
     </section>
     <!-- 圣经页面内不放提词器（经文本身高亮跟随）；提词器只在只看聊天时由 App 悬浮在聊天顶端 -->
     <BiblePreferencesDialog :open="preferencesOpen" :split="split" :font-size="bibleFontSize" :lyrics-transition="bibleAudioLyricsTransition" @margin="handleBibleMarginLive" @font-size="handleBibleFontSizeLive" @lyrics-transition="handleBibleAudioLyricsTransition" @close="preferencesOpen = false" />
+    <BibleCommentaryPicker :open="!!commentaryPicker" :selected="commentaryBook" @select="selectCommentary" @close="commentaryPicker = null" />
     <AppModal :open="!!pendingContext" title="发送上下文到哪个窗格？" content-class="bible-context-dialog" @close="pendingContext = null">
       <div class="bible-context-options"><p>检索结果会保留在原窗格。</p><button v-for="pane in panes.filter(item => item.id !== pendingContext?.sourcePaneId)" :key="pane.id" type="button" @click="chooseContextPane(pane.id)">{{ biblePaneLabel(panes.findIndex(item => item.id === pane.id)) }} 窗格 · {{ pane.view === 'home' ? '目录与检索' : pane.book.name }}</button></div>
     </AppModal>
@@ -1390,7 +1422,7 @@ function showToast(message: string) {
  .bible-state { display: grid; place-items: center; align-content: center; gap: 12px; min-height: 220px; color: #80674e; }
 .bible-context-options { padding: 0 16px 16px; display: grid; gap: 10px; color: #604b32; }
 .bible-context-options button { min-height: 44px; border: 1px solid #cbb797; border-radius: 8px; background: #fffaf1; font: inherit; color: inherit; cursor: pointer; }
-.bible-toast { position: fixed; left: 50%; bottom: calc(76px + var(--safe-bottom)); z-index: 5; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 999px; color: white; background: rgba(55, 41, 28, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); white-space: nowrap; }
+.bible-toast { position: fixed; left: 50%; bottom: calc(76px + var(--safe-bottom)); z-index: 5; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 999px; color: white; background: rgba(55, 41, 28, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); width: max-content; text-align: center; overflow-wrap: anywhere; }
 .bible-share-backdrop { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; background: rgba(45, 33, 22, .45); }
 .bible-share-dialog { width: min(360px, 100%); padding: 18px; border: 1px solid rgba(117, 84, 47, .2); border-radius: 14px; background: #faf4e8; box-shadow: 0 18px 48px rgba(45, 33, 22, .3); }
 .bible-share-dialog h2 { margin: 0 0 8px; color: #6d5135; font-family: "Songti SC", "STSong", serif; font-size: 19px; }
