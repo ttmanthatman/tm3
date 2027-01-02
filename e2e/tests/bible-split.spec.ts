@@ -438,6 +438,40 @@ test("desktop split supports snapping, keyboard, drawers, fullscreen and drafts"
   await expectRatio(page, 0.52);
 });
 
+test("single verse commentary remembers the selected book and can switch back to Wiersbe", async ({ page }) => {
+  const { accountId } = await login(page);
+  await openReading(page);
+  const verse = page.locator('[data-verse-key="PSA-66-1"]');
+  const button = page.getByRole("button", { name: "注释", exact: true });
+  const menu = page.getByRole("dialog", { name: "选择注释书" });
+  await verse.click();
+  await expect(button).toHaveAttribute("title", /威尔斯比/);
+  await button.click({ delay: 680 });
+  await expect(menu).toBeVisible();
+  await expect(page.locator(".bible-toast")).toBeHidden();
+  await menu.getByRole("button", { name: /新圣经注释/ }).click();
+  await expect(menu).toBeHidden();
+  await expect(button).toHaveCSS("background-color", "rgb(9, 86, 91)");
+  await expect(page.locator(".bible-toast")).toContainText("没有对应版本的《新圣经注释");
+  await page.reload();
+  await openReading(page);
+  if (!(await button.isVisible())) await verse.click();
+  await expect(button).toHaveAttribute("title", /新圣经注释/);
+  await button.press("ArrowDown");
+  await expect(menu.getByRole("button", { name: /新圣经注释/ })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await button.click({ delay: 680 });
+  await menu.getByRole("button", { name: /生活应用/ }).click();
+  await expect(page.locator(".bible-toast")).toContainText("仅收录新约");
+  await button.press("ArrowDown");
+  await menu.getByRole("button", { name: /威尔斯比/ }).click();
+  await expect(button).toHaveAttribute("title", /威尔斯比/);
+  expect(await page.evaluate(id => localStorage.getItem(`team-chat-bible-commentary:${id}`), accountId)).toBe("wiersbe");
+  await page.locator('[data-verse-key="PSA-66-2"]').click();
+  await expect(button).toHaveCount(0);
+});
+
 test("split Bible sends a verse to the newly selected chat channel", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);

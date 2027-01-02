@@ -80,7 +80,7 @@ test("an incompatible commentary cannot highlight a paragraph or fall back to th
   const { navigation, fractions, ranges } = setup(t);
   await navigation.jump({
     bookId: 17, fraction: 0,
-    commentary: { revision: "b".repeat(64), section: 2, paragraph: 3 }
+    commentary: { revision: "b".repeat(64), section: 2, sectionHref: "OEBPS/f2.xhtml", paragraph: 3 }
   });
   assert.deepEqual(fractions, [0.7]);
   assert.equal(navigation.status.value, "revision-mismatch");

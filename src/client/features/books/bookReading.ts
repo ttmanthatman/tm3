@@ -1,7 +1,7 @@
 import { BOOK_QUOTE_MAX } from "@shared/bookNotes";
 import { bookLocatorSchema } from "@shared/bookLocator";
 
-import type { CommentaryTarget } from "./wiersbeCommentary";
+import type { CommentaryTarget } from "./commentary";
 import type { BookLocatorV1 } from "./bookLocator";
 
 export type BookLocation = { bookId: number; fraction: number; quote?: string; locator?: BookLocatorV1; commentary?: CommentaryTarget };

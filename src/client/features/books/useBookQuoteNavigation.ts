@@ -1,7 +1,7 @@
 import { onScopeDispose, ref } from "vue";
 import { sectionAtFraction } from "../../books/reader";
 import { findBookQuoteRange } from "./bookNoteHighlights";
-import { commentaryFraction, commentaryRange } from "./wiersbeCommentary";
+import { commentaryFraction, commentaryRange } from "./commentary";
 import { highlightBookQuote } from "./bookQuoteHighlight";
 import { resolveBookLocator, type BookPublication, type BookLocatorStatus } from "./bookLocator";
 import type { BookLocation } from "./bookReading";
@@ -50,7 +50,7 @@ export function useBookQuoteNavigation(options: {
     if (location.commentary) {
       const publication = options.publication?.();
       if (publication?.bookId !== location.bookId || publication.publicationRevision !== location.commentary.revision
-        || options.sectionHref?.(index) !== `OEBPS/f${location.commentary.section}.xhtml`) {
+        || options.sectionHref?.(index) !== location.commentary.sectionHref) {
         status.value = "revision-mismatch";
         return false;
       }
