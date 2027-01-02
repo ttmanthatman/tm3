@@ -84,15 +84,16 @@ test("study rooms isolate answers, resume the same passage and archive a summary
   };
   const admin = await authFor(request, E2E_ADMIN);
   try {
-    const memberAccount = await request.post("/api/admin/accounts", { headers: admin, data: E2E_MEMBER });
+    const studyMember = { ...E2E_MEMBER, username: `study-${randomUUID().slice(0, 12)}`, displayName: "查经测试成员" };
+    const memberAccount = await request.post("/api/admin/accounts", { headers: admin, data: studyMember });
     expect(memberAccount.ok(), await memberAccount.text()).toBeTruthy();
     const channels = await request.get("/api/channels", { headers: admin });
     const publicRoom = ((await channels.json()).channels as ChannelDTO[]).find(row => row.name === E2E_CHANNELS.default)!;
     expect(publicRoom).toBeTruthy();
     await page.route("**/*", route => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
     await page.goto("/");
-    await page.getByPlaceholder("用户名").fill(E2E_MEMBER.username);
-    await page.getByPlaceholder("密码").fill(E2E_MEMBER.password);
+    await page.getByPlaceholder("用户名").fill(studyMember.username);
+    await page.getByPlaceholder("密码").fill(studyMember.password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
     const member = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("team-chat-token"))}` };
@@ -414,7 +415,7 @@ test("study rooms isolate answers, resume the same passage and archive a summary
     await page.evaluate(token => localStorage.setItem("team-chat-token", token), admin.Authorization.replace("Bearer ", ""));
     await page.goto("/log");
     await page.getByRole("button", { name: "问答式查经", exact: true }).click();
-    await page.getByRole("button", { name: new RegExp(E2E_MEMBER.displayName) }).click();
+    await page.getByRole("button", { name: new RegExp(studyMember.displayName) }).click();
     await expect(page.getByText(/独立上下文标记/)).toBeVisible();
 
     const reception = await app.inject({

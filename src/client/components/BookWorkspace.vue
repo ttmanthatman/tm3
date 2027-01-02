@@ -1586,7 +1586,8 @@ defineExpose({ reload: loadShelf });
   font-size: 14px;
 }
 .book-shelf-sort select {
-  min-height: 44px;
+  /* Native macOS WebKit selects ignore min-height alone. */
+  height: max(44px, 2em);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;

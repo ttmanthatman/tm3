@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { E2E_ADMIN } from "../seed-data.js";
+import { E2E_ADMIN, E2E_CHANNELS } from "../seed-data.js";
 import { prepareChatLogin } from "../helpers/chat.js";
 
 function silentWav() {
@@ -49,13 +49,15 @@ test("voice retries and concurrent uploads keep one message while new sends stay
 test("a lost upload response is reconciled from the socket without a failed duplicate bubble", async ({ page }) => {
   await prepareChatLogin(page, E2E_ADMIN);
   await page.goto("/");
+  await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  await expect(page.locator(".connection-banner")).toHaveCount(0);
   const name = `lost-response-${randomUUID()}.txt`;
   await page.route("**/api/files/upload", async route => {
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
     await route.abort("failed");
   });
-  await page.locator('input[type="file"]').filter({ visible: false }).first().setInputFiles({
+  await page.locator('.composer input[type="file"]:not([accept])').setInputFiles({
     name, mimeType: "text/plain", buffer: Buffer.from("upload retry fixture")
   });
   const row = page.locator("[data-message-id]").filter({ hasText: name });
@@ -69,6 +71,8 @@ test("a lost upload response is reconciled from the socket without a failed dupl
 test("failed uploads keep the same request identity after reload and retry", async ({ page }) => {
   await prepareChatLogin(page, E2E_ADMIN);
   await page.goto("/");
+  await expect(page.getByTestId("active-channel-name")).toHaveText(E2E_CHANNELS.default);
+  await expect(page.locator(".connection-banner")).toHaveCount(0);
   const name = `retry-draft-${randomUUID()}.txt`;
   const requests: string[] = [];
   let fail = true;
@@ -80,7 +84,7 @@ test("failed uploads keep the same request identity after reload and retry", asy
     if (fail) await route.abort("failed");
     else await route.continue();
   });
-  await page.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("saved retry draft") });
+  await page.locator('.composer input[type="file"]:not([accept])').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("saved retry draft") });
   await expect(page.getByRole("button", { name: "重试上传" })).toBeVisible();
   await page.reload();
   const retry = page.getByRole("button", { name: "重试上传" });
